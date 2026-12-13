@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0d" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="description" content="Hush - quiet messages, saved for good." />
+<title>Hush</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div id="boot" class="boot">
+  <div class="boot-mark">Hush</div>
+</div>
+
+<!-- ============ auth ============ -->
+<div id="auth" class="auth" hidden>
+  <div class="auth-glow" aria-hidden="true"></div>
+  <div class="auth-inner">
+    <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Hush</div>
+    <p class="auth-sub">Quiet messages, kept for good.</p>
+
+    <div class="seg" role="tablist">
+      <button class="seg-btn is-on" data-mode="in" role="tab" aria-selected="true">Sign in</button>
+      <button class="seg-btn" data-mode="up" role="tab" aria-selected="false">Create account</button>
+    </div>
+
+    <form id="auth-form" class="auth-form" novalidate>
+      <label class="field">
+        <span class="field-label">Username</span>
+        <input id="auth-username" type="text" inputmode="text" autocomplete="username"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="yourname" maxlength="20" required />
+        <span class="field-hint" id="auth-hint">lowercase letters, numbers, dots, underscores</span>
+      </label>
+
+      <label class="field" id="field-display" hidden>
+        <span class="field-label">Display name</span>
+        <input id="auth-display" type="text" maxlength="32" placeholder="What friends see" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Password</span>
+        <input id="auth-password" type="password" autocomplete="current-password"
+               placeholder="at least 8 characters" minlength="8" required />
+      </label>
+
+      <p class="auth-error" id="auth-error" role="alert" hidden></p>
+
+      <button class="btn btn-primary" id="auth-submit" type="submit">Sign in</button>
+    </form>
+
+    <p class="auth-foot">No email needed. Pick a username and a password, that is your account.</p>
+  </div>
+</div>
+
+<!-- ============ app ============ -->
+<div id="app" class="app" hidden>
+  <main class="views">
+
+    <section class="view" id="view-chats">
+      <header class="topbar">
+        <h1 class="topbar-title">Hush</h1>
+        <button class="avatar-btn" id="me-avatar" aria-label="Your profile"></button>
+      </header>
+      <div class="scroll">
+        <ul class="rows" id="chat-list"></ul>
+        <p class="empty" id="chats-empty" hidden>
+          No chats yet.<br /><button class="link-btn" data-goto="friends">Find a friend</button>
+        </p>
+      </div>
+    </section>
+
+    <section class="view" id="view-friends" hidden>
+      <header class="topbar">
+        <h1 class="topbar-title">Friends</h1>
+      </header>
+      <div class="scroll">
+        <div class="searchwrap">
+          <input id="friend-search" class="search" type="search" placeholder="Find someone by username"
+                 autocapitalize="none" autocorrect="off" spellcheck="false" />
+        </div>
+        <div id="search-block" hidden>
+          <h2 class="section-title">Results</h2>
+          <ul class="rows" id="search-list"></ul>
+          <p class="empty" id="search-empty" hidden>Nobody found with that username.</p>
+        </div>
+        <div id="requests-block" hidden>
+          <h2 class="section-title">Requests</h2>
+          <ul class="rows" id="request-list"></ul>
+        </div>
+        <div id="sent-block" hidden>
+          <h2 class="section-title">Sent</h2>
+          <ul class="rows" id="sent-list"></ul>
+        </div>
+        <h2 class="section-title">Your friends</h2>
+        <ul class="rows" id="friend-list"></ul>
+        <p class="empty" id="friends-empty" hidden>No friends yet. Search a username above.</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-profile" hidden>
+      <header class="topbar">
+        <h1 class="topbar-title">You</h1>
+        <button class="btn btn-ghost btn-sm" id="signout-btn">Sign out</button>
+      </header>
+      <div class="scroll">
+        <div id="profile-card"></div>
+        <button class="btn btn-primary btn-block" id="edit-profile-btn">Edit profile</button>
+        <p class="hint-block">Your profile is what friends see when they tap your name. Banner, picture, colour, the lot.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab is-on" data-tab="chats" aria-label="Chats">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/></svg>
+      <span>Chats</span>
+    </button>
+    <button class="tab" data-tab="friends" aria-label="Friends">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16.5 6.2a3 3 0 0 1 0 5.6"/><path d="M17.5 14.4c1.9.6 3.2 2.3 3.2 4.6"/></svg>
+      <span>Friends</span>
+    </button>
+    <button class="tab" data-tab="profile" aria-label="You">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c0-3.4 3.1-6 7-6s7 2.6 7 6"/></svg>
+      <span>You</span>
+    </button>
+  </nav>
+</div>
+
+<!-- ============ thread ============ -->
+<div id="thread" class="overlay thread" hidden>
+  <header class="thread-bar">
+    <button class="icon-btn" id="thread-back" aria-label="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <button class="thread-peer" id="thread-peer">
+      <span class="thread-av" id="thread-av"></span>
+      <span class="thread-meta">
+        <span class="thread-name" id="thread-name"></span>
+        <span class="thread-handle" id="thread-handle"></span>
+      </span>
+    </button>
+  </header>
+  <div class="thread-scroll" id="thread-scroll">
+    <ul class="bubbles" id="bubble-list"></ul>
+  </div>
+  <form class="composer" id="composer">
+    <textarea id="composer-input" rows="1" placeholder="Message" maxlength="4000" enterkeyhint="send"></textarea>
+    <button class="send-btn" id="send-btn" type="submit" aria-label="Send">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-6.2 16-2.6-6.2z"/></svg>
+    </button>
+  </form>
+</div>
+
+<!-- ============ profile editor ============ -->
+<div id="editor" class="overlay editor" hidden>
+  <header class="sheet-bar">
+    <button class="icon-btn" id="editor-cancel" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <span class="sheet-title">Edit profile</span>
+    <button class="btn btn-primary btn-sm" id="editor-save">Save</button>
+  </header>
+  <div class="scroll editor-scroll">
+    <div id="editor-preview" class="preview-slot"></div>
+
+    <div class="edit-group">
+      <span class="edit-label">Banner</span>
+      <div class="edit-actions">
+        <button class="chip" id="banner-pick">Upload image</button>
+        <button class="chip" id="banner-clear">Remove</button>
+      </div>
+    </div>
+
+    <div class="edit-group">
+      <span class="edit-label">Picture</span>
+      <div class="edit-actions">
+        <button class="chip" id="avatar-pick">Upload image</button>
+        <button class="chip" id="avatar-clear">Use an emoji</button>
+      </div>
+      <div class="emoji-row" id="emoji-row"></div>
+    </div>
+
+    <div class="edit-group">
+      <span class="edit-label">Colour</span>
+      <div class="swatch-row" id="swatch-row"></div>
+      <label class="colour-custom">
+        <input type="color" id="accent-input" />
+        <span>Pick any colour</span>
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="field-label">Display name</span>
+      <input id="edit-display" type="text" maxlength="32" placeholder="Your name" />
+    </label>
+
+    <label class="field">
+      <span class="field-label">Username</span>
+      <input id="edit-username" type="text" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" />
+      <span class="field-hint">Friends find you with this.</span>
+    </label>
+
+    <label class="field">
+      <span class="field-label">About</span>
+      <textarea id="edit-bio" rows="3" maxlength="190" placeholder="A line about you"></textarea>
+      <span class="field-hint"><span id="bio-count">0</span>/190</span>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Pronouns</span>
+      <input id="edit-pronouns" type="text" maxlength="24" placeholder="he/him, she/her, they/them" />
+    </label>
+
+    <label class="field">
+      <span class="field-label">Link</span>
+      <input id="edit-link" type="url" inputmode="url" maxlength="120" placeholder="https://" autocapitalize="none" autocorrect="off" />
+    </label>
+
+    <p class="auth-error" id="editor-error" role="alert" hidden></p>
+    <div class="editor-foot">
+      <button class="btn btn-primary btn-block" id="editor-save-2">Save changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ someone's profile ============ -->
+<div id="peek" class="overlay peek" hidden>
+  <header class="sheet-bar">
+    <button class="icon-btn" id="peek-close" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <span class="sheet-title">Profile</span>
+    <span class="sheet-spacer"></span>
+  </header>
+  <div class="scroll" id="peek-body"></div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" hidden />
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -633,12 +633,21 @@ async function handleFile(file) {
   S.pickKind = null;
   if (file.type && !/^image\//.test(file.type)) { toast('Pick an image.'); return; }
   toast(kind === 'avatar' ? 'Uploading picture\u2026' : 'Uploading banner\u2026');
-  let payload = file;
+  let bytes;
   try {
-    payload = await compressImage(file, kind === 'avatar' ? 512 : 1600);
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch (err) {
+    console.warn('hush: read failed', err);
+    toast('Could not read that image.');
+    return;
+  }
+  const memBlob = new Blob([bytes], { type: file.type || 'image/jpeg' });
+  let payload = memBlob;
+  try {
+    payload = await compressImage(memBlob, kind === 'avatar' ? 512 : 1600);
   } catch (err) {
     console.warn('hush: compression skipped', err && err.message);
-    payload = file;
+    payload = memBlob;
   }
   if (payload.size > 4.5 * 1024 * 1024) { toast('That image is too big. Try a smaller one.'); return; }
   const ext = (payload.type || file.type || 'image/jpeg').includes('png') ? 'png' : 'jpg';

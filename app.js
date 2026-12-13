@@ -603,26 +603,66 @@ async function compressImage(file, maxSide) {
   }
 }
 
+async function compressImage(file, maxSide) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('image decode failed'));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas context');
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.86));
+    if (!blob) throw new Error('canvas encode failed');
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function handleFile(file) {
   const kind = S.pickKind;
   if (!file || !kind) return;
   S.pickKind = null;
-  if (!/^image\//.test(file.type)) { toast('Pick an image.'); return; }
-  toast(kind === 'avatar' ? 'Uploading picture…' : 'Uploading banner…');
+  if (file.type && !/^image\//.test(file.type)) { toast('Pick an image.'); return; }
+  toast(kind === 'avatar' ? 'Uploading picture\u2026' : 'Uploading banner\u2026');
+  let payload = file;
   try {
-    const maxSide = kind === 'avatar' ? 512 : 1600;
-    const blob = await compressImage(file, maxSide);
-    const path = `${S.me.id}/${kind}-${Date.now()}.jpg`;
-    const up = await db.storage.from('media').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
-    if (up.error) { toast('Upload failed. Try a smaller image.'); return; }
+    payload = await compressImage(file, kind === 'avatar' ? 512 : 1600);
+  } catch (err) {
+    console.warn('hush: compression skipped', err && err.message);
+    payload = file;
+  }
+  if (payload.size > 4.5 * 1024 * 1024) { toast('That image is too big. Try a smaller one.'); return; }
+  const ext = (payload.type || file.type || 'image/jpeg').includes('png') ? 'png' : 'jpg';
+  const path = `${S.me.id}/${kind}-${Date.now()}.${ext}`;
+  try {
+    const up = await db.storage.from('media').upload(path, payload, {
+      contentType: payload.type || file.type || 'image/jpeg',
+      upsert: true
+    });
+    if (up.error) {
+      console.warn('hush: upload failed', up.error);
+      toast('Upload failed: ' + (up.error.message || 'unknown'));
+      return;
+    }
     const { data } = db.storage.from('media').getPublicUrl(path);
-    if (kind === 'avatar') { S.draft.avatar_url = data.publicUrl; }
-    else { S.draft.banner_url = data.publicUrl; }
+    if (kind === 'avatar') S.draft.avatar_url = data.publicUrl;
+    else S.draft.banner_url = data.publicUrl;
     renderEditorPicks();
     renderEditorPreview();
     toast('Uploaded');
-  } catch {
-    toast('Could not read that image.');
+  } catch (err) {
+    console.warn('hush: upload threw', err);
+    toast('Upload failed: ' + ((err && err.message) || 'unknown'));
   }
 }
 

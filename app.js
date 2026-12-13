@@ -605,6 +605,27 @@ async function compressImage(file, maxSide) {
   }
 }
 
+async function uploadMedia(path, blob) {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session || !session.access_token) throw new Error('not signed in');
+  const url = `${SUPABASE_URL}/storage/v1/object/media/${path}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + session.access_token,
+      apikey: SUPABASE_KEY,
+      'content-type': blob.type || 'image/jpeg',
+      'x-upsert': 'true'
+    },
+    body: blob
+  });
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')) || ('HTTP ' + res.status);
+    throw new Error(detail.slice(0, 140));
+  }
+  return `${SUPABASE_URL}/storage/v1/object/public/media/${path}`;
+}
+
 async function handleFile(file) {
   const kind = S.pickKind;
   if (!file || !kind) return;
@@ -622,18 +643,9 @@ async function handleFile(file) {
   const ext = (payload.type || file.type || 'image/jpeg').includes('png') ? 'png' : 'jpg';
   const path = `${S.me.id}/${kind}-${Date.now()}.${ext}`;
   try {
-    const up = await db.storage.from('media').upload(path, payload, {
-      contentType: payload.type || file.type || 'image/jpeg',
-      upsert: true
-    });
-    if (up.error) {
-      console.warn('hush: upload failed', up.error);
-      toast('Upload failed: ' + (up.error.message || 'unknown'));
-      return;
-    }
-    const { data } = db.storage.from('media').getPublicUrl(path);
-    if (kind === 'avatar') S.draft.avatar_url = data.publicUrl;
-    else S.draft.banner_url = data.publicUrl;
+    const publicUrl = await uploadMedia(path, payload);
+    if (kind === 'avatar') S.draft.avatar_url = publicUrl;
+    else S.draft.banner_url = publicUrl;
     renderEditorPicks();
     renderEditorPreview();
     toast('Uploaded');

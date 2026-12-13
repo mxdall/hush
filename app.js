@@ -609,6 +609,7 @@ async function uploadMedia(path, blob) {
   const { data: { session } } = await db.auth.getSession();
   if (!session || !session.access_token) throw new Error('not signed in');
   const url = `${SUPABASE_URL}/storage/v1/object/media/${path}`;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -617,7 +618,7 @@ async function uploadMedia(path, blob) {
       'content-type': blob.type || 'image/jpeg',
       'x-upsert': 'true'
     },
-    body: blob
+    body: bytes
   });
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')) || ('HTTP ' + res.status);

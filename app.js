@@ -1,0 +1,800 @@
+/* Hush - a quiet messenger
+   Accounts, profiles, friends and chats on Supabase (free tier). */
+
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SUPABASE_URL = 'https://qgdicbumwnqahjxunlma.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx';
+const EMAIL_DOMAIN = 'hush.local';
+
+const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+});
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const USERNAME_RE = /^[a-z0-9._]{3,20}$/;
+
+const EMOJIS = ['🙂','😎','🔥','🌙','🎧','👾','🕊️','🌊','⚡','🖤','🍒','🐍','🎮','💫','🦴','🥀','🪐','🌵'];
+const SWATCHES = ['#ffb86b','#6f7cff','#ff6b6b','#7ee787','#57d4ff','#c084fc','#ff8bd1','#f4f4f6'];
+const SEEN_KEY = 'hush.seen.v1';
+
+const S = {
+  me: null,
+  profiles: new Map(),
+  friendships: [],
+  messages: [],
+  activePeer: null,
+  channel: null,
+  seen: loadSeen(),
+  authMode: 'in',
+  draft: null,
+  pickKind: null,
+  uploading: false
+};
+
+/* ---------------- tiny utils ---------------- */
+function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch { return {}; } }
+function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(S.seen)); } catch {} }
+function normalizeUsername(v) { return String(v || '').trim().toLowerCase().replace(/^@/, ''); }
+function emailFor(u) { return `${u}@${EMAIL_DOMAIN}`; }
+function nameOf(p) { return (p && (p.display_name || p.username)) || 'Someone'; }
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  requestAnimationFrame(() => t.classList.add('is-on'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    t.classList.remove('is-on');
+    setTimeout(() => { t.hidden = true; }, 240);
+  }, 2400);
+}
+
+function fmtListTime(iso) {
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const days = (now - d) / 86400000;
+  if (days < 7) return d.toLocaleDateString([], { weekday: 'short' });
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+function fmtDay(iso) {
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'long' });
+}
+
+function avatarHTML(p, cls = 'av-46') {
+  const accent = (p && p.accent) || '#ffb86b';
+  const inner = p && p.avatar_url
+    ? `<img src="${esc(p.avatar_url)}" alt="" loading="lazy">`
+    : esc((p && p.avatar_emoji) || '🙂');
+  return `<span class="av ${cls}" style="--accent:${esc(accent)}">${inner}</span>`;
+}
+
+function profileCardHTML(p, opts = {}) {
+  const accent = esc(p.accent || '#ffb86b');
+  const bannerStyle = p.banner_url
+    ? `--accent:${accent};background-image:url('${esc(p.banner_url)}')`
+    : `--accent:${accent}`;
+  const av = p.avatar_url
+    ? `<img src="${esc(p.avatar_url)}" alt="">`
+    : esc(p.avatar_emoji || '🙂');
+  const chips = [];
+  if (p.pronouns) chips.push(`<span class="pill">${esc(p.pronouns)}</span>`);
+  if (p.link) {
+    const href = /^https?:\/\//i.test(p.link) ? p.link : `https://${p.link}`;
+    chips.push(`<a class="pill pill-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(p.link.replace(/^https?:\/\//i, ''))}</a>`);
+  }
+  return `<div class="pcard">
+    <div class="pcard-banner" style="${bannerStyle}"></div>
+    <div class="pcard-body">
+      <div class="pcard-av">${av}</div>
+      <div class="pcard-name">${esc(nameOf(p))}</div>
+      <div class="pcard-handle">@${esc(p.username)}</div>
+      ${p.bio ? `<div class="pcard-bio">${esc(p.bio)}</div>` : ''}
+      ${chips.length ? `<div class="pcard-chips">${chips.join('')}</div>` : ''}
+      ${opts.extra || ''}
+    </div>
+  </div>`;
+}
+
+/* ---------------- auth ---------------- */
+function showAuth() {
+  $('#auth').hidden = false;
+  $('#app').hidden = true;
+  $('#thread').hidden = true;
+  $('#editor').hidden = true;
+  $('#peek').hidden = true;
+}
+function showApp() {
+  $('#auth').hidden = true;
+  $('#app').hidden = false;
+}
+function authError(msg) {
+  const box = $('#auth-error');
+  if (!msg) { box.hidden = true; box.textContent = ''; return; }
+  box.textContent = msg;
+  box.hidden = false;
+}
+function setAuthMode(mode) {
+  S.authMode = mode;
+  $$('.seg-btn').forEach((b) => {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $('#field-display').hidden = mode !== 'up';
+  $('#auth-submit').textContent = mode === 'up' ? 'Create account' : 'Sign in';
+  $('#auth-password').setAttribute('autocomplete', mode === 'up' ? 'new-password' : 'current-password');
+  authError('');
+}
+function setAuthBusy(busy) {
+  const btn = $('#auth-submit');
+  btn.disabled = busy;
+  btn.textContent = busy ? (S.authMode === 'up' ? 'Creating…' : 'Signing in…') : (S.authMode === 'up' ? 'Create account' : 'Sign in');
+}
+function mapAuthError(err) {
+  const m = (err && err.message) || 'Something went wrong.';
+  if (/invalid login credentials/i.test(m)) return 'Wrong username or password.';
+  if (/already registered|already exists/i.test(m)) return 'That username is taken. Try another.';
+  if (/database error saving new user/i.test(m)) return 'That username was just taken. Try another.';
+  if (/password should be at least/i.test(m)) return 'Password is too short.';
+  if (/email address .* is invalid/i.test(m)) return 'That username cannot be used.';
+  if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/failed to fetch|network/i.test(m)) return 'Could not reach the server. Check your connection.';
+  return m;
+}
+
+async function usernameAvailable(u) {
+  const { data, error } = await db.rpc('username_available', { u });
+  if (error) return true; // let the database decide; unique index still protects us
+  return data !== false;
+}
+
+async function onAuthSubmit(e) {
+  e.preventDefault();
+  const username = normalizeUsername($('#auth-username').value);
+  const password = $('#auth-password').value;
+  const display = $('#auth-display').value.trim();
+  authError('');
+
+  if (!USERNAME_RE.test(username)) return authError('Usernames are 3-20 characters: lowercase letters, numbers, dots or underscores.');
+  if (password.length < 8) return authError('Password needs at least 8 characters.');
+
+  setAuthBusy(true);
+  try {
+    if (S.authMode === 'up') {
+      const free = await usernameAvailable(username);
+      if (!free) { authError('That username is taken. Try another.'); return; }
+      const { data, error } = await db.auth.signUp({
+        email: emailFor(username),
+        password,
+        options: { data: { username, display_name: display || username } }
+      });
+      if (error) { authError(mapAuthError(error)); return; }
+      if (!data.session) { authError('Account made, but sign-in did not start. Try signing in.'); setAuthMode('in'); return; }
+    } else {
+      const { error } = await db.auth.signInWithPassword({ email: emailFor(username), password });
+      if (error) { authError(mapAuthError(error)); return; }
+    }
+    await afterAuth();
+  } catch (err) {
+    authError(mapAuthError(err));
+  } finally {
+    setAuthBusy(false);
+  }
+}
+
+async function signOut() {
+  if (S.channel) { try { await db.removeChannel(S.channel); } catch {} S.channel = null; }
+  await db.auth.signOut();
+  S.me = null; S.profiles.clear(); S.friendships = []; S.messages = []; S.activePeer = null;
+  showAuth();
+  setAuthMode('in');
+}
+
+/* ---------------- data ---------------- */
+async function loadMe() {
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return null;
+  let { data, error } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    const uname = normalizeUsername(user.user_metadata?.username || 'user' + user.id.slice(0, 6));
+    const ins = await db.from('profiles')
+      .insert({ id: user.id, username: uname, display_name: user.user_metadata?.display_name || uname })
+      .select().single();
+    if (ins.error) throw ins.error;
+    data = ins.data;
+  }
+  S.me = data;
+  S.profiles.set(data.id, data);
+  return data;
+}
+
+async function loadFriendships() {
+  const uid = S.me.id;
+  const { data, error } = await db.from('friendships')
+    .select('*')
+    .or(`requester.eq.${uid},addressee.eq.${uid}`)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  S.friendships = data || [];
+  const ids = new Set();
+  S.friendships.forEach((f) => ids.add(f.requester === uid ? f.addressee : f.requester));
+  const missing = [...ids].filter((id) => !S.profiles.has(id));
+  if (missing.length) {
+    const res = await db.from('profiles').select('*').in('id', missing);
+    if (!res.error) (res.data || []).forEach((p) => S.profiles.set(p.id, p));
+  }
+}
+
+async function loadMessages() {
+  const uid = S.me.id;
+  const { data, error } = await db.from('messages')
+    .select('*')
+    .or(`sender.eq.${uid},recipient.eq.${uid}`)
+    .order('created_at', { ascending: false })
+    .limit(400);
+  if (error) throw error;
+  S.messages = (data || []).slice().reverse();
+}
+
+async function refreshAll() {
+  await Promise.all([loadFriendships(), loadMessages()]);
+  renderAll();
+}
+
+/* ---------------- derived state ---------------- */
+function otherId(f) { return f.requester === S.me.id ? f.addressee : f.requester; }
+function friendRows() { return S.friendships.filter((f) => f.status === 'accepted'); }
+function friendIds() { return new Set(friendRows().map(otherId)); }
+function threadWith(peerId) { return S.messages.filter((m) => (m.sender === peerId && m.recipient === S.me.id) || (m.sender === S.me.id && m.recipient === peerId)); }
+function lastMessageWith(peerId) { const t = threadWith(peerId); return t.length ? t[t.length - 1] : null; }
+function unreadCount(peerId) {
+  const since = S.seen[peerId] || 0;
+  return S.messages.filter((m) => m.sender === peerId && m.recipient === S.me.id && new Date(m.created_at).getTime() > since).length;
+}
+function markSeen(peerId) { S.seen[peerId] = Date.now(); saveSeen(); }
+
+/* ---------------- render: shell ---------------- */
+function renderAll() {
+  renderMe();
+  renderChats();
+  renderFriends();
+  renderProfile();
+}
+
+function renderMe() {
+  const btn = $('#me-avatar');
+  btn.innerHTML = S.me && S.me.avatar_url
+    ? `<img src="${esc(S.me.avatar_url)}" alt="">`
+    : esc((S.me && S.me.avatar_emoji) || '🙂');
+  btn.style.background = S.me ? `color-mix(in srgb, ${S.me.accent} 30%, #15151b)` : '';
+}
+
+function renderChats() {
+  const list = $('#chat-list');
+  const rows = friendRows().map((f) => {
+    const id = otherId(f);
+    const p = S.profiles.get(id) || { id, username: 'unknown', display_name: 'Unknown' };
+    return { id, p, last: lastMessageWith(id), unread: unreadCount(id) };
+  }).sort((a, b) => {
+    const at = a.last ? new Date(a.last.created_at).getTime() : 0;
+    const bt = b.last ? new Date(b.last.created_at).getTime() : 0;
+    if (at !== bt) return bt - at;
+    return nameOf(a.p).localeCompare(nameOf(b.p));
+  });
+
+  list.innerHTML = rows.map(({ id, p, last, unread }) => {
+    const preview = last
+      ? `${last.sender === S.me.id ? 'You: ' : ''}${esc(last.body.replace(/\s+/g, ' ').slice(0, 90))}`
+      : 'Say something';
+    return `<li>
+      <button class="row" data-open-thread="${esc(id)}">
+        ${avatarHTML(p, 'av-52')}
+        <span class="row-main">
+          <span class="row-top">
+            <span class="row-name">${esc(nameOf(p))}</span>
+            ${last ? `<span class="row-time">${esc(fmtListTime(last.created_at))}</span>` : ''}
+          </span>
+          <span class="row-sub ${last ? '' : 'is-empty'}">${preview}</span>
+        </span>
+        ${unread ? '<span class="unread"></span>' : ''}
+      </button>
+    </li>`;
+  }).join('');
+
+  $('#chats-empty').hidden = rows.length > 0;
+}
+
+function renderFriends() {
+  const uid = S.me.id;
+  const incoming = S.friendships.filter((f) => f.addressee === uid && f.status === 'pending');
+  const outgoing = S.friendships.filter((f) => f.requester === uid && f.status === 'pending');
+  const friends = friendRows().map((f) => ({ f, p: S.profiles.get(otherId(f)) }))
+    .filter((x) => x.p)
+    .sort((a, b) => nameOf(a.p).localeCompare(nameOf(b.p)));
+
+  $('#requests-block').hidden = incoming.length === 0;
+  $('#request-list').innerHTML = incoming.map((f) => {
+    const p = S.profiles.get(f.requester) || {};
+    return `<li class="row">
+      ${avatarHTML(p, 'av-46')}
+      <span class="row-main">
+        <span class="row-name">${esc(nameOf(p))}</span>
+        <span class="row-sub">@${esc(p.username || '')}</span>
+      </span>
+      <span class="row-actions">
+        <button class="mini is-on" data-accept="${esc(f.id)}">Accept</button>
+        <button class="mini is-muted" data-decline="${esc(f.id)}">No</button>
+      </span>
+    </li>`;
+  }).join('');
+
+  $('#sent-block').hidden = outgoing.length === 0;
+  $('#sent-list').innerHTML = outgoing.map((f) => {
+    const p = S.profiles.get(f.addressee) || {};
+    return `<li class="row">
+      ${avatarHTML(p, 'av-46')}
+      <span class="row-main">
+        <span class="row-name">${esc(nameOf(p))}</span>
+        <span class="row-sub">Waiting for them to accept</span>
+      </span>
+      <span class="row-actions"><button class="mini is-muted" data-cancel="${esc(f.id)}">Cancel</button></span>
+    </li>`;
+  }).join('');
+
+  $('#friend-list').innerHTML = friends.map(({ p }) => `<li>
+      <button class="row" data-open-thread="${esc(p.id)}">
+        ${avatarHTML(p, 'av-46')}
+        <span class="row-main">
+          <span class="row-name">${esc(nameOf(p))}</span>
+          <span class="row-sub">@${esc(p.username)}</span>
+        </span>
+      </button>
+    </li>`).join('');
+
+  $('#friends-empty').hidden = friends.length > 0 || incoming.length > 0 || outgoing.length > 0;
+}
+
+function renderProfile() {
+  $('#profile-card').innerHTML = S.me ? profileCardHTML(S.me) : '';
+}
+
+/* ---------------- render: thread ---------------- */
+function openThread(peerId) {
+  S.activePeer = peerId;
+  markSeen(peerId);
+  renderThread();
+  $('#thread').hidden = false;
+  renderChats();
+}
+function closeThread() {
+  S.activePeer = null;
+  $('#thread').hidden = true;
+  renderChats();
+}
+
+function renderThread() {
+  const peer = S.profiles.get(S.activePeer);
+  if (!peer) return;
+  $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
+  $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
+  $('#thread-name').textContent = nameOf(peer);
+  $('#thread-handle').textContent = '@' + peer.username;
+
+  const msgs = threadWith(S.activePeer);
+  const out = [];
+  let lastDay = '', lastSender = '', lastTime = 0;
+  msgs.forEach((m) => {
+    const day = fmtDay(m.created_at);
+    if (day !== lastDay) {
+      out.push(`<li class="day-sep">${esc(day)}</li>`);
+      lastDay = day; lastSender = ''; lastTime = 0;
+    }
+    const mine = m.sender === S.me.id;
+    const t = new Date(m.created_at).getTime();
+    const gap = lastSender !== m.sender || (t - lastTime) > 5 * 60 * 1000;
+    out.push(`<li class="bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}" data-mid="${esc(m.id)}">${esc(m.body)}</li>`);
+    lastSender = m.sender; lastTime = t;
+  });
+  if (!msgs.length) {
+    out.push(`<li class="day-sep">${esc(fmtDay(new Date().toISOString()))}</li>`);
+  }
+  const list = $('#bubble-list');
+  list.innerHTML = out.join('');
+  const sc = $('#thread-scroll');
+  requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
+}
+
+async function sendMessage() {
+  const input = $('#composer-input');
+  const body = input.value.trim();
+  if (!body || !S.activePeer || !S.me) return;
+  const peer = S.activePeer;
+  input.value = '';
+  autosize(input);
+
+  const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString() };
+  S.messages.push(temp);
+  renderThread();
+
+  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body }).select().single();
+  S.messages = S.messages.filter((m) => m.id !== temp.id);
+  if (error) {
+    renderThread();
+    toast(/row-level security|policy/i.test(error.message || '') ? 'You can only message friends.' : 'Message did not send.');
+    return;
+  }
+  if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+  renderThread();
+  renderChats();
+}
+
+/* ---------------- realtime ---------------- */
+function subscribe() {
+  if (S.channel) { try { db.removeChannel(S.channel); } catch {} }
+  S.channel = db.channel('hush-live')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+      const m = payload.new;
+      if (!m || !S.me) return;
+      if (m.sender !== S.me.id && m.recipient !== S.me.id) return;
+      if (!S.messages.some((x) => x.id === m.id)) S.messages.push(m);
+      if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
+        if (m.sender === S.activePeer) markSeen(S.activePeer);
+        renderThread();
+      }
+      renderChats();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
+      loadFriendships().then(() => { renderFriends(); renderChats(); }).catch(() => {});
+    })
+    .subscribe();
+}
+
+/* ---------------- friends ---------------- */
+let searchTimer;
+function onSearchInput() {
+  const q = normalizeUsername($('#friend-search').value);
+  clearTimeout(searchTimer);
+  if (q.length < 2) { $('#search-block').hidden = true; return; }
+  searchTimer = setTimeout(() => runSearch(q), 280);
+}
+
+async function runSearch(q) {
+  const { data, error } = await db.from('profiles')
+    .select('*')
+    .ilike('username', `%${q.replace(/[%_]/g, '')}%`)
+    .neq('id', S.me.id)
+    .limit(20);
+  if (error) { toast('Search failed. Try again.'); return; }
+  const people = data || [];
+  people.forEach((p) => S.profiles.set(p.id, p));
+
+  const uid = S.me.id;
+  const rel = new Map();
+  S.friendships.forEach((f) => {
+    const other = f.requester === uid ? f.addressee : f.requester;
+    rel.set(other, f);
+  });
+
+  $('#search-block').hidden = false;
+  $('#search-empty').hidden = people.length > 0;
+  $('#search-list').innerHTML = people.map((p) => {
+    const f = rel.get(p.id);
+    let action = `<button class="mini is-on" data-add="${esc(p.id)}">Add</button>`;
+    if (f && f.status === 'accepted') action = `<span class="mini is-muted">Friend</span>`;
+    else if (f && f.status === 'pending') action = `<span class="mini is-muted">${f.requester === uid ? 'Sent' : 'They asked you'}</span>`;
+    return `<li class="row">
+      ${avatarHTML(p, 'av-46')}
+      <span class="row-main">
+        <span class="row-name">${esc(nameOf(p))}</span>
+        <span class="row-sub">@${esc(p.username)}</span>
+      </span>
+      <span class="row-actions">${action}</span>
+    </li>`;
+  }).join('');
+}
+
+async function addFriend(id) {
+  const { error } = await db.from('friendships').insert({ requester: S.me.id, addressee: id });
+  if (error && !/duplicate|unique/i.test(error.message || '')) { toast('Could not send that request.'); return; }
+  toast('Request sent');
+  await loadFriendships();
+  renderFriends();
+  runSearch(normalizeUsername($('#friend-search').value));
+}
+
+async function acceptRequest(fid) {
+  const { error } = await db.from('friendships').update({ status: 'accepted', responded_at: new Date().toISOString() }).eq('id', fid);
+  if (error) { toast('Could not accept.'); return; }
+  await loadFriendships();
+  renderAll();
+  toast('You are friends now');
+}
+async function removeFriendship(fid, msg) {
+  const { error } = await db.from('friendships').delete().eq('id', fid);
+  if (error) { toast('Could not do that.'); return; }
+  await loadFriendships();
+  renderAll();
+  if (msg) toast(msg);
+}
+
+/* ---------------- profile editor ---------------- */
+function openEditor() {
+  S.draft = {
+    display_name: S.me.display_name || '',
+    username: S.me.username || '',
+    bio: S.me.bio || '',
+    pronouns: S.me.pronouns || '',
+    link: S.me.link || '',
+    accent: S.me.accent || '#ffb86b',
+    avatar_emoji: S.me.avatar_emoji || '🙂',
+    avatar_url: S.me.avatar_url || '',
+    banner_url: S.me.banner_url || ''
+  };
+  $('#edit-display').value = S.draft.display_name;
+  $('#edit-username').value = S.draft.username;
+  $('#edit-bio').value = S.draft.bio;
+  $('#edit-pronouns').value = S.draft.pronouns;
+  $('#edit-link').value = S.draft.link;
+  $('#accent-input').value = /^#[0-9a-f]{6}$/i.test(S.draft.accent) ? S.draft.accent : '#ffb86b';
+  $('#bio-count').textContent = String(S.draft.bio.length);
+  renderEditorPicks();
+  renderEditorPreview();
+  editorError('');
+  $('#editor').hidden = false;
+}
+
+function renderEditorPicks() {
+  $('#emoji-row').innerHTML = EMOJIS.map((e) =>
+    `<button class="emoji-pick ${(!S.draft.avatar_url && S.draft.avatar_emoji === e) ? 'is-on' : ''}" data-emoji="${esc(e)}">${esc(e)}</button>`
+  ).join('');
+  $('#swatch-row').innerHTML = SWATCHES.map((c) =>
+    `<button class="swatch ${S.draft.accent.toLowerCase() === c.toLowerCase() ? 'is-on' : ''}" style="background:${esc(c)}" data-swatch="${esc(c)}" aria-label="${esc(c)}"></button>`
+  ).join('');
+}
+
+function renderEditorPreview() {
+  const p = { ...S.me, ...S.draft };
+  $('#editor-preview').innerHTML = profileCardHTML(p);
+}
+
+function editorError(msg) {
+  const box = $('#editor-error');
+  if (!msg) { box.hidden = true; box.textContent = ''; return; }
+  box.textContent = msg; box.hidden = false;
+}
+
+function pickFile(kind) {
+  S.pickKind = kind;
+  const input = $('#file-input');
+  input.value = '';
+  input.click();
+}
+
+async function compressImage(file, maxSide) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.86));
+    return blob || file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function handleFile(file) {
+  const kind = S.pickKind;
+  if (!file || !kind) return;
+  S.pickKind = null;
+  if (!/^image\//.test(file.type)) { toast('Pick an image.'); return; }
+  toast(kind === 'avatar' ? 'Uploading picture…' : 'Uploading banner…');
+  try {
+    const maxSide = kind === 'avatar' ? 512 : 1600;
+    const blob = await compressImage(file, maxSide);
+    const path = `${S.me.id}/${kind}-${Date.now()}.jpg`;
+    const up = await db.storage.from('media').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+    if (up.error) { toast('Upload failed. Try a smaller image.'); return; }
+    const { data } = db.storage.from('media').getPublicUrl(path);
+    if (kind === 'avatar') { S.draft.avatar_url = data.publicUrl; }
+    else { S.draft.banner_url = data.publicUrl; }
+    renderEditorPicks();
+    renderEditorPreview();
+    toast('Uploaded');
+  } catch {
+    toast('Could not read that image.');
+  }
+}
+
+async function saveEditor() {
+  if (S.uploading) return;
+  const draft = {
+    display_name: $('#edit-display').value.trim().slice(0, 32),
+    username: normalizeUsername($('#edit-username').value),
+    bio: $('#edit-bio').value.trim().slice(0, 190),
+    pronouns: $('#edit-pronouns').value.trim().slice(0, 24),
+    link: $('#edit-link').value.trim().slice(0, 120),
+    accent: S.draft.accent,
+    avatar_emoji: S.draft.avatar_emoji,
+    avatar_url: S.draft.avatar_url || null,
+    banner_url: S.draft.banner_url || null
+  };
+  editorError('');
+  if (!USERNAME_RE.test(draft.username)) { editorError('Usernames are 3-20 characters: lowercase letters, numbers, dots or underscores.'); return; }
+  if (!draft.display_name) draft.display_name = draft.username;
+
+  const saveBtns = [$('#editor-save'), $('#editor-save-2')];
+  saveBtns.forEach((b) => { b.disabled = true; });
+  try {
+    if (draft.username !== S.me.username) {
+      const free = await usernameAvailable(draft.username);
+      if (!free) { editorError('That username is taken. Try another.'); return; }
+    }
+    const { data, error } = await db.from('profiles')
+      .update({ ...draft, updated_at: new Date().toISOString() })
+      .eq('id', S.me.id)
+      .select()
+      .single();
+    if (error) {
+      editorError(/duplicate|unique/i.test(error.message || '') ? 'That username is taken. Try another.' : 'Could not save. Try again.');
+      return;
+    }
+    S.me = data;
+    S.profiles.set(data.id, data);
+    $('#editor').hidden = true;
+    renderAll();
+    if (S.activePeer) renderThread();
+    toast('Profile saved');
+  } finally {
+    saveBtns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+/* ---------------- peek ---------------- */
+function openPeek(id) {
+  const p = S.profiles.get(id);
+  if (!p) return;
+  const isFriend = friendIds().has(id);
+  const extra = isFriend
+    ? `<button class="btn btn-primary btn-block" style="margin-top:18px" data-open-thread="${esc(id)}">Message</button>`
+    : '';
+  $('#peek-body').innerHTML = profileCardHTML(p, { extra });
+  $('#peek').hidden = false;
+}
+
+/* ---------------- tabs ---------------- */
+function setTab(tab) {
+  $$('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === tab));
+  ['chats', 'friends', 'profile'].forEach((v) => { $('#view-' + v).hidden = v !== tab; });
+  if (tab === 'friends') { loadFriendships().then(renderFriends).catch(() => {}); }
+  if (tab === 'profile') renderProfile();
+}
+
+/* ---------------- composer sizing ---------------- */
+function autosize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(132, el.scrollHeight) + 'px';
+}
+
+/* ---------------- events ---------------- */
+function wire() {
+  $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
+  $('#auth-form').addEventListener('submit', onAuthSubmit);
+  $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });
+
+  $$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+  $('#me-avatar').addEventListener('click', () => setTab('profile'));
+  $('#signout-btn').addEventListener('click', signOut);
+  $('#edit-profile-btn').addEventListener('click', openEditor);
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-goto],[data-emoji],[data-swatch]');
+    if (!t) return;
+    if (t.dataset.openThread) {
+      $('#peek').hidden = true;
+      openThread(t.dataset.openThread);
+    } else if (t.dataset.add) addFriend(t.dataset.add);
+    else if (t.dataset.accept) acceptRequest(t.dataset.accept);
+    else if (t.dataset.decline) removeFriendship(t.dataset.decline, 'Request declined');
+    else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
+    else if (t.dataset.goto) setTab(t.dataset.goto);
+    else if (t.dataset.emoji) {
+      S.draft.avatar_emoji = t.dataset.emoji;
+      S.draft.avatar_url = '';
+      renderEditorPicks(); renderEditorPreview();
+    } else if (t.dataset.swatch) {
+      S.draft.accent = t.dataset.swatch;
+      $('#accent-input').value = t.dataset.swatch;
+      renderEditorPicks(); renderEditorPreview();
+    }
+  });
+
+  $('#thread-back').addEventListener('click', closeThread);
+  $('#thread-peer').addEventListener('click', () => { if (S.activePeer) openPeek(S.activePeer); });
+  $('#peek-close').addEventListener('click', () => { $('#peek').hidden = true; });
+
+  $('#composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+  $('#composer-input').addEventListener('input', (e) => autosize(e.target));
+  $('#composer-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 700px)').matches) {
+      e.preventDefault(); sendMessage();
+    }
+  });
+
+  $('#friend-search').addEventListener('input', onSearchInput);
+
+  $('#editor-cancel').addEventListener('click', () => { $('#editor').hidden = true; });
+  $('#editor-save').addEventListener('click', saveEditor);
+  $('#editor-save-2').addEventListener('click', saveEditor);
+  $('#banner-pick').addEventListener('click', () => pickFile('banner'));
+  $('#avatar-pick').addEventListener('click', () => pickFile('avatar'));
+  $('#banner-clear').addEventListener('click', () => { S.draft.banner_url = ''; renderEditorPreview(); toast('Banner removed'); });
+  $('#avatar-clear').addEventListener('click', () => { S.draft.avatar_url = ''; renderEditorPicks(); renderEditorPreview(); });
+  $('#accent-input').addEventListener('input', (e) => {
+    S.draft.accent = e.target.value;
+    renderEditorPicks(); renderEditorPreview();
+  });
+  ['display', 'username', 'bio', 'pronouns', 'link'].forEach((k) => {
+    const map = { display: 'display_name', username: 'username', bio: 'bio', pronouns: 'pronouns', link: 'link' };
+    $('#edit-' + k).addEventListener('input', (e) => {
+      S.draft[map[k]] = k === 'username' ? normalizeUsername(e.target.value) : e.target.value;
+      if (k === 'username') e.target.value = S.draft.username;
+      if (k === 'bio') $('#bio-count').textContent = String(e.target.value.length);
+      renderEditorPreview();
+    });
+  });
+  $('#file-input').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && S.me) {
+      loadFriendships().then(() => { renderFriends(); renderChats(); }).catch(() => {});
+    }
+  });
+}
+
+/* ---------------- boot ---------------- */
+async function afterAuth() {
+  await loadMe();
+  showApp();
+  setTab('chats');
+  await refreshAll();
+  subscribe();
+}
+
+async function init() {
+  wire();
+  setAuthMode('in');
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (session) await afterAuth();
+    else showAuth();
+  } catch {
+    showAuth();
+  } finally {
+    const boot = $('#boot');
+    boot.classList.add('is-gone');
+    setTimeout(() => { boot.hidden = true; }, 400);
+  }
+}
+
+init();

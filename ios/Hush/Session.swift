@@ -58,6 +58,8 @@ final class Session: ObservableObject {
             await loadAll()
             phase = .signedIn
             startRealtime()
+            BackgroundKeeper.shared.start()
+            Notifier.shared.requestPermission()
         } catch {
             Keychain.remove("refresh")
             Keychain.remove("user")
@@ -71,9 +73,9 @@ final class Session: ObservableObject {
         Task {
             do {
                 let t = try await token()
-                realtime.onInsert = { [weak self] in
+                realtime.onInsert = { [weak self] change in
                     Task { @MainActor in
-                        self?.scheduleRefresh()
+                        self?.handleInsert(change)
                     }
                 }
                 realtime.start(token: t)
@@ -81,6 +83,21 @@ final class Session: ObservableObject {
                 // the poll keeps the app correct without the socket
             }
         }
+    }
+
+    private func handleInsert(_ change: RealtimeChange) {
+        scheduleRefresh()
+
+        guard change.recipient == me?.id,
+              let sender = change.sender,
+              openPeer != sender else { return }
+
+        // only worth a notification when Hush is not the app on screen
+        if UIApplication.shared.applicationState == .active { return }
+
+        let name = friends.first(where: { $0.id == sender })?.profile.name ?? "New message"
+        let text = (change.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        Notifier.shared.post(title: name, body: text.isEmpty ? "New message" : text)
     }
 
     private func scheduleRefresh() {
@@ -130,6 +147,8 @@ final class Session: ObservableObject {
             busy = false
             phase = .signedIn
             startRealtime()
+            BackgroundKeeper.shared.start()
+            Notifier.shared.requestPermission()
         } catch let e as APIError {
             busy = false
             error = e.isAlreadyRegistered ? "Wrong username or password." : e.message
@@ -141,7 +160,9 @@ final class Session: ObservableObject {
 
     func signOut() {
         refreshTask?.cancel()
-        realtime.stop()        Keychain.remove("refresh")
+        realtime.stop()
+        BackgroundKeeper.shared.stop()
+        Keychain.remove("refresh")
         Keychain.remove("user")
         accessToken = nil
         refreshToken = nil

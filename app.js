@@ -55,6 +55,10 @@ function nameOf(p) {
 }
 
 /* nickname for a friend, stored per account so it follows him to another device */
+function isOwner(p) { return !!(p && p.role === 'owner'); }
+function ownerBadge(p) { return isOwner(p) ? '<span class="role-badge">OWNER</span>' : ''; }
+function nameWithBadge(p) { return esc(nameOf(p)) + ownerBadge(p); }
+
 const APP_THEMES = [
   ['midnight', 'Midnight', '#0a0a0c', '#14141a'], ['slate', 'Slate', '#101216', '#1a1e24'],
   ['ocean', 'Ocean', '#081420', '#0e2130'], ['forest', 'Forest', '#08150f', '#0e2418'],
@@ -62,6 +66,9 @@ const APP_THEMES = [
   ['sunset', 'Sunset', '#170f0a', '#271a12'], ['mono', 'Mono', '#000000', '#101010'],
   ['light', 'Light', '#f7f7fa', '#ffffff'], ['ice', 'Ice', '#eef3f8', '#ffffff'],
   ['paper', 'Paper', '#f6f1e7', '#fffdf7'],
+  ['crimson', 'Crimson', '#1a0507', '#2a0a0e', true],
+  ['royal', 'Royal', '#0b0620', '#170f38', true],
+  ['gold', 'Gold', '#12100a', '#221d10', true],
 ];
 
 function applyAppTheme(name) {
@@ -349,11 +356,11 @@ function profileCardHTML(p, opts = {}) {
     const href = /^https?:\/\//i.test(p.link) ? p.link : `https://${p.link}`;
     chips.push(`<a class="pill pill-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(p.link.replace(/^https?:\/\//i, ''))}</a>`);
   }
-  return `<div class="pcard">
+  return `<div class="pcard${isOwner(p) ? ' is-owner' : ''}">
     <div class="pcard-banner${bannerClass}" style="${bannerStyle}"></div>
     <div class="pcard-body">
-      <div class="pcard-av ring-${esc(p.ring || 'none')}">${av}</div>
-      <div class="pcard-name">${esc(nameOf(p))}</div>
+      <div class="pcard-av ring-${esc(p.ring || 'none')}">${av}${isOwner(p) ? '<span class="pcard-crown">\ud83d\udc51</span>' : ''}</div>
+      <div class="pcard-name">${esc(nameOf(p))}${ownerBadge(p)}</div>
       <div class="pcard-handle">@${esc(p.username)}</div>
       ${p.bio ? `<div class="pcard-bio">${esc(p.bio)}</div>` : ''}
       ${chips.length ? `<div class="pcard-chips">${chips.join('')}</div>` : ''}
@@ -692,7 +699,7 @@ function renderChats() {
         ${avatarHTML(r.p, 'av-52', true)}
         <span class="row-main">
           <span class="row-top">
-            <span class="row-name">${esc(nameOf(r.p))}</span>
+            <span class="row-name">${nameWithBadge(r.p)}</span>
             ${r.last ? `<span class="row-time">${esc(fmtListTime(r.last.created_at))}</span>` : ''}
           </span>
           <span class="row-sub ${r.last ? '' : 'is-empty'}">${preview}</span>
@@ -774,7 +781,7 @@ function renderFriends() {
       const p = S.profiles.get(uid) || { id: uid, username: 'unknown' };
       return `<li class="row-wrap">
         <span class="row">${avatarHTML(p, 'av-46')}
-          <span class="row-main"><span class="row-name">${esc(nameOf(p))}</span><span class="row-sub">@${esc(p.username || '')}</span></span>
+          <span class="row-main"><span class="row-name">${nameWithBadge(p)}</span><span class="row-sub">@${esc(p.username || '')}</span></span>
         </span>
         <button class="mini is-muted" data-unblock="${esc(uid)}">Unblock</button>
       </li>`;
@@ -845,10 +852,10 @@ function settingsHTML() {
     </div>
     <div class="status-block">
       <p class="status-label">App theme</p>
-      <div class="theme-row" id="theme-row">${APP_THEMES.map(([k, label, bg, panel]) =>
-        `<button class="theme-pick${k === themeCur ? ' is-on' : ''}" data-theme-pick="${k}">
+      <div class="theme-row" id="theme-row">${APP_THEMES.filter(([k, label, bg, panel, own]) => !own || isOwner(S.me)).map(([k, label, bg, panel, own]) =>
+        `<button class="theme-pick${k === themeCur ? ' is-on' : ''}${own ? ' is-owner-theme' : ''}" data-theme-pick="${k}">
            <span class="theme-swatch" style="background:${bg}"><i style="background:${panel}"></i><b style="background:${panel}"></b></span>
-           <span>${label}</span>
+           <span>${label}${own ? ' \ud83d\udc51' : ''}</span>
          </button>`).join('')}</div>
     </div>
     <div class="status-block">
@@ -857,6 +864,10 @@ function settingsHTML() {
         <span>Play videos with sound</span><b id="set-sound-val">${soundOn() ? 'On' : 'Off'}</b>
       </button>
     </div>
+    ${isOwner(S.me) ? `<div class="status-block">
+      <p class="status-label">Owner</p>
+      <button class="settings-row" id="set-owner-panel"><span>Owner panel</span><b>Open</b></button>
+    </div>` : ''}
     <div class="status-block">
       <p class="status-label">Sign-in</p>
       <button class="settings-row" id="set-link-google"><span>${hasGoogleIdentity() ? 'Google connected' : 'Connect Google'}</span><b>${hasGoogleIdentity() ? 'On' : 'Link'}</b></button>
@@ -887,6 +898,7 @@ function openSettings() {
       if (e.target.closest('#set-signout')) { el.hidden = true; signOut(); return; }
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
+      if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
     });
   }
   el.hidden = false;
@@ -1004,7 +1016,7 @@ function renderThread() {
   if (!peer) return;
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
-  $('#thread-name').textContent = nameOf(peer);
+  $('#thread-name').innerHTML = nameWithBadge(peer);
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
   $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';
@@ -2636,7 +2648,7 @@ function openShare(videoId) {
   const friends = friendRows().map((f) => S.profiles.get(otherId(f))).filter(Boolean);
   body.innerHTML = friends.length
     ? '<ul class="rows">' + friends.map((p) => '<li class="row"><button class="row-main share-to" data-share-to="' + esc(p.id) + '">'
-        + avatarHTML(p, 'av-46') + '<span class="row-text"><span class="row-name">' + esc(nameOf(p)) + '</span>'
+        + avatarHTML(p, 'av-46') + '<span class="row-text"><span class="row-name">' + nameWithBadge(p) + '</span>'
         + '<span class="row-sub">@' + esc(p.username || '') + '</span></span></button></li>').join('') + '</ul>'
     : '<p class="hint-block">Add a friend first and the video can go straight into a chat.</p>';
   body.querySelectorAll('[data-share-to]').forEach((b) => {
@@ -2674,7 +2686,7 @@ let feedObserver = null;
 function renderVideos() {
   const feed = $('#video-feed');
   if (!feed) return;
-  const list = S.videos || [];
+  const list = [...(S.videos || [])].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
   const empty = $('#video-empty');
   if (empty) empty.hidden = list.length > 0;
   feed.innerHTML = list.map((v) => {
@@ -2685,7 +2697,8 @@ function renderVideos() {
       + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop' + (soundOn() ? '' : ' muted') + ' preload="metadata"'
       + (v.poster_url ? ' poster="' + esc(v.poster_url) + '"' : '') + '></video>'
       + aud
-      + '<div class="video-meta"><b>@' + esc(p.username) + '</b>'
+      + (v.pinned ? '<span class="video-pin">Pinned</span>' : '')
+      + '<div class="video-meta"><b>@' + esc(p.username) + '</b>' + ownerBadge(p)
       + (v.caption ? '<span>' + esc(v.caption) + '</span>' : '') + '</div>'
       + railHTML(v.id)
       + '<button class="video-sound" data-sound="' + esc(v.id) + '" aria-label="Sound">\ud83d\udd07</button>'
@@ -2786,7 +2799,8 @@ function closePostSheet() {
 function openPostSheet(file) {
   if (!file || !S.me) return;
   if (!/^video\//.test(file.type)) { toast('Pick a video file.'); return; }
-  if (file.size > 40 * 1024 * 1024) { toast('That video is over 40MB.'); return; }
+  const capMb = isOwner(S.me) ? 200 : 40;
+  if (file.size > capMb * 1024 * 1024) { toast('That video is over ' + capMb + 'MB.'); return; }
   closePostSheet();
   postDraft = { file, caption: '', audience: 'everyone', url: URL.createObjectURL(file) };
   let el = document.getElementById('post-sheet');
@@ -2913,6 +2927,7 @@ function openVideoViewer(id) {
     + '<button class="icon-btn" id="vv-close" aria-label="Close">'
     + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
     + '<span class="sheet-title">Your post</span>'
+    + (isOwner(S.me) ? '<button class="mini" id="vv-pin">' + (v.pinned ? 'Unpin' : 'Pin') + '</button>' : '')
     + '<button class="mini" id="vv-del">Remove</button></header>'
     + '<div class="scroll">'
     + '<div class="post-preview"><video src="' + esc(v.video_url) + '" playsinline controls autoplay loop></video></div>'
@@ -2937,11 +2952,70 @@ function openVideoViewer(id) {
       await setVideoAudience(id, aud);
     };
   });
+  const pinBtn = el.querySelector('#vv-pin');
+  if (pinBtn) pinBtn.onclick = () => { el.hidden = true; toggleVideoPin(id); };
   el.querySelector('#vv-del').onclick = () => {
     const vid = el.querySelector('video'); if (vid) vid.pause();
     el.hidden = true;
     deleteVideo(id);
   };
+}
+
+async function toggleVideoPin(id) {
+  const v = (S.myVideos || []).find((x) => x.id === id) || (S.videos || []).find((x) => x.id === id);
+  if (!v) return;
+  const next = !v.pinned;
+  const { error } = await db.from('videos').update({ pinned: next }).eq('id', id).eq('owner', S.me.id);
+  if (error) { console.warn('hush: pin', error); toast('Could not pin that.'); return; }
+  const a = (S.myVideos || []).find((x) => x.id === id); if (a) a.pinned = next;
+  const b = (S.videos || []).find((x) => x.id === id); if (b) b.pinned = next;
+  renderPostedVideos();
+  renderVideos();
+  const el = document.getElementById('video-viewer');
+  if (el) el.hidden = true;
+  toast(next ? 'Pinned to the top of the feed' : 'Unpinned');
+}
+
+/* owner panel: how his posts are doing */
+async function openOwnerPanel() {
+  let el = document.getElementById('owner-panel');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'owner-panel';
+    el.className = 'overlay thread settings-sheet';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="op-close" aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+    + '<span class="sheet-title">Owner panel</span></header><div class="scroll" id="op-body"><p class="hint-block">Counting\u2026</p></div>';
+  el.hidden = false;
+  el.querySelector('#op-close').onclick = () => { el.hidden = true; };
+  await loadMyVideos();
+  const mine = S.myVideos || [];
+  const body = el.querySelector('#op-body');
+  if (!mine.length) {
+    body.innerHTML = '<p class="hint-block">No posts yet. Post a clip and the numbers show up here.</p>';
+    return;
+  }
+  const ids = mine.map((v) => v.id);
+  const [lk, sv, sh] = await Promise.all([
+    db.from('video_likes').select('video_id').in('video_id', ids),
+    db.from('video_saves').select('video_id').in('video_id', ids),
+    db.from('video_shares').select('video_id').in('video_id', ids)
+  ]);
+  const count = (rows, id) => (rows || []).filter((r) => r.video_id === id).length;
+  body.innerHTML = '<div class="op-totals">'
+    + '<div class="op-stat"><b>' + (lk.data || []).length + '</b><span>likes</span></div>'
+    + '<div class="op-stat"><b>' + (sv.data || []).length + '</b><span>saves</span></div>'
+    + '<div class="op-stat"><b>' + (sh.data || []).length + '</b><span>shares</span></div>'
+    + '</div>'
+    + '<ul class="rows">' + mine.map((v) => '<li class="row op-row">'
+      + '<span class="op-thumb"><video src="' + esc(v.video_url) + '" muted playsinline preload="metadata"></video></span>'
+      + '<span class="row-main"><span class="row-name">' + esc((v.caption || 'No caption').slice(0, 40)) + '</span>'
+      + '<span class="row-sub">' + (v.audience === 'only_me' ? 'Only me' : v.audience === 'friends' ? 'Friends' : 'Everyone')
+      + (v.pinned ? ' \u00b7 pinned' : '') + '</span></span>'
+      + '<span class="op-nums">' + count(lk.data, v.id) + ' likes \u00b7 ' + count(sv.data, v.id) + ' saved \u00b7 ' + count(sh.data, v.id) + ' sent</span>'
+      + '</li>').join('') + '</ul>';
 }
 
 async function deleteVideo(id) {

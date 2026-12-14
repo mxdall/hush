@@ -1199,7 +1199,7 @@ function renderThread() {
   if (!peer) return;
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
-  $('#thread-name').innerHTML = nameWithBadge(peer);
+  $('#thread-name').innerHTML = '<span class="nm">' + esc(nameOf(peer)) + '</span>' + ownerBadge(peer);
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
   const seen = pst === 'online' ? '' : lastSeenLine(peer.id);
@@ -1431,12 +1431,12 @@ function quotedHTML(m) {
   if (!m.reply_to) return '';
   const q = S.messages.find((x) => x.id === m.reply_to) || S.groupMessages.find((x) => x.id === m.reply_to);
   if (!q) return '';
-  const who = q.sender === S.me.id ? 'You' : nameOf(S.profiles.get(q.sender) || {});
+  const who = q.sender === S.me.id ? 'You' : (S.activeGroup ? nameOf(S.profiles.get(q.sender) || {}) : '');
   const snippet = q.attachment_type === 'image' ? 'Photo'
     : q.attachment_type === 'video' ? 'Video'
     : q.attachment_type === 'audio' ? 'Voice note'
     : (q.body || '').replace(/\s+/g, ' ').slice(0, 70);
-  return `<span class="quoted"><span class="quoted-who">${esc(who)}</span><span class="quoted-text">${esc(snippet)}</span></span>`;
+  return `<span class="quoted">${who ? `<span class="quoted-who">${esc(who)}</span>` : ''}<span class="quoted-text">${esc(snippet)}</span></span>`;
 }
 
 function mediaHTML(m) {

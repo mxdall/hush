@@ -9,7 +9,7 @@
 <meta name="description" content="Hush - quiet messages, saved for good." />
 <title>Hush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="style.css?v=28" />
+<link rel="stylesheet" href="style.css?v=29" />
 </head>
 <body>
 
@@ -96,6 +96,10 @@
         <div id="sent-block" hidden>
           <h2 class="section-title">Sent</h2>
           <ul class="rows" id="sent-list"></ul>
+        </div>
+        <div id="blocked-block" hidden>
+          <h2 class="section-title">Blocked</h2>
+          <ul class="rows" id="blocked-list"></ul>
         </div>
         <h2 class="section-title">Your friends</h2>
         <ul class="rows" id="friend-list"></ul>
@@ -282,6 +286,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

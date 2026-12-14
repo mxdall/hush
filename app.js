@@ -1231,24 +1231,40 @@ function oneBubble(m, st, opts) {
   return out.join('');
 }
 
-/* iOS Safari sizes fixed elements to the layout viewport, which is not the
-   visible area once the toolbar collapses or the keyboard opens. Match the
-   real visible height so the tab bar always sits on the bottom edge. */
+/* The shell is a fixed column, so its height decides where the tab bar and the
+   composer land. Two things get that wrong on iOS: visualViewport.height can
+   come back short of the screen on first paint in an installed app (which
+   leaves a dead band under the tab bar), and the keyboard shrinks the visible
+   area. Take the screen height when we are installed, and only follow the
+   visual viewport while the keyboard is actually up. */
 function fitShell() {
+  const root = document.documentElement;
   const app = document.getElementById('app');
-  if (!app) return;
   const vv = window.visualViewport;
-  const h = Math.round(vv ? vv.height : window.innerHeight);
-  if (h > 0) app.style.height = h + 'px';
-  app.style.top = (vv ? Math.round(vv.offsetTop) : 0) + 'px';
+  const installed = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  let base = Math.max(root.clientHeight || 0, window.innerHeight || 0);
+  const screenH = Math.round((window.screen && window.screen.height) || 0);
+  if (installed && screenH > base && screenH - base < 140) base = screenH;
+  if (!base) return;
+  const vvH = vv ? Math.round(vv.height) : base;
+  const keyboard = !!vv && base - vvH > 90;
+  const h = keyboard ? vvH : base;
+  const top = keyboard ? (Math.round(vv.offsetTop) || 0) : 0;
+  root.style.setProperty('--app-h', h + 'px');
+  root.style.setProperty('--app-top', top + 'px');
+  if (app) { app.style.height = h + 'px'; app.style.top = top + 'px'; }
 }
 window.addEventListener('resize', fitShell);
 window.addEventListener('orientationchange', () => setTimeout(fitShell, 120));
+window.addEventListener('pageshow', () => { fitShell(); setTimeout(fitShell, 250); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) fitShell(); });
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', fitShell);
   window.visualViewport.addEventListener('scroll', fitShell);
 }
+/* the first measurement can land before iOS settles the status bar area, so
+   take it again a few times instead of trusting the boot value */
+[0, 80, 300, 900, 2000].forEach((ms) => setTimeout(fitShell, ms));
 
 function pinBottom() {
   const sc = $('#thread-scroll');

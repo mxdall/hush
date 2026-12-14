@@ -372,11 +372,14 @@ function renderProfile() {
 function openThread(peerId) {
   S.activePeer = peerId;
   markSeen(peerId);
+  hidePeerTyping();
   renderThread();
   $('#thread').hidden = false;
   renderChats();
+  checkPeerTyping();
 }
 function closeThread() {
+  hidePeerTyping();
   S.activePeer = null;
   $('#thread').hidden = true;
   renderChats();
@@ -414,6 +417,41 @@ function renderThread() {
   requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
 }
 
+let typingSentAt = 0;
+function pingTyping() {
+  if (!S.activePeer || !S.me) return;
+  const now = Date.now();
+  if (now - typingSentAt < 2500) return;
+  typingSentAt = now;
+  db.from('typing')
+    .upsert({ user_id: S.me.id, peer_id: S.activePeer, updated_at: new Date().toISOString() }, { onConflict: 'user_id,peer_id' })
+    .then(() => {})
+    .catch(() => {});
+}
+
+let peerTypingTimer = null;
+function showPeerTyping() {
+  const el = $('#typing-indicator');
+  if (!el) return;
+  el.hidden = false;
+  const sc = $('#thread-scroll');
+  if (sc) requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
+  clearTimeout(peerTypingTimer);
+  peerTypingTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+function hidePeerTyping() {
+  const el = $('#typing-indicator');
+  if (el) el.hidden = true;
+  clearTimeout(peerTypingTimer);
+}
+async function checkPeerTyping() {
+  if (!S.activePeer || !S.me) return;
+  const { data } = await db.from('typing').select('user_id,updated_at')
+    .eq('peer_id', S.me.id).eq('user_id', S.activePeer).limit(1);
+  const row = data && data[0];
+  if (row && Date.now() - new Date(row.updated_at).getTime() < 6000) showPeerTyping();
+}
+
 async function sendMessage() {
   const input = $('#composer-input');
   const body = input.value.trim();
@@ -448,10 +486,16 @@ function subscribe() {
       if (m.sender !== S.me.id && m.recipient !== S.me.id) return;
       if (!S.messages.some((x) => x.id === m.id)) S.messages.push(m);
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
-        if (m.sender === S.activePeer) markSeen(S.activePeer);
+        if (m.sender === S.activePeer) { markSeen(S.activePeer); hidePeerTyping(); }
         renderThread();
       }
       renderChats();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'typing' }, (payload) => {
+      const row = payload.new || payload.old;
+      if (!row || !S.me) return;
+      if (row.peer_id !== S.me.id) return;
+      if (row.user_id === S.activePeer) showPeerTyping();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
       loadFriendships().then(() => { renderFriends(); renderChats(); }).catch(() => {});
@@ -772,13 +816,8 @@ function wire() {
   $('#thread-peer').addEventListener('click', () => { if (S.activePeer) openPeek(S.activePeer); });
   $('#peek-close').addEventListener('click', () => { $('#peek').hidden = true; });
 
-  $('#composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
-  $('#composer-input').addEventListener('input', (e) => autosize(e.target));
-  $('#composer-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 700px)').matches) {
-      e.preventDefault(); sendMessage();
-    }
-  });
+  $('#send-btn').addEventListener('click', (e) => { e.preventDefault(); sendMessage(); });
+  $('#composer-input').addEventListener('input', (e) => { autosize(e.target); pingTyping(); });
 
   $('#friend-search').addEventListener('input', onSearchInput);
 

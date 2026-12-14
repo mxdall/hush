@@ -34,6 +34,7 @@ const S = {
   videoStats: new Map(),
   shareVideoId: null,
   identities: [],
+  notice: null,
   groups: [],
   groupMembers: new Map(),
   groupMessages: [],
@@ -873,6 +874,9 @@ function settingsHTML() {
     ${isOwner(S.me) ? `<div class="status-block">
       <p class="status-label">Owner</p>
       <button class="settings-row" id="set-owner-panel"><span>Owner panel</span><b>Open</b></button>
+      <button class="settings-row" id="own-wave"><span>Send a wave</span><b>Send</b></button>
+      <button class="settings-row" id="own-notice"><span>Announcement</span><b>Post</b></button>
+      <button class="settings-row" id="own-notice-clear"><span>Clear announcement</span><b>Clear</b></button>
     </div>` : ''}
     <div class="status-block">
       <p class="status-label">Sign-in</p>
@@ -905,6 +909,9 @@ function openSettings() {
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
       if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
+      if (e.target.closest('#own-wave')) { sendShout('wave', 'THE OWNER IS HERE'); return; }
+      if (e.target.closest('#own-notice')) { openShoutSheet(); return; }
+      if (e.target.closest('#own-notice-clear')) { clearNotice(); return; }
     });
   }
   el.hidden = false;
@@ -993,7 +1000,8 @@ function oneBubble(m, st, opts) {
   const media = mediaHTML(m);
   const quoted = quotedHTML(m);
   const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
-  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}`;
+  const fromOwner = !mine && isOwner(S.profiles.get(m.sender));
+  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}`;
   out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}</li>`);
   st.lastSender = m.sender; st.lastTime = t;
   return out.join('');
@@ -2692,7 +2700,8 @@ let feedObserver = null;
 function renderVideos() {
   const feed = $('#video-feed');
   if (!feed) return;
-  const list = [...(S.videos || [])].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+  const rank = (v) => (v.featured ? 2 : 0) + (v.pinned ? 1 : 0);
+  const list = [...(S.videos || [])].sort((a, b) => rank(b) - rank(a));
   const empty = $('#video-empty');
   if (empty) empty.hidden = list.length > 0;
   feed.innerHTML = list.map((v) => {
@@ -2703,6 +2712,7 @@ function renderVideos() {
       + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop' + (soundOn() ? '' : ' muted') + ' preload="metadata"'
       + (v.poster_url ? ' poster="' + esc(v.poster_url) + '"' : '') + '></video>'
       + aud
+      + (v.featured ? '<span class="video-feat">FEATURED</span>' : '')
       + (v.pinned ? '<span class="video-pin">Pinned</span>' : '')
       + '<div class="video-meta"><b>@' + esc(p.username) + '</b>' + ownerBadge(p)
       + (v.caption ? '<span>' + esc(v.caption) + '</span>' : '') + '</div>'
@@ -2933,6 +2943,7 @@ function openVideoViewer(id) {
     + '<button class="icon-btn" id="vv-close" aria-label="Close">'
     + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
     + '<span class="sheet-title">Your post</span>'
+    + (isOwner(S.me) ? '<button class="mini" id="vv-feat">' + (v.featured ? 'Unfeature' : 'Feature') + '</button>' : '')
     + (isOwner(S.me) ? '<button class="mini" id="vv-pin">' + (v.pinned ? 'Unpin' : 'Pin') + '</button>' : '')
     + '<button class="mini" id="vv-del">Remove</button></header>'
     + '<div class="scroll">'
@@ -2958,12 +2969,111 @@ function openVideoViewer(id) {
       await setVideoAudience(id, aud);
     };
   });
+  const featBtn = el.querySelector('#vv-feat');
+  if (featBtn) featBtn.onclick = () => { el.hidden = true; toggleFeatured(id); };
   const pinBtn = el.querySelector('#vv-pin');
   if (pinBtn) pinBtn.onclick = () => { el.hidden = true; toggleVideoPin(id); };
   el.querySelector('#vv-del').onclick = () => {
     const vid = el.querySelector('video'); if (vid) vid.pause();
     el.hidden = true;
     deleteVideo(id);
+  };
+}
+
+async function toggleFeatured(id) {
+  const v = (S.myVideos || []).find((x) => x.id === id) || (S.videos || []).find((x) => x.id === id);
+  if (!v) return;
+  const next = !v.featured;
+  const { error } = await db.rpc('owner_set_featured', { vid: id, on_: next });
+  if (error) { console.warn('hush: feature', error); toast('Could not feature that.'); return; }
+  const a = (S.myVideos || []).find((x) => x.id === id); if (a) a.featured = next;
+  const b = (S.videos || []).find((x) => x.id === id); if (b) b.featured = next;
+  renderPostedVideos();
+  renderVideos();
+  toast(next ? 'Featured at the top of the feed' : 'No longer featured');
+}
+
+/* ---- owner shouts: announcement bar and full screen wave ---- */
+async function loadShouts() {
+  try {
+    const { data } = await db.from('owner_shouts').select('*').eq('active', true).order('created_at', { ascending: false }).limit(10);
+    const rows = data || [];
+    S.notice = rows.find((r) => r.kind === 'notice') || null;
+    const wave = rows.find((r) => r.kind === 'wave');
+    renderNotice();
+    if (wave) maybeWave(wave);
+  } catch (err) { console.warn('hush: shouts', err); }
+}
+
+function renderNotice() {
+  const bar = document.getElementById('notice-bar');
+  if (!bar) return;
+  if (!S.notice || !S.notice.body) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  bar.innerHTML = '<span class="notice-crown">\ud83d\udc51</span><span>' + esc(S.notice.body) + '</span>';
+}
+
+function maybeWave(w) {
+  let last = 0;
+  try { last = Number(localStorage.getItem('hush.lastWave') || 0); } catch {}
+  const t = new Date(w.created_at).getTime();
+  if (!t || t <= last) return;
+  if (Date.now() - t > 180000) return;
+  try { localStorage.setItem('hush.lastWave', String(t)); } catch {}
+  showWave();
+}
+
+function showWave() {
+  let el = document.getElementById('wave');
+  if (!el) { el = document.createElement('div'); el.id = 'wave'; document.body.appendChild(el); }
+  el.innerHTML = '<div class="wave-band"></div><div class="wave-text"><span>\ud83d\udc51</span>THE OWNER IS HERE</div>';
+  el.hidden = false;
+  el.classList.remove('is-on');
+  void el.offsetWidth;
+  el.classList.add('is-on');
+  if (navigator.vibrate) { try { navigator.vibrate([14, 40, 14]); } catch {} }
+  setTimeout(() => { el.hidden = true; el.classList.remove('is-on'); }, 4300);
+}
+
+async function sendShout(kind, body) {
+  if (!isOwner(S.me)) return;
+  const { error } = await db.from('owner_shouts').insert({ kind: kind, body: body || null });
+  if (error) { console.warn('hush: shout', error); toast('Could not send that.'); return; }
+  await loadShouts();
+  if (kind === 'wave') showWave();
+  toast(kind === 'wave' ? 'Wave sent' : 'Announcement posted');
+}
+
+async function clearNotice() {
+  if (!isOwner(S.me) || !S.notice) { toast('Nothing to clear.'); return; }
+  const { error } = await db.from('owner_shouts').update({ active: false }).eq('id', S.notice.id);
+  if (error) { toast('Could not clear that.'); return; }
+  S.notice = null;
+  renderNotice();
+  toast('Announcement cleared');
+}
+
+function openShoutSheet() {
+  let el = document.getElementById('shout-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'shout-sheet';
+    el.className = 'overlay thread post-sheet';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="sh-cancel" aria-label="Cancel">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+    + '<span class="sheet-title">Announcement</span>'
+    + '<button class="mini is-primary" id="sh-go">Post</button></header>'
+    + '<div class="scroll"><p class="post-label">Shows at the top of everyone\u2019s Chats screen</p>'
+    + '<textarea id="sh-body" maxlength="120" rows="2" placeholder="Say something\u2026"></textarea></div>';
+  el.hidden = false;
+  el.querySelector('#sh-cancel').onclick = () => { el.hidden = true; };
+  el.querySelector('#sh-go').onclick = async () => {
+    const t = (el.querySelector('#sh-body').value || '').trim();
+    if (!t) { toast('Write something first.'); return; }
+    el.hidden = true;
+    await sendShout('notice', t.slice(0, 120));
   };
 }
 
@@ -3226,6 +3336,10 @@ async function consumeOAuthHash() {
 async function afterAuth() {
   await loadMe();
   await loadIdentities();
+  await loadShouts();
+  if (!window.__hushShoutTimer) {
+    window.__hushShoutTimer = setInterval(() => { if (!document.hidden) loadShouts(); }, 20000);
+  }
   showApp();
   setTab('chats');
   await refreshAll();

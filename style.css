@@ -663,3 +663,6 @@ h1,h2,p{margin:0}
 .search-hit:active{background:var(--panel)}
 .search-hit-who{font-size:12px;font-weight:700;color:var(--muted)}
 .search-hit-body{font-size:14.5px;color:var(--text);line-height:1.4;word-break:break-word}
+
+/* ---------- recovery ---------- */
+.recovery-code{font-size:21px;letter-spacing:.16em;font-weight:700;text-align:center;padding:22px 16px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:14px;margin:16px 18px;font-family:ui-monospace,Menlo,monospace}

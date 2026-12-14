@@ -1109,8 +1109,43 @@ function autosize(el) {
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
 ];
-const Call = { id: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
+let ringCtx = null, ringTimer = null;
+function ensureAudio() {
+  if (ringCtx) { if (ringCtx.state === 'suspended') ringCtx.resume().catch(() => {}); return ringCtx; }
+  try { ringCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ringCtx = null; }
+  return ringCtx;
+}
+function ringBeep() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t0 = ctx.currentTime;
+  [[0, 880], [0.2, 660]].forEach(([off, freq]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0 + off);
+    g.gain.exponentialRampToValueAtTime(0.2, t0 + off + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.17);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0 + off); o.stop(t0 + off + 0.18);
+  });
+}
+function startRing() {
+  ensureAudio();
+  if (ringTimer) clearInterval(ringTimer);
+  ringBeep();
+  ringTimer = setInterval(ringBeep, 1900);
+  if (navigator.vibrate) { try { navigator.vibrate([320, 180, 320, 700]); } catch {} }
+}
+function stopRing() {
+  if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+  if (navigator.vibrate) { try { navigator.vibrate(0); } catch {} }
+}
+
+const Call = { id: null, accepted: false, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
 
 function ensureCallButtons() {
   const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
@@ -1133,15 +1168,17 @@ function callOverlay() {
   el.hidden = true;
   el.innerHTML = `
     <video id="call-remote" class="call-remote" autoplay playsinline></video>
+    <audio id="call-audio-el" autoplay playsinline></audio>
     <video id="call-local" class="call-local" autoplay playsinline muted></video>
     <div class="call-head">
       <span class="call-avatar" id="call-av">🙂</span>
-      <span class="call-meta"><b id="call-who">Call</b><i id="call-state">Connecting…</i></span>
+      <span class="call-meta"><b id="call-who">Call</b><i id="call-state">Connecting…</i><i class="call-ice" id="call-ice"></i></span>
     </div>
     <div class="call-incoming" id="call-incoming" hidden>
       <button class="call-round is-end" id="call-decline" aria-label="Decline">✕</button>
       <button class="call-round is-accept" id="call-accept" aria-label="Accept">✓</button>
     </div>
+    <button class="call-sound" id="call-sound" hidden>Tap for sound</button>
     <div class="call-bar" id="call-bar">
       <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
       <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
@@ -1151,12 +1188,30 @@ function callOverlay() {
   el.querySelector('#call-end').onclick = () => endCall(true, 'ended');
   el.querySelector('#call-decline').onclick = () => endCall(true, 'declined');
   el.querySelector('#call-accept').onclick = () => acceptCall();
+  el.querySelector('#call-sound').onclick = () => { unlockRemoteAudio(); };
   el.querySelector('#call-mute').onclick = toggleMute;
   el.querySelector('#call-cam').onclick = toggleCam;
   return el;
 }
 
 function setCallState(t) { const el = document.getElementById('call-state'); if (el) el.textContent = t; }
+function setCallIce(t) { const el = document.getElementById('call-ice'); if (el) el.textContent = t; }
+
+function playRemote() {
+  const a = document.getElementById('call-audio-el');
+  const v = document.getElementById('call-remote');
+  const hint = document.getElementById('call-sound');
+  const tries = [];
+  if (a) tries.push(a.play().catch(() => { throw new Error('audio blocked'); }));
+  if (v) tries.push(v.play().catch(() => {}));
+  return Promise.all(tries).then(() => { if (hint) hint.hidden = true; }).catch(() => { if (hint) hint.hidden = false; });
+}
+
+function unlockRemoteAudio() {
+  ensureAudio();
+  const a = document.getElementById('call-audio-el');
+  if (a) { a.muted = false; a.play().then(() => { const h = document.getElementById('call-sound'); if (h) h.hidden = true; }).catch(() => {}); }
+}
 
 function showCallUI(state) {
   const el = callOverlay();
@@ -1188,13 +1243,25 @@ function makePC() {
     if (e.candidate && Call.ch) Call.ch.send({ type: 'broadcast', event: 'ice', payload: e.candidate.toJSON() });
   };
   pc.ontrack = (e) => {
+    const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+    Call.remote = stream;
     const r = document.getElementById('call-remote');
-    if (r && e.streams && e.streams[0]) r.srcObject = e.streams[0];
+    const a = document.getElementById('call-audio-el');
+    if (r) r.srcObject = stream;
+    if (a) a.srcObject = stream;
+    playRemote();
+  };
+  pc.oniceconnectionstatechange = () => {
+    const st = pc.iceConnectionState;
+    setCallIce(st === 'connected' || st === 'completed' ? '' : 'network: ' + st);
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') setCallState(Call.kind === 'video' ? 'Connected' : 'Connected');
-    if (['failed', 'disconnected'].includes(pc.connectionState)) setCallState('Reconnecting…');
-    if (pc.connectionState === 'closed') setCallState('Call ended');
+    const st = pc.connectionState;
+    if (st === 'connected') { setCallState('Connected'); playRemote(); }
+    else if (st === 'connecting') setCallState('Connecting…');
+    else if (st === 'disconnected') setCallState('Reconnecting…');
+    else if (st === 'failed') setCallState('Could not connect');
+    else if (st === 'closed') setCallState('Call ended');
   };
   return pc;
 }
@@ -1228,6 +1295,8 @@ async function startCall(kind) {
   const { error } = await db.from('calls').insert({ id: Call.id, caller: S.me.id, callee: Call.peer, kind, status: 'ringing' });
   if (error) { Call.live = false; toast('Could not start the call.'); return; }
   showCallUI('Calling…');
+  ensureAudio();
+  unlockRemoteAudio();
   joinCallChannel(Call.id);
 }
 
@@ -1251,20 +1320,22 @@ async function handleOffer(payload) {
   await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
   Call.remoteDesc = true;
   while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
+  Call.accepted = true;
   const answer = await Call.pc.createAnswer();
   await Call.pc.setLocalDescription(answer);
   Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: answer.type, sdp: answer.sdp } });
-  setCallState('Connected');
+  setCallState('Connecting…');
 }
 
 async function handleAnswer(payload) {
   if (!Call.pc || !payload || !payload.sdp) return;
   try {
     await Call.pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
+    Call.accepted = true;
     Call.remoteDesc = true;
     while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
-    setCallState('Connected');
-  } catch { setCallState('Call failed'); }
+    setCallState('Connecting…');
+  } catch { setCallState('Could not connect'); }
 }
 
 async function handleIce(payload) {
@@ -1286,6 +1357,7 @@ function showIncoming(c) {
   el.querySelector('#call-bar').hidden = true;
   el.querySelector('#call-local').hidden = Call.kind !== 'video';
   setCallState('Incoming call');
+  startRing();
   joinCallChannel(Call.id);
   if (!S.profiles.get(Call.peer)) {
     db.from('profiles').select('*').eq('id', Call.peer).maybeSingle().then(({ data }) => {
@@ -1300,6 +1372,10 @@ function showIncoming(c) {
 }
 
 async function acceptCall() {
+  stopRing();
+  ensureAudio();
+  unlockRemoteAudio();
+  Call.accepted = true;
   const el = callOverlay();
   el.querySelector('#call-incoming').hidden = true;
   el.querySelector('#call-bar').hidden = false;
@@ -1327,16 +1403,23 @@ function toggleCam() {
 }
 
 function endCall(notify, status) {
+  stopRing();
+  const missed = Call.role === 'callee' && !Call.accepted;
   try { if (notify && Call.ch) Call.ch.send({ type: 'broadcast', event: 'end', payload: {} }); } catch {}
-  if (Call.id && S.me) db.from('calls').update({ status: status || 'ended' }).eq('id', Call.id).then(() => {}).catch(() => {});
+  if (Call.id && S.me) {
+    const finalStatus = status === 'failed' ? 'failed' : missed ? 'missed' : (status || 'ended');
+    db.from('calls').update({ status: finalStatus }).eq('id', Call.id).then(() => {}).catch(() => {});
+  }
   if (Call.pc) { try { Call.pc.close(); } catch {} }
   if (Call.local) { Call.local.getTracks().forEach((t) => { try { t.stop(); } catch {} }); }
   if (Call.ch) { try { db.removeChannel(Call.ch); } catch {} }
   const el = document.getElementById('call-overlay');
   if (el) el.hidden = true;
   const r = document.getElementById('call-remote'); if (r) r.srcObject = null;
+  const au = document.getElementById('call-audio-el'); if (au) au.srcObject = null;
+  setCallIce('');
   const l = document.getElementById('call-local'); if (l) l.srcObject = null;
-  Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null;
+  Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false;
 }
 
 function watchIncomingCalls() {
@@ -1352,6 +1435,7 @@ function watchIncomingCalls() {
 /* ---------------- events ---------------- */
 function wire() {
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
+  document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-set-status]');
     if (b) { e.preventDefault(); setStatus(b.getAttribute('data-set-status')); }
@@ -1364,6 +1448,7 @@ function wire() {
   $('#signout-btn').addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 
+  document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-goto],[data-emoji],[data-swatch]');
     if (!t) return;

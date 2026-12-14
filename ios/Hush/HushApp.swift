@@ -27,7 +27,11 @@ struct RootView: View {
                 SignInView()
             case .signedIn:
                 NavigationStack {
-                    ChatListView()
+                    if Session.demoChat, let first = session.friends.first {
+                        ChatView(peer: first)
+                    } else {
+                        ChatListView()
+                    }
                 }
             }
         }

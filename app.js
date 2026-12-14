@@ -1127,13 +1127,13 @@ function openSearch() {
   p.hidden = false;
   const inp = $('#search-input');
   if (inp) { inp.value = ''; setTimeout(() => inp.focus(), 80); }
-  runSearch('');
+  runMessageSearch('');
 }
 function closeSearch() {
   const p = $('#search-panel');
   if (p) p.hidden = true;
 }
-function runSearch(q) {
+function runMessageSearch(q) {
   const box = $('#search-results');
   if (!box || !S.me) return;
   const term = (q || '').trim().toLowerCase();
@@ -3594,7 +3594,7 @@ function wire() {
   const sClose = $('#search-close');
   if (sClose) sClose.addEventListener('click', closeSearch);
   const sInput = $('#search-input');
-  if (sInput) sInput.addEventListener('input', (e) => runSearch(e.target.value));
+  if (sInput) sInput.addEventListener('input', (e) => runMessageSearch(e.target.value));
 
   $('#attach-btn').addEventListener('click', openSheet);
   $('#opt-cancel').addEventListener('click', closeSheet);

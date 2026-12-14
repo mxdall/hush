@@ -1504,6 +1504,7 @@ function callOverlay() {
   el.querySelector('#call-retry').onclick = () => { retryCall(); };
   el.querySelector('#call-mute').onclick = toggleMute;
   el.querySelector('#call-min').onclick = (e) => { e.stopPropagation(); toggleMiniCall(true); };
+  el.addEventListener('pointerdown', () => { const rv = document.getElementById('call-remote'); if (rv) rv.play().catch(() => {}); });
   el.addEventListener('pointerdown', startMiniDrag);
   el.querySelector('#call-flip').onclick = flipCamera;
   el.querySelector('#call-cam').onclick = () => {
@@ -1664,7 +1665,18 @@ function makePC() {
       const ov = document.getElementById('call-overlay');
       if (ov) { ov.classList.add('is-video'); ov.classList.remove('is-mini'); }
       const rv = document.getElementById('call-remote');
-      if (rv) { rv.srcObject = stream; rv.muted = false; rv.play().catch(() => {}); }
+      if (rv) {
+        rv.srcObject = stream;
+        /* the partner's voice already comes through #call-audio-el, so keep this
+           element muted: iOS blocks unmuted autoplay and the video stays frozen
+           on the self-view only */
+        rv.muted = true;
+        const kick = () => { rv.play().catch(() => {}); };
+        kick();
+        rv.addEventListener('loadedmetadata', kick, { once: true });
+        rv.addEventListener('canplay', kick, { once: true });
+        setTimeout(kick, 800);
+      }
       setCallState('Connected');
     }
     const r = document.getElementById('call-remote');
@@ -1767,6 +1779,7 @@ async function handleOffer(payload) {
       Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: ans.type, sdp: ans.sdp } });
       const recv = Call.pc.getReceivers().map((r) => r.track && r.track.kind);
       console.log('hush renegotiate: answered, receivers', JSON.stringify(recv));
+      setCallState(Call.pc.connectionState === 'connected' ? 'Connected' : 'Connecting…');
     } catch (err) { console.log('hush renegotiate failed', err && err.message); setCallState('Could not switch to video'); }
     return;
   }

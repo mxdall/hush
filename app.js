@@ -2552,7 +2552,11 @@ function wireFeed() {
     };
   });
   feed.querySelectorAll('video').forEach((v) => {
-    v.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+    v.onclick = () => {
+      /* the first tap is what gives sound; after that a tap pauses */
+      if (v.muted && soundOn()) { unlockFeedSound(); return; }
+      if (v.paused) v.play().catch(() => {}); else v.pause();
+    };
   });
   feed.onpointerdown = () => unlockFeedSound();
 }

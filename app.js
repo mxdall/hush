@@ -56,7 +56,13 @@ function nameOf(p) {
 
 /* nickname for a friend, stored per account so it follows him to another device */
 function isOwner(p) { return !!(p && p.role === 'owner'); }
-function ownerBadge(p) { return isOwner(p) ? '<span class="role-badge">OWNER</span>' : ''; }
+function ownerBadge(p) {
+  const r = p && p.role;
+  if (r === 'owner') return '<span class="role-badge is-owner">OWNER</span>';
+  if (r === 'tester') return '<span class="role-badge is-tester">TESTER</span>';
+  return '';
+}
+function roleClass(p) { return p && p.role === 'owner' ? ' is-owner' : p && p.role === 'tester' ? ' is-tester' : ''; }
 function nameWithBadge(p) { return esc(nameOf(p)) + ownerBadge(p); }
 
 const APP_THEMES = [
@@ -356,7 +362,7 @@ function profileCardHTML(p, opts = {}) {
     const href = /^https?:\/\//i.test(p.link) ? p.link : `https://${p.link}`;
     chips.push(`<a class="pill pill-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(p.link.replace(/^https?:\/\//i, ''))}</a>`);
   }
-  return `<div class="pcard${isOwner(p) ? ' is-owner' : ''}">
+  return `<div class="pcard${roleClass(p)}">
     <div class="pcard-banner${bannerClass}" style="${bannerStyle}"></div>
     <div class="pcard-body">
       <div class="pcard-av ring-${esc(p.ring || 'none')}">${av}${isOwner(p) ? '<span class="pcard-crown">\ud83d\udc51</span>' : ''}</div>

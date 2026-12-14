@@ -1107,13 +1107,17 @@ function autosize(el) {
 
 /* ---------------- calling (WebRTC over Supabase broadcast) ---------------- */
 const ICE_SERVERS = [
-  { urls: 'stun:freeturn.net:3478' },
-  { urls: 'turn:freeturn.net:3478', username: 'free', credential: 'free' },
-  { urls: 'turns:freeturn.tel:5349', username: 'free', credential: 'free' },
+  /* Egyptian carriers commonly allow only outbound 443, and block UDP, so the
+     TLS and TCP endpoints on 443 are tried first. */
+  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turns:freeturn.net:5349', username: 'free', credential: 'free' },
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:freeturn.net:3478?transport=tcp', username: 'free', credential: 'free' },
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:freeturn.net:3478', username: 'free', credential: 'free' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:freeturn.net:3478' },
 ];
 let ringCtx = null, ringTimer = null;
 function ensureAudio() {
@@ -1147,7 +1151,7 @@ function stopRing() {
   if (navigator.vibrate) { try { navigator.vibrate(0); } catch {} }
 }
 
-const Call = { id: null, accepted: false, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
+const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
 
 function ensureCallButtons() {
   const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
@@ -1181,6 +1185,7 @@ function callOverlay() {
       <button class="call-round is-accept" id="call-accept" aria-label="Accept">✓</button>
     </div>
     <button class="call-sound" id="call-sound" hidden>Tap for sound</button>
+    <button class="call-sound" id="call-retry" hidden>Retry through relay</button>
     <div class="call-bar" id="call-bar">
       <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
       <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
@@ -1191,6 +1196,7 @@ function callOverlay() {
   el.querySelector('#call-decline').onclick = () => endCall(true, 'declined');
   el.querySelector('#call-accept').onclick = () => acceptCall();
   el.querySelector('#call-sound').onclick = () => { unlockRemoteAudio(); };
+  el.querySelector('#call-retry').onclick = () => { retryCall(); };
   el.querySelector('#call-mute').onclick = toggleMute;
   el.querySelector('#call-cam').onclick = toggleCam;
   return el;
@@ -1198,6 +1204,42 @@ function callOverlay() {
 
 function setCallState(t) { const el = document.getElementById('call-state'); if (el) el.textContent = t; }
 function setCallIce(t) { const el = document.getElementById('call-ice'); if (el) el.textContent = t; }
+
+function candSummary() {
+  const c = Call.cands || {};
+  const bits = [];
+  if (c.relay) bits.push('relay ' + c.relay);
+  if (c.srflx) bits.push('public ' + c.srflx);
+  if (c.host) bits.push('local ' + c.host);
+  return bits.length ? bits.join(' · ') : 'no network routes found';
+}
+
+function updateIceLine(state) {
+  const el = document.getElementById('call-ice');
+  if (!el) return;
+  if (state === 'connected') { el.textContent = ''; return; }
+  el.textContent = 'network: ' + (state || 'checking') + ' · ' + candSummary();
+}
+
+function startIceTimeout() {
+  clearTimeout(Call.timer);
+  Call.timer = setTimeout(() => {
+    const pc = Call.pc;
+    if (pc && pc.connectionState === 'connected') return;
+    setCallState('Could not connect');
+    updateIceLine('failed');
+    const retry = document.getElementById('call-retry');
+    if (retry) retry.hidden = false;
+  }, 12000);
+}
+
+function retryCall() {
+  const kind = Call.kind;
+  endCall(true, 'failed');
+  Call.relayOnly = true;
+  toast('Retrying through the relay');
+  startCall(kind);
+}
 
 function playRemote() {
   const a = document.getElementById('call-audio-el');
@@ -1225,6 +1267,7 @@ function showCallUI(state) {
   el.querySelector('#call-incoming').hidden = true;
   el.querySelector('#call-bar').hidden = false;
   el.querySelector('#call-local').hidden = Call.kind !== 'video';
+  el.querySelector('#call-retry').hidden = true;
   setCallState(state || '');
 }
 
@@ -1240,10 +1283,18 @@ function joinCallChannel(id) {
 }
 
 function makePC() {
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  Call.cands = { host: 0, srflx: 0, relay: 0 };
+  const pc = new RTCPeerConnection({
+    iceServers: ICE_SERVERS,
+    iceTransportPolicy: Call.relayOnly ? 'relay' : 'all',
+  });
   pc.onicecandidate = (e) => {
-    if (e.candidate && Call.ch) Call.ch.send({ type: 'broadcast', event: 'ice', payload: e.candidate.toJSON() });
+    if (!e.candidate) return;
+    const t = e.candidate.type;
+    if (Call.cands && Call.cands[t] !== undefined) { Call.cands[t] += 1; updateIceLine(pc.iceConnectionState); }
+    if (Call.ch) Call.ch.send({ type: 'broadcast', event: 'ice', payload: e.candidate.toJSON() });
   };
+  startIceTimeout();
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     Call.remote = stream;
@@ -1255,11 +1306,24 @@ function makePC() {
   };
   pc.oniceconnectionstatechange = () => {
     const st = pc.iceConnectionState;
-    setCallIce(st === 'connected' || st === 'completed' ? '' : 'network: ' + st);
+    if (st === 'connected' || st === 'completed') { setCallIce(''); return; }
+    updateIceLine(st);
+    if (st === 'failed') {
+      setCallState('Could not connect');
+      const retry = document.getElementById('call-retry');
+      if (retry) retry.hidden = false;
+    }
   };
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
-    if (st === 'connected') { setCallState('Connected'); playRemote(); }
+    if (st === 'connected') {
+      clearTimeout(Call.timer);
+      setCallState('Connected');
+      setCallIce('');
+      const retry = document.getElementById('call-retry');
+      if (retry) retry.hidden = true;
+      playRemote();
+    }
     else if (st === 'connecting') setCallState('Connecting…');
     else if (st === 'disconnected') setCallState('Reconnecting…');
     else if (st === 'failed') setCallState('Could not connect');
@@ -1421,7 +1485,7 @@ function endCall(notify, status) {
   const au = document.getElementById('call-audio-el'); if (au) au.srcObject = null;
   setCallIce('');
   const l = document.getElementById('call-local'); if (l) l.srcObject = null;
-  Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false;
+  clearTimeout(Call.timer); Call.timer = null; Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false;
 }
 
 function watchIncomingCalls() {

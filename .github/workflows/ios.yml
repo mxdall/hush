@@ -17,6 +17,68 @@ jobs:
     steps:
       - run: echo "workflow ok on ubuntu"
 
+  preview:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          cd ios
+          xcodebuild -project Hush.xcodeproj -target Hush -configuration Debug -sdk iphonesimulator \
+            SYMROOT="$PWD/build-sim" OBJROOT="$PWD/obj-sim" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -40
+
+      - name: Screenshot the app at phone size
+        run: |
+          set -euo pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "device: $DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=$(find ios/build-sim -maxdepth 4 -name "Hush.app" -type d | head -1)
+          echo "app: $APP"
+          test -n "$APP"
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p ios/preview
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo
+          sleep 8
+          xcrun simctl io "$DEVICE" screenshot ios/preview/chats.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
+          sleep 8
+          xcrun simctl io "$DEVICE" screenshot ios/preview/chat.png
+          ls -lh ios/preview
+
+      - name: Commit previews
+        if: always()
+        run: |
+          set +e
+          git config user.name "hush-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add ios/preview
+          git commit -m "ci: UI previews [skip ci]"
+          git push
+
+      - name: Upload previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: ios/preview/*.png
+          if-no-files-found: ignore
+
   build:
     needs: probe
     strategy:

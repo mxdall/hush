@@ -2514,7 +2514,13 @@ function unlockFeedSound() {
   const v = document.querySelector('#video-feed video');
   if (!v) return;
   if (v.muted) { v.muted = false; applyFeedSound(); }
-  v.play().catch(() => {});
+  /* if the browser still refuses sound, keep the picture running silently */
+  v.play().catch(() => {
+    v.muted = true;
+    const btn = v.parentElement && v.parentElement.querySelector('[data-sound]');
+    if (btn) btn.textContent = '\ud83d\udd07';
+    v.play().catch(() => {});
+  });
 }
 
 function wireFeed() {

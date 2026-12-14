@@ -1493,6 +1493,7 @@ function callOverlay() {
       <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
       <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
       <button class="call-round" id="call-flip" aria-label="Flip camera" hidden>🔄</button>
+      <button class="call-round" id="call-min" aria-label="Minimise call">▾</button>
       <button class="call-round is-end" id="call-end" aria-label="Hang up">✕</button>
     </div>`;
   document.body.appendChild(el);
@@ -1502,12 +1503,56 @@ function callOverlay() {
   el.querySelector('#call-sound').onclick = () => { unlockRemoteAudio(); };
   el.querySelector('#call-retry').onclick = () => { retryCall(); };
   el.querySelector('#call-mute').onclick = toggleMute;
+  el.querySelector('#call-min').onclick = (e) => { e.stopPropagation(); toggleMiniCall(true); };
+  el.addEventListener('pointerdown', startMiniDrag);
   el.querySelector('#call-flip').onclick = flipCamera;
   el.querySelector('#call-cam').onclick = () => {
     const hasVideo = Call.local && Call.local.getVideoTracks().length > 0;
     if (!hasVideo) addCamera(); else toggleCam();
   };
   return el;
+}
+
+function toggleMiniCall(mini) {
+  const ov = document.getElementById('call-overlay');
+  if (!ov || ov.hidden) return;
+  ov.classList.toggle('is-mini', !!mini);
+  if (!mini) { ov.style.left = ''; ov.style.top = ''; ov.style.right = ''; ov.style.bottom = ''; }
+}
+
+let miniDrag = null;
+function startMiniDrag(e) {
+  const ov = document.getElementById('call-overlay');
+  if (!ov || !ov.classList.contains('is-mini')) return;
+  if (e.target.closest('button')) return;
+  const r = ov.getBoundingClientRect();
+  miniDrag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false, id: e.pointerId };
+  ov.style.right = 'auto'; ov.style.bottom = 'auto';
+  ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px';
+  try { ov.setPointerCapture(e.pointerId); } catch {}
+  ov.addEventListener('pointermove', moveMiniDrag);
+  ov.addEventListener('pointerup', endMiniDrag);
+  ov.addEventListener('pointercancel', endMiniDrag);
+}
+function moveMiniDrag(e) {
+  if (!miniDrag) return;
+  const ov = document.getElementById('call-overlay');
+  const dx = e.clientX - miniDrag.x, dy = e.clientY - miniDrag.y;
+  if (Math.abs(dx) > 5 || Math.abs(dy) > 5) miniDrag.moved = true;
+  const maxL = window.innerWidth - 120, maxT = window.innerHeight - 160;
+  ov.style.left = Math.max(6, Math.min(maxL, miniDrag.left + dx)) + 'px';
+  ov.style.top = Math.max(6, Math.min(maxT, miniDrag.top + dy)) + 'px';
+}
+function endMiniDrag() {
+  const ov = document.getElementById('call-overlay');
+  if (ov) {
+    ov.removeEventListener('pointermove', moveMiniDrag);
+    ov.removeEventListener('pointerup', endMiniDrag);
+    ov.removeEventListener('pointercancel', endMiniDrag);
+  }
+  const wasTap = miniDrag && !miniDrag.moved;
+  miniDrag = null;
+  if (wasTap) toggleMiniCall(false);
 }
 
 function setCallState(t) { const el = document.getElementById('call-state'); if (el) el.textContent = t; }
@@ -1578,6 +1623,7 @@ function showCallUI(state) {
   el.querySelector('#call-bar').hidden = false;
   el.querySelector('#call-local').hidden = Call.kind !== 'video';
   el.querySelector('#call-retry').hidden = true;
+  el.classList.remove('is-mini');
   setCallState(state || '');
 }
 

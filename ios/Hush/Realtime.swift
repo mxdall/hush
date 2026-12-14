@@ -1,5 +1,13 @@
 import Foundation
 
+struct RealtimeChange {
+    var table: String
+    var id: String?
+    var sender: String?
+    var recipient: String?
+    var body: String?
+}
+
 /// Thin Supabase Realtime client: joins the public.messages stream and pings a
 /// callback on every insert. The poll in Session stays as the safety net, so a
 /// dropped socket only costs latency, never correctness.
@@ -16,7 +24,7 @@ final class Realtime {
     private var refCount = 0
     private var stopped = true
 
-    var onInsert: (() -> Void)?
+    var onInsert: ((RealtimeChange) -> Void)?
 
     func start(token: String) {
         stop()
@@ -95,10 +103,21 @@ final class Realtime {
         guard let data,
               let parsed = try? JSONSerialization.jsonObject(with: data),
               let object = parsed as? [String: Any] else { return }
+
         let event = object["event"] as? String ?? ""
-        if event == "postgres_changes" {
-            onInsert?()
-        }
+        guard event == "postgres_changes",
+              let payload = object["payload"] as? [String: Any],
+              let data = payload["data"] as? [String: Any] else { return }
+
+        let record = data["record"] as? [String: Any] ?? [:]
+        let change = RealtimeChange(
+            table: data["table"] as? String ?? "",
+            id: record["id"] as? String,
+            sender: record["sender"] as? String,
+            recipient: record["recipient"] as? String,
+            body: record["body"] as? String
+        )
+        onInsert?(change)
     }
 
     private func send(_ payload: [String: Any]) {

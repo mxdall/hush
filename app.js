@@ -24,6 +24,7 @@ const SEEN_KEY = 'hush.seen.v1';
 const S = {
   me: null,
   profiles: new Map(),
+  reactions: new Map(),
   friendships: [],
   messages: [],
   activePeer: null,
@@ -1226,9 +1227,95 @@ function oneBubble(m, st, opts) {
   const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
   const fromOwner = !mine && isOwner(S.profiles.get(m.sender));
   const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}`;
-  out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}</li>`);
+  out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}<span class="rx-strip" data-rx="${esc(m.id)}" hidden></span></li>`);
   st.lastSender = m.sender; st.lastTime = t;
   return out.join('');
+}
+
+/* ---------------- message reactions ---------------- */
+const RX_EMOJI = ['\u2764\ufe0f', '\ud83d\ude02', '\ud83d\udc4d', '\ud83d\ude2e', '\ud83d\ude22', '\ud83d\udd25'];
+
+function rxMap(mid) {
+  let m = S.reactions.get(mid);
+  if (!m) { m = new Map(); S.reactions.set(mid, m); }
+  return m;
+}
+
+function applyReactionChips(root) {
+  if (!S.me) return;
+  const scope = root || document;
+  scope.querySelectorAll('[data-rx]').forEach((el) => {
+    const mid = el.getAttribute('data-rx');
+    const map = S.reactions.get(mid);
+    if (!map || !map.size) { el.hidden = true; el.innerHTML = ''; return; }
+    const counts = new Map();
+    map.forEach((e) => counts.set(e, (counts.get(e) || 0) + 1));
+    const mine = map.get(S.me.id);
+    el.innerHTML = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([e, n]) => '<button type="button" class="rx-chip' + (mine === e ? ' is-mine' : '') + '" data-rx-emoji="' + esc(e) + '">' + esc(e) + (n > 1 ? '<b>' + n + '</b>' : '') + '</button>')
+      .join('');
+    el.hidden = false;
+  });
+}
+
+async function loadReactions(ids) {
+  const list = (ids || []).filter((id) => id && !String(id).startsWith('tmp-'));
+  if (!list.length) return;
+  const { data, error } = await db.from('message_reactions').select('message_id,user_id,emoji').in('message_id', list);
+  if (error) return;
+  (data || []).forEach((r) => rxMap(r.message_id).set(r.user_id, r.emoji));
+  applyReactionChips();
+}
+
+async function toggleReaction(mid, emoji) {
+  if (!S.me || !mid || String(mid).startsWith('tmp-')) return;
+  const map = rxMap(mid);
+  const had = map.get(S.me.id) || null;
+  const next = had === emoji ? null : emoji;
+  if (next) map.set(S.me.id, next); else map.delete(S.me.id);
+  applyReactionChips();
+  const res = next
+    ? await db.from('message_reactions').upsert({ message_id: mid, user_id: S.me.id, emoji: next }, { onConflict: 'message_id,user_id' })
+    : await db.from('message_reactions').delete().eq('message_id', mid).eq('user_id', S.me.id);
+  if (res.error) {
+    if (had) map.set(S.me.id, had); else map.delete(S.me.id);
+    applyReactionChips();
+    toast('Could not save that reaction.');
+  }
+}
+
+let rxSuppressClick = false;
+function closeReactionPicker() {
+  const el = document.getElementById('rx-picker');
+  if (el) el.remove();
+  document.removeEventListener('pointerdown', onRxOutside, true);
+}
+function onRxOutside(e) {
+  const el = document.getElementById('rx-picker');
+  if (el && !el.contains(e.target)) closeReactionPicker();
+}
+function openReactionPicker(bubbleEl, mid) {
+  closeReactionPicker();
+  const r = bubbleEl.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'rx-picker';
+  el.id = 'rx-picker';
+  el.innerHTML = RX_EMOJI.map((e) => '<button type="button" class="rx-pick" data-pick="' + esc(e) + '">' + esc(e) + '</button>').join('');
+  document.body.appendChild(el);
+  const w = el.offsetWidth || 296;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+  const top = r.top > 90 ? r.top - 56 : r.bottom + 8;
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-pick]');
+    if (!b) return;
+    toggleReaction(mid, b.getAttribute('data-pick'));
+    closeReactionPicker();
+  });
+  rxSuppressClick = true;
+  setTimeout(() => document.addEventListener('pointerdown', onRxOutside, true), 0);
 }
 
 /* The shell is a fixed column, so its height decides where the tab bar and the
@@ -1310,6 +1397,8 @@ function renderThread() {
   $('#bubble-list').innerHTML = out.join('');
   S.sep = st;
   applyChatTheme();
+  applyReactionChips();
+  loadReactions(msgs.map((m) => m.id)).catch(() => {});
   pinBottom();
 }
 
@@ -1693,6 +1782,14 @@ function subscribe() {
       if (!row || !S.me) return;
       if (row.peer_id !== S.me.id) return;
       if (row.user_id === S.activePeer) showPeerTyping();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+      const row = payload.new || payload.old;
+      if (!row || !row.message_id || !S.me) return;
+      const map = rxMap(row.message_id);
+      if (payload.eventType === 'DELETE') map.delete(row.user_id);
+      else map.set(row.user_id, row.emoji);
+      applyReactionChips();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
       loadFriendships().then(() => { renderFriends(); renderChats(); }).catch(() => {});
@@ -3688,10 +3785,38 @@ function wire() {
     }
   });
 
-  $('#bubble-list').addEventListener('click', (e) => {
+  /* tap quotes a message, double tap hearts it, press and hold picks an emoji */
+  let rxTap = { mid: null, at: 0, timer: null };
+  let rxPress = null;
+  $('#bubble-list').addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.rx-chip')) return;
     const b = e.target.closest('.bubble');
     if (!b || !b.dataset.mid) return;
-    setReplyTo(b.dataset.mid);
+    clearTimeout(rxPress);
+    rxPress = setTimeout(() => { rxPress = null; openReactionPicker(b, b.dataset.mid); }, 480);
+  });
+  ['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => {
+    $('#bubble-list').addEventListener(ev, () => { if (rxPress) { clearTimeout(rxPress); rxPress = null; } });
+  });
+  $('#bubble-list').addEventListener('click', (e) => {
+    const chip = e.target.closest('.rx-chip');
+    if (chip) {
+      const strip = chip.closest('[data-rx]');
+      if (strip) toggleReaction(strip.getAttribute('data-rx'), chip.getAttribute('data-rx-emoji'));
+      return;
+    }
+    if (rxSuppressClick) { rxSuppressClick = false; return; }
+    const b = e.target.closest('.bubble');
+    if (!b || !b.dataset.mid) return;
+    const mid = b.dataset.mid;
+    const now = Date.now();
+    if (rxTap.mid === mid && now - rxTap.at < 300) {
+      clearTimeout(rxTap.timer);
+      rxTap = { mid: null, at: 0, timer: null };
+      toggleReaction(mid, RX_EMOJI[0]);
+      return;
+    }
+    rxTap = { mid, at: now, timer: setTimeout(() => setReplyTo(mid), 280) };
   });
   $('#reply-cancel').addEventListener('click', clearReply);
   $('#thread-back').addEventListener('click', closeThread);

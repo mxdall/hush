@@ -40,14 +40,24 @@ workflows:
           APP=$(find build -maxdepth 4 -name "Hush.app" -type d | head -1)
           echo "found app: $APP"
           test -n "$APP"
-          rm -rf out
-          mkdir -p out/Payload
-          cp -R "$APP" out/Payload/Hush.app
+          test -d "$APP"
           STAMP="${BUILD_NUMBER:-0}-$(echo "${CM_COMMIT:-nogit}" | cut -c1-7)"
           NAME="Hush-1.0-${STAMP}.ipa"
+          WORK="$(pwd)/out"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/Payload"
+          cp -R "$APP" "$WORK/Payload/Hush.app"
+          echo "--- work dir: $WORK"
+          ls -la "$WORK"
+          ls -la "$WORK/Payload"
+          test -d "$WORK/Payload/Hush.app" || { echo "FATAL: Payload/Hush.app missing after copy"; exit 1; }
+          cd "$WORK"
+          echo "--- zipping in $(pwd), contents: $(ls)"
+          test -d Payload || { echo "FATAL: no Payload directory in $(pwd)"; exit 1; }
           zip -qry "$NAME" Payload
-          ls -lh "$NAME"
-          unzip -l "$NAME" | head -15
+          ls -lh "$WORK/$NAME"
+          unzip -l "$WORK/$NAME" | head -20
+          echo "IPA_PATH=$WORK/$NAME"
     artifacts:
       - ios/out/*.ipa
       - ios/build.log

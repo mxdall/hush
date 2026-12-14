@@ -52,9 +52,11 @@ async function loadNicknames() {
   S.nicknames = new Map((data || []).map((n) => [n.peer, n.nickname]));
 }
 
-function openNicknameSheet() {
-  if (!S.activePeer) return;
-  const peer = S.profiles.get(S.activePeer) || {};
+function openNicknameSheet(id) {
+  const uid = id || S.activePeer;
+  if (!uid) return;
+  S.nickPeer = uid;
+  const peer = S.profiles.get(uid) || {};
   let el = document.getElementById('nick-sheet');
   if (!el) {
     el = document.createElement('div');
@@ -76,13 +78,13 @@ function openNicknameSheet() {
     el.querySelector('#nick-clear').onclick = () => { const i = document.getElementById('nick-input'); i.value = ''; saveNickname(); };
   }
   document.getElementById('nick-who').textContent = (peer.display_name || peer.username || 'them');
-  document.getElementById('nick-input').value = (S.nicknames && S.nicknames.get(S.activePeer)) || '';
+  document.getElementById('nick-input').value = (S.nicknames && S.nicknames.get(uid)) || '';
   el.hidden = false;
   setTimeout(() => document.getElementById('nick-input').focus(), 50);
 }
 
 async function saveNickname() {
-  const uid = S.activePeer;
+  const uid = S.nickPeer || S.activePeer;
   if (!uid || !S.me) return;
   const val = document.getElementById('nick-input').value.trim().slice(0, 24);
   const { error } = val
@@ -94,6 +96,7 @@ async function saveNickname() {
   renderChats();
   renderFriends();
   if (S.activePeer) renderThread();
+  if (S.profiles.get(uid) && document.getElementById('peek') && !document.getElementById('peek').hidden) openPeek(uid);
   toast(val ? 'Nickname saved' : 'Nickname cleared');
 }
 
@@ -640,12 +643,6 @@ function renderThread() {
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
   $('#thread-name').textContent = nameOf(peer);
-  const tn = $('#thread-name');
-  if (tn && !tn.dataset.nickWired) {
-    tn.dataset.nickWired = '1';
-    tn.style.cursor = 'pointer';
-    tn.addEventListener('click', openNicknameSheet);
-  }
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
   $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';
@@ -1227,7 +1224,8 @@ function openPeek(id) {
   if (!p) return;
   const isFriend = friendIds().has(id);
   const extra = isFriend
-    ? `<button class="btn btn-primary btn-block" style="margin-top:18px" data-open-thread="${esc(id)}">Message</button>`
+    ? `<button class="btn btn-primary btn-block" style="margin-top:18px" data-open-thread="${esc(id)}">Message</button>
+       <button class="btn btn-ghost btn-block" style="margin-top:8px" data-nickname="${esc(id)}">Set nickname</button>`
     : '';
   $('#peek-body').innerHTML = profileCardHTML(p, { extra });
   $('#peek').hidden = false;
@@ -1662,7 +1660,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1672,6 +1670,7 @@ function wire() {
     else if (t.dataset.decline) removeFriendship(t.dataset.decline, 'Request declined');
     else if (t.dataset.remove) removeFriend(t.dataset.remove, t);
     else if (t.dataset.block) blockUser(t.dataset.block);
+    else if (t.dataset.nickname) { $('#peek').hidden = true; openNicknameSheet(t.dataset.nickname); }
     else if (t.dataset.unblock) unblockUser(t.dataset.unblock);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);

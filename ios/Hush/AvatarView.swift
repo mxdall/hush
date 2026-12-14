@@ -7,13 +7,14 @@ struct AvatarView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(Color(hexString: profile.accent) ?? HushTheme.panel2)
+                .fill(HushColor.mix(profile.accent, into: HushColor.base15, 0.26))
                 .frame(width: size, height: size)
                 .overlay(
-                    Circle().stroke(HushTheme.line2, lineWidth: 1)
+                    Circle().stroke(HushColor.accent(profile.accent, alpha: 0.42), lineWidth: 1)
                 )
             Text(profile.emoji)
-                .font(.system(size: size * 0.44))
+                .font(.system(size: size * 0.48))
         }
+        .frame(width: size, height: size)
     }
 }

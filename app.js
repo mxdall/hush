@@ -724,6 +724,7 @@ function clearReply() {
 function openThread(peerId) {
   S.activeGroup = null;
   S.activePeer = peerId;
+  openFromRow();
   markSeen(peerId);
   hidePeerTyping();
   clearReply();
@@ -834,10 +835,16 @@ function appendMessage(m) {
   if (existing) return existing;
   const only = list.children.length === 1 && list.firstElementChild.classList.contains('day-sep') ? list.firstElementChild : null;
   const html = oneBubble(m, S.sep, { who: !!S.activeGroup });
+  const sending = String(m.id).startsWith('tmp-');
   if (only) only.remove();
   list.insertAdjacentHTML('beforeend', html);
+  const made = list.querySelector('[data-mid="' + m.id + '"]');
+  if (made) {
+    made.classList.add('is-new');
+    if (sending) made.classList.add('is-sending');
+  }
   pinBottom();
-  return list.querySelector('[data-mid="' + m.id + '"]');
+  return made;
 }
 
 let typingSentAt = 0;
@@ -938,6 +945,7 @@ async function sendAttachment(url, type, caption, meta) {
     clearReply();
     renderThread();
     renderChats();
+    sendFeedback();
     return;
   }
   const peer = S.activePeer;
@@ -956,6 +964,7 @@ async function sendAttachment(url, type, caption, meta) {
   clearReply();
   renderThread();
   renderChats();
+  sendFeedback();
 }
 
 async function startRecording() {
@@ -1067,8 +1076,29 @@ async function sendMessage() {
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
   if (node) {
     const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
-    if (dup && dup !== node) node.remove(); else node.dataset.mid = data.id;
+    if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); }
   }
+  sendFeedback();
+}
+
+/* the send button confirms: press, tick draws in through a blur, one pulse */
+function sendFeedback() {
+  const b = document.getElementById('send-btn');
+  if (!b) return;
+  b.classList.remove('is-ok');
+  void b.offsetWidth;
+  b.classList.add('is-ok');
+  clearTimeout(b._okTimer);
+  b._okTimer = setTimeout(() => b.classList.remove('is-ok'), 620);
+}
+
+function iconSwap(el) {
+  if (!el) return;
+  el.classList.remove('is-swap');
+  void el.offsetWidth;
+  el.classList.add('is-swap');
+  clearTimeout(el._swapTimer);
+  el._swapTimer = setTimeout(() => el.classList.remove('is-swap'), 280);
 }
 
 /* ---------------- in-app message banner ---------------- */
@@ -1950,7 +1980,7 @@ function toggleMute() {
   if (!t) return;
   t.enabled = !t.enabled;
   const b = document.getElementById('call-mute');
-  if (b) b.classList.toggle('is-off', !t.enabled);
+  if (b) { b.classList.toggle('is-off', !t.enabled); iconSwap(b); }
 }
 
 async function addCamera() {
@@ -2000,7 +2030,7 @@ function toggleCam() {
   if (!t) { addCamera(); return; }
   t.enabled = !t.enabled;
   const b = document.getElementById('call-cam');
-  if (b) b.classList.toggle('is-off', !t.enabled);
+  if (b) { b.classList.toggle('is-off', !t.enabled); iconSwap(b); }
 }
 
 function endCall(notify, status) {
@@ -2124,6 +2154,7 @@ function openGroup(gid) {
   if (!groupById(gid)) return;
   S.activeGroup = gid;
   S.activePeer = null;
+  openFromRow();
   markGroupSeen(gid);
   clearReply();
   renderThread();
@@ -2178,8 +2209,9 @@ async function sendGroupMessage(body) {
   if (!S.groupMessages.some((m) => m.id === data.id)) S.groupMessages.push(data);
   if (node) {
     const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
-    if (dup && dup !== node) node.remove(); else node.dataset.mid = data.id;
+    if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); }
   }
+  sendFeedback();
 }
 
 function openGroupInfo() {
@@ -2265,6 +2297,14 @@ function showGroupBanner(m) {
   notifTimer = setTimeout(() => { if (el) el.hidden = true; }, 5000);
 }
 
+/* the thread should look like it grew out of the row that was tapped */
+function openFromRow() {
+  const el = document.getElementById('thread');
+  if (!el) return;
+  const y = S.openFromY || (window.innerHeight * 0.5);
+  el.style.transformOrigin = '50% ' + Math.round(y) + 'px';
+}
+
 /* ---------------- events ---------------- */
 function wire() {
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
@@ -2276,7 +2316,7 @@ function wire() {
   $('#auth-form').addEventListener('submit', onAuthSubmit);
   $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });
 
-  $$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+  $$('.tab').forEach((t) => t.addEventListener('click', () => { setTab(t.dataset.tab); iconSwap(t); }));
   $('#me-avatar').addEventListener('click', () => setTab('profile'));
   const ngb = $('#new-group-btn');
   if (ngb) ngb.addEventListener('click', openNewGroupSheet);
@@ -2289,9 +2329,13 @@ function wire() {
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
+      const r = t.getBoundingClientRect();
+      S.openFromY = r.top + r.height / 2;
       openThread(t.dataset.openThread);
     } else if (t.dataset.openGroup) {
       $('#peek').hidden = true;
+      const gr = t.getBoundingClientRect();
+      S.openFromY = gr.top + gr.height / 2;
       openGroup(t.dataset.openGroup);
     } else if (t.dataset.add) addFriend(t.dataset.add);
     else if (t.dataset.accept) acceptRequest(t.dataset.accept);

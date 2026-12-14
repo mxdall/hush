@@ -684,6 +684,24 @@ function renderMe() {
   btn.style.background = S.me ? `color-mix(in srgb, ${S.me.accent} 30%, #15151b)` : '';
 }
 
+function totalUnread() {
+  if (!S.me) return 0;
+  let n = 0;
+  friendRows().forEach((f) => { n += unreadCount(otherId(f)); });
+  S.groups.forEach((g) => { n += unreadGroupCount(g.id); });
+  return n;
+}
+
+/* the little number on the Home Screen icon */
+function syncAppBadge() {
+  try {
+    if (!('setAppBadge' in navigator)) return;
+    const n = totalUnread();
+    if (n > 0) navigator.setAppBadge(n).catch(() => {});
+    else navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
+}
+
 function renderChats() {
   const list = $('#chat-list');
   const dm = friendRows().map((f) => {
@@ -738,6 +756,7 @@ function renderChats() {
   }).join('');
 
   $('#chats-empty').hidden = rows.length > 0;
+  syncAppBadge();
 }
 
 function previewFor(m, inGroup) {
@@ -1100,6 +1119,44 @@ function clearReply() {
   S.replyTo = null;
   $('#reply-bar').hidden = true;
   $('#reply-quote').textContent = '';
+}
+
+function openSearch() {
+  const p = $('#search-panel');
+  if (!p) return;
+  p.hidden = false;
+  const inp = $('#search-input');
+  if (inp) { inp.value = ''; setTimeout(() => inp.focus(), 80); }
+  runSearch('');
+}
+function closeSearch() {
+  const p = $('#search-panel');
+  if (p) p.hidden = true;
+}
+function runSearch(q) {
+  const box = $('#search-results');
+  if (!box || !S.me) return;
+  const term = (q || '').trim().toLowerCase();
+  if (!term) {
+    box.innerHTML = '<p class="empty">Type a word to find it in your chats.</p>';
+    return;
+  }
+  const hits = S.messages.filter((m) => (m.body || '').toLowerCase().includes(term)).slice(-60).reverse();
+  if (!hits.length) {
+    box.innerHTML = '<p class="empty">Nothing matches that.</p>';
+    return;
+  }
+  box.innerHTML = hits.map((m) => {
+    const other = m.sender === S.me.id ? m.recipient : m.sender;
+    const peer = S.profiles.get(other) || {};
+    const i = (m.body || '').toLowerCase().indexOf(term);
+    const from = Math.max(0, i - 24);
+    const snip = (m.body || '').slice(from, from + 90);
+    return '<button class="search-hit" data-search-open="' + esc(other) + '">'
+      + '<span class="search-hit-who">' + esc(nameOf(peer)) + ' \u00b7 ' + esc(fmtClock(m.created_at)) + '</span>'
+      + '<span class="search-hit-body">' + (from > 0 ? '...' : '') + esc(snip) + '</span>'
+      + '</button>';
+  }).join('');
 }
 
 function openThread(peerId) {
@@ -2838,6 +2895,9 @@ function railHTML(id) {
     + '<button class="rail-btn" data-share="' + esc(id) + '" aria-label="Share">'
     + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-6 16-3-6-7-3z"/></svg>'
     + '<span>' + (s.shares || '') + '</span></button>'
+    + '<button class="rail-btn" data-report="' + esc(id) + '" aria-label="Report">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18"/><path d="M6 4h11l-1.6 4L17 12H6z"/></svg>'
+    + '<span></span></button>'
     + '</div>';
 }
 
@@ -2851,6 +2911,17 @@ function paintRail(id) {
   if (like) { like.classList.toggle('is-on', s.liked); like.querySelector('span').textContent = s.likes || ''; }
   if (save) { save.classList.toggle('is-on', s.saved); save.querySelector('span').textContent = s.saves || ''; }
   if (share) share.querySelector('span').textContent = s.shares || '';
+}
+
+async function reportVideo(id) {
+  if (!S.me || !id) return;
+  const { error } = await db.from('reports').insert({ reporter: S.me.id, video_id: id, reason: 'video' });
+  if (error) {
+    if (String(error.code) === '23505') toast('You already reported this one.');
+    else toast('Could not send the report.');
+    return;
+  }
+  toast('Reported. Thanks for flagging it.');
 }
 
 async function toggleVideoLike(id) {
@@ -3466,7 +3537,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-open-group],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick]');
+    const t = e.target.closest('[data-open-thread],[data-open-group],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick],[data-report],[data-search-open]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -3487,6 +3558,8 @@ function wire() {
     else if (t.dataset.chatbg) { $('#peek').hidden = true; S.activePeer = t.dataset.chatbg; openBgSheet(); }
     else if (t.dataset.themePick) setAppTheme(t.dataset.themePick);
     else if (t.dataset.unblock) unblockUser(t.dataset.unblock);
+    else if (t.dataset.report) reportVideo(t.dataset.report);
+    else if (t.dataset.searchOpen) { closeSearch(); openThread(t.dataset.searchOpen); }
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);
     else if (t.dataset.ring) { S.draft.ring = t.dataset.ring; renderEditorPicks(); renderEditorPreview(); }
@@ -3516,6 +3589,12 @@ function wire() {
   $('#composer-input').addEventListener('input', (e) => { autosize(e.target); pingTyping(); });
 
   $('#friend-search').addEventListener('input', onSearchInput);
+  const sBtn = $('#search-btn');
+  if (sBtn) sBtn.addEventListener('click', openSearch);
+  const sClose = $('#search-close');
+  if (sClose) sClose.addEventListener('click', closeSearch);
+  const sInput = $('#search-input');
+  if (sInput) sInput.addEventListener('input', (e) => runSearch(e.target.value));
 
   $('#attach-btn').addEventListener('click', openSheet);
   $('#opt-cancel').addEventListener('click', closeSheet);

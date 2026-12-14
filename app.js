@@ -1115,6 +1115,7 @@ function setReplyTo(mid) {
   const snippet = m.attachment_type === 'image' ? 'Photo'
     : m.attachment_type === 'video' ? 'Video'
     : m.attachment_type === 'audio' ? 'Voice note'
+    : m.attachment_type === 'file' ? 'File'
     : (m.body || '').replace(/\s+/g, ' ').slice(0, 60);
   $('#reply-quote').innerHTML = `<b>${esc(who)}</b> ${esc(snippet)}`;
   $('#reply-bar').hidden = false;
@@ -1494,6 +1495,37 @@ function pickMedia() {
   inp.click();
 }
 
+function pickDoc() {
+  closeSheet();
+  const inp = $('#doc-input');
+  inp.value = '';
+  inp.click();
+}
+
+function fileSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(0) + ' KB';
+  return (b / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function onDocPicked(file) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast('That file is over 25 MB.'); return; }
+  const name = (file.name || 'file').slice(0, 120);
+  const ext = ((name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)) || 'bin';
+  toast('Sending file\u2026');
+  try {
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' });
+    const path = S.me.id + '/file-' + Date.now() + '.' + ext;
+    const url = await uploadMedia(path, blob);
+    await sendAttachment(url, 'file', null, { name: name, size: file.size, mime: file.type || '' });
+  } catch (err) {
+    console.warn('hush: file failed', err);
+    toast('Could not send that file.');
+  }
+}
+
 function extFor(type) {
   const t = type || '';
   if (t.includes('png')) return 'png';
@@ -1627,6 +1659,7 @@ function quotedHTML(m) {
   const snippet = q.attachment_type === 'image' ? 'Photo'
     : q.attachment_type === 'video' ? 'Video'
     : q.attachment_type === 'audio' ? 'Voice note'
+    : q.attachment_type === 'file' ? 'File'
     : (q.body || '').replace(/\s+/g, ' ').slice(0, 70);
   return `<span class="quoted">${who ? `<span class="quoted-who">${esc(who)}</span>` : ''}<span class="quoted-text">${esc(snippet)}</span></span>`;
 }
@@ -1636,6 +1669,15 @@ function mediaHTML(m) {
   const u = esc(m.attachment_url);
   if (m.attachment_type === 'image') return `<img class="bubble-img" src="${u}" alt="" loading="lazy">`;
   if (m.attachment_type === 'video') return `<video class="bubble-video" src="${u}" controls playsinline preload="metadata"></video>`;
+  if (m.attachment_type === 'file') {
+    const meta = m.attachment_meta || {};
+    const nm = esc(meta.name || 'File');
+    const sz = esc(fileSize(meta.size));
+    return '<a class="bubble-file" href="' + u + '" download="' + nm + '" target="_blank" rel="noopener">'
+      + '<span class="bf-ico" aria-hidden="true">\ud83d\udcc4</span>'
+      + '<span class="bf-meta"><b>' + nm + '</b><span>' + sz + '</span></span>'
+      + '</a>';
+  }
   if (m.attachment_type === 'audio') {
     const d = m.attachment_meta && m.attachment_meta.duration;
     return `<span class="voice"><audio class="bubble-audio" src="${u}" controls preload="metadata"></audio>${d ? `<span class="voice-dur">${esc(d)}s</span>` : ''}</span>`;
@@ -3874,6 +3916,7 @@ function wire() {
   $('#attach-btn').addEventListener('click', openSheet);
   $('#opt-cancel').addEventListener('click', closeSheet);
   $('#opt-media').addEventListener('click', pickMedia);
+  $('#opt-file').addEventListener('click', pickDoc);
   $('#opt-voice').addEventListener('click', startRecording);
   $('#rec-stop').addEventListener('click', () => stopRecording(true));
   $('#rec-cancel').addEventListener('click', () => stopRecording(false));
@@ -3882,6 +3925,11 @@ function wire() {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (f) onMediaPicked(f);
+  });
+  $('#doc-input').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) onDocPicked(f);
   });
 
   $('#editor-cancel').addEventListener('click', () => { $('#editor').hidden = true; });

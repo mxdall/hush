@@ -61,6 +61,9 @@ struct ChatView: View {
         .onDisappear {
             session.closeChat()
         }
+        .onChange(of: draft) { _ in
+            session.pingTyping()
+        }
         .onChange(of: session.replyTo?.id) { _ in
             if session.replyTo != nil { typing = true }
         }
@@ -115,6 +118,9 @@ struct ChatView: View {
                                 .id(key)
                         }
                     }
+                    if session.peerTyping {
+                        typingBubble
+                    }
                     Color.clear
                         .frame(height: 1)
                         .id("bottom")
@@ -158,10 +164,16 @@ struct ChatView: View {
                     .tracking(-0.15)
                     .foregroundColor(HushTheme.text)
                     .lineLimit(1)
-                Text(peer.profile.handle)
-                    .font(.system(size: 12))
-                    .foregroundColor(HushTheme.muted2)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(peer.profile.handle)
+                        .foregroundColor(HushTheme.muted2)
+                    Text("·")
+                        .foregroundColor(HushTheme.muted2)
+                    Text(peerStatusLine)
+                        .foregroundColor(peerStatusColor)
+                }
+                .font(.system(size: 12))
+                .lineLimit(1)
             }
 
             Spacer(minLength: 0)
@@ -422,6 +434,37 @@ struct ChatView: View {
         return out
     }
 
+    private var peerStatusLine: String {
+        let label = session.statusLabel(peer.id)
+        if session.statusOf(peer.id) == "online" { return label }
+        let seen = session.lastSeenLine(peer.id)
+        return seen.isEmpty ? label : label + " · " + seen
+    }
+
+    private var peerStatusColor: Color {
+        AvatarView.dotColor(session.statusOf(peer.id))
+    }
+
+    private var typingBubble: some View {
+        HStack {
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(HushTheme.muted)
+                        .frame(width: 6, height: 6)
+                        .modifier(TypingDot(delay: Double(index) * 0.15))
+                }
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .background(BubbleShape(radius: 19, tail: .bottomLeft).fill(HushTheme.panel2))
+            .overlay(BubbleShape(radius: 19, tail: .bottomLeft).stroke(HushTheme.line, lineWidth: 1))
+            Spacer(minLength: 44)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .id("typing")
+    }
+
     private func snippet(_ message: Message) -> String {
         switch message.attachment_type {
         case "image": return "Photo"
@@ -662,5 +705,18 @@ struct Bubble: View {
                 )
             }
         }
+    }
+}
+
+private struct TypingDot: ViewModifier {
+    let delay: Double
+    @State private var up = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: up ? -3 : 0)
+            .opacity(up ? 1 : 0.35)
+            .animation(.easeInOut(duration: 0.6).repeatForever().delay(delay), value: up)
+            .onAppear { up = true }
     }
 }

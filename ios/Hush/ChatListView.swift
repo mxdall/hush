@@ -143,7 +143,7 @@ struct ChatListView: View {
                         NavigationLink {
                             ChatView(peer: friend)
                         } label: {
-                            FriendRow(friend: friend, last: session.lastByPeer[friend.id])
+                            FriendRow(friend: friend, last: session.lastByPeer[friend.id], status: session.statusOf(friend.id))
                         }
                         .buttonStyle(.plain)
                     }
@@ -226,10 +226,11 @@ struct ChatListView: View {
 struct FriendRow: View {
     let friend: Friend
     let last: Message?
+    var status: String? = nil
 
     var body: some View {
         HStack(spacing: 13) {
-            AvatarView(profile: friend.profile, size: 46)
+            AvatarView(profile: friend.profile, size: 46, status: status)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

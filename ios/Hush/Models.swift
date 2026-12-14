@@ -9,6 +9,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var avatar_url: String? = nil
     var accent: String? = nil
     var ring: String? = nil
+    var presence: String? = nil
 
     var name: String {
         if let d = display_name, !d.isEmpty { return d }
@@ -68,6 +69,12 @@ struct AttachmentMeta: Codable, Hashable {
     var name: String? = nil
     var size: Int? = nil
     var duration: Int? = nil
+}
+
+struct Presence: Codable, Hashable {
+    let user_id: String
+    var last_seen: String? = nil
+    var visible: Bool? = nil
 }
 
 struct ReactionChip: Identifiable, Hashable {

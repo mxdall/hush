@@ -28,6 +28,10 @@ final class Session: ObservableObject {
     @Published var searchRan = false
     @Published var reactions: [String: [String: String]] = [:]
     @Published var replyTo: Message?
+    @Published var presence: [String: Presence] = [:]
+    @Published var peerTyping = false
+    @Published var myStatus = "online"
+    @Published var showLastSeen = true
 
     private var extraProfiles: [String: Profile] = [:]
 
@@ -38,6 +42,8 @@ final class Session: ObservableObject {
     private var openPeer: String?
     private let realtime = Realtime()
     private var refreshTask: Task<Void, Never>?
+    private var heartbeat: Task<Void, Never>?
+    private var typingSentAt = Date(timeIntervalSince1970: 0)
 
     /// Screenshot harness: launches with sample data so the UI can be captured
     /// without a network round trip.
@@ -73,6 +79,7 @@ final class Session: ObservableObject {
             await loadAll()
             phase = .signedIn
             startRealtime()
+            startPresence()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
         } catch {
@@ -162,6 +169,7 @@ final class Session: ObservableObject {
             busy = false
             phase = .signedIn
             startRealtime()
+            startPresence()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
         } catch let e as APIError {
@@ -175,7 +183,11 @@ final class Session: ObservableObject {
 
     func signOut() {
         refreshTask?.cancel()
+        heartbeat?.cancel()
+        heartbeat = nil
         realtime.stop()
+        presence = [:]
+        peerTyping = false
         BackgroundKeeper.shared.stop()
         Keychain.remove("refresh")
         Keychain.remove("user")
@@ -364,6 +376,7 @@ final class Session: ObservableObject {
     func pollChat(_ peer: String) async {
         while !Task.isCancelled {
             await loadChat(peer)
+            await checkPeerTyping()
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
     }
@@ -501,6 +514,105 @@ final class Session: ObservableObject {
             replyTo = nil
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - presence
+
+    func statusOf(_ uid: String?) -> String {
+        guard let uid, !uid.isEmpty else { return "offline" }
+        if uid == me?.id { return myStatus }
+        let manual = profileFor(uid).presence ?? "online"
+        if manual == "offline" { return "offline" }
+        guard let row = presence[uid], let seen = HushDate.parse(row.last_seen) else { return "offline" }
+        guard Date().timeIntervalSince(seen) < 90 else { return "offline" }
+        if manual == "dnd" { return "dnd" }
+        if manual == "away" { return "away" }
+        return "online"
+    }
+
+    func statusLabel(_ uid: String?) -> String {
+        switch statusOf(uid) {
+        case "online": return "Online"
+        case "away": return "Away"
+        case "dnd": return "Do not disturb"
+        default: return "Offline"
+        }
+    }
+
+    func lastSeenLine(_ uid: String?) -> String {
+        guard let uid, let row = presence[uid], let seen = HushDate.parse(row.last_seen) else { return "" }
+        guard row.visible ?? true else { return "" }
+        let minutes = Int(Date().timeIntervalSince(seen) / 60)
+        if minutes < 1 { return "Last seen just now" }
+        if minutes < 60 { return "Last seen \(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "Last seen \(hours)h ago" }
+        let days = hours / 24
+        return days == 1 ? "Last seen yesterday" : "Last seen \(days)d ago"
+    }
+
+    func loadPresence() async {
+        guard me?.id != nil, !Session.demoMode else { return }
+        var ids = friends.map { $0.id }
+        if let peer = openPeer { ids.append(peer) }
+        guard !ids.isEmpty else { return }
+        do {
+            let t = try await token()
+            let rows = try await API.shared.presences(ids: ids, token: t)
+            var next: [String: Presence] = [:]
+            for row in rows { next[row.user_id] = row }
+            presence = next
+        } catch {
+            // presence is decoration; never break a thread over it
+        }
+    }
+
+    func beatPresence() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            try await API.shared.beatPresence(userId: uid, visible: showLastSeen, token: t)
+        } catch {
+            // ignore
+        }
+    }
+
+    func startPresence() {
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.beatPresence()
+                await self?.loadPresence()
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+            }
+        }
+    }
+
+    func pingTyping() {
+        guard let uid = me?.id, let peer = openPeer, !Session.demoMode else { return }
+        let now = Date()
+        guard now.timeIntervalSince(typingSentAt) > 2.5 else { return }
+        typingSentAt = now
+        Task {
+            if let t = try? await token() {
+                try? await API.shared.pingTyping(userId: uid, peerId: peer, token: t)
+            }
+        }
+    }
+
+    func checkPeerTyping() async {
+        guard let uid = me?.id, let peer = openPeer, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let stamp = try await API.shared.peerTyping(peerId: peer, me: uid, token: t)
+            if let stamp, let when = HushDate.parse(stamp) {
+                peerTyping = Date().timeIntervalSince(when) < 6
+            } else {
+                peerTyping = false
+            }
+        } catch {
+            peerTyping = false
         }
     }
 

@@ -227,6 +227,40 @@ final class API {
         return m
     }
 
+    // MARK: - presence and typing
+
+    func presences(ids: [String], token: String) async throws -> [Presence] {
+        if ids.isEmpty { return [] }
+        let list = ids.joined(separator: ",")
+        let data = try await call("rest/v1/presence", "select=*&user_id=in.(\(list))", token: token)
+        return try decode([Presence].self, data)
+    }
+
+    func beatPresence(userId: String, visible: Bool, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "user_id": userId,
+            "last_seen": ISO8601DateFormatter().string(from: Date()),
+            "visible": visible
+        ])
+        _ = try await call("rest/v1/presence", "on_conflict=user_id", method: "POST", token: token, body: body, prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func pingTyping(userId: String, peerId: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "user_id": userId,
+            "peer_id": peerId,
+            "updated_at": ISO8601DateFormatter().string(from: Date())
+        ])
+        _ = try await call("rest/v1/typing", "on_conflict=user_id,peer_id", method: "POST", token: token, body: body, prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func peerTyping(peerId: String, me: String, token: String) async throws -> String? {
+        struct Row: Decodable { let updated_at: String? }
+        let data = try await call("rest/v1/typing", "select=updated_at&user_id=eq.\(peerId)&peer_id=eq.\(me)&limit=1", token: token)
+        let rows = try decode([Row].self, data)
+        return rows.first?.updated_at
+    }
+
     func updateProfile(id: String, displayName: String, emoji: String, accent: String, token: String) async throws -> Profile? {
         let data = try await patch(
             "rest/v1/profiles",

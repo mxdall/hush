@@ -1040,6 +1040,7 @@ function settingsHTML() {
     <div class="status-block">
       <p class="status-label">Privacy</p>
       <button class="settings-row" id="set-lastseen"><span>Show last seen</span><b id="set-lastseen-val">${S.showLastSeen ? 'On' : 'Off'}</b></button>
+      <button class="settings-row" id="set-recovery"><span>Recovery code</span><b id="set-recovery-val">Create</b></button>
     </div>
     <div class="status-block">
       <p class="status-label">Videos</p>
@@ -1053,6 +1054,7 @@ function settingsHTML() {
       <button class="settings-row" id="own-wave"><span>Send a wave</span><b>Send</b></button>
       <button class="settings-row" id="own-notice"><span>Announcement</span><b>Post</b></button>
       <button class="settings-row" id="own-notice-clear"><span>Clear announcement</span><b>Clear</b></button>
+      <button class="settings-row" id="own-reset"><span>Reset someone's password</span><b>Open</b></button>
     </div>` : ''}
     <div class="status-block">
       <p class="status-label">Sign-in</p>
@@ -1085,6 +1087,8 @@ function openSettings() {
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
       if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
+      if (e.target.closest('#set-recovery')) { createRecoveryCode(); return; }
+      if (e.target.closest('#own-reset')) { openResetSheet('owner'); return; }
       if (e.target.closest('#set-push')) { if (S.pushState === 'on') disablePush(); else enablePush(); return; }
       if (e.target.closest('#set-lastseen')) { setLastSeen(!S.showLastSeen); return; }
       if (e.target.closest('#own-wave')) { sendShout('wave', 'THE OWNER IS HERE'); return; }
@@ -3412,6 +3416,97 @@ async function toggleVideoPin(id) {
 }
 
 /* owner panel: how his posts are doing */
+function makeRecoveryCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const a = new Uint8Array(12);
+  crypto.getRandomValues(a);
+  let raw = '';
+  for (let i = 0; i < a.length; i++) raw += alphabet[a[i] % alphabet.length];
+  return raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8, 12);
+}
+
+function sheetOverlay(id) {
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = id;
+    el.className = 'overlay thread settings-sheet';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+async function createRecoveryCode() {
+  const code = makeRecoveryCode();
+  const { error } = await db.rpc('set_recovery_code', { code });
+  if (error) { toast('Could not save a recovery code.'); return; }
+  const el = sheetOverlay('recovery-sheet');
+  el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="rc-close" aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+    + '<span class="sheet-title">Recovery code</span></header>'
+    + '<div class="scroll"><p class="hint-block">Write this down somewhere safe. If you forget your password, this code is the only way back into your account. It works once, and a new one replaces it.</p>'
+    + '<p class="recovery-code">' + esc(code) + '</p>'
+    + '<p class="hint-block">Anyone with this code can change your password, so keep it private.</p></div>';
+  el.hidden = false;
+  el.querySelector('#rc-close').onclick = () => { el.hidden = true; };
+  const val = document.getElementById('set-recovery-val');
+  if (val) val.textContent = 'Saved';
+}
+
+function openResetSheet(mode) {
+  const el = sheetOverlay('reset-sheet');
+  const owner = mode === 'owner';
+  el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="rs-close" aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+    + '<span class="sheet-title">' + (owner ? 'Reset a password' : 'Forgot password') + '</span></header>'
+    + '<div class="scroll"><p class="hint-block">' + (owner
+      ? 'Set a new password for someone who cannot get in. Tell them the password you set.'
+      : 'Enter your username, the recovery code you saved, and the new password you want.') + '</p>'
+    + '<label class="field"><span class="field-label">Username</span><input id="rs-user" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username" /></label>'
+    + (owner ? '' : '<label class="field"><span class="field-label">Recovery code</span><input id="rs-code" type="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" /></label>')
+    + '<label class="field"><span class="field-label">New password</span><input id="rs-pass" type="password" placeholder="at least 8 characters" /></label>'
+    + '<p class="auth-error" id="rs-error" role="alert" hidden></p>'
+    + '<button class="btn btn-primary btn-block" id="rs-go">Set the new password</button></div>';
+  el.hidden = false;
+  el.querySelector('#rs-close').onclick = () => { el.hidden = true; };
+  el.querySelector('#rs-go').onclick = async () => {
+    const btn = el.querySelector('#rs-go');
+    const errEl = el.querySelector('#rs-error');
+    errEl.hidden = true;
+    const username = (el.querySelector('#rs-user').value || '').trim();
+    const pass = el.querySelector('#rs-pass').value || '';
+    const code = owner ? '' : (el.querySelector('#rs-code').value || '').trim();
+    if (!username || pass.length < 8) { errEl.textContent = 'Username and a password of at least 8 characters.'; errEl.hidden = false; return; }
+    btn.disabled = true;
+    btn.textContent = 'Working...';
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      const headers = { 'content-type': 'application/json', apikey: SUPABASE_KEY };
+      headers.Authorization = 'Bearer ' + (owner && session ? session.access_token : SUPABASE_KEY);
+      const res = await fetch(SUPABASE_URL + '/functions/v1/reset-password', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ username, code, new_password: pass, owner_reset: owner })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) {
+        errEl.textContent = out.error || 'Could not change the password.';
+        errEl.hidden = false;
+        btn.disabled = false;
+        btn.textContent = 'Set the new password';
+        return;
+      }
+      el.hidden = true;
+      toast(owner ? 'Password set for @' + out.username : 'Password changed. You can sign in now.');
+    } catch (e) {
+      errEl.textContent = 'Could not reach the server.';
+      errEl.hidden = false;
+      btn.disabled = false;
+      btn.textContent = 'Set the new password';
+    }
+  };
+}
+
 async function openOwnerPanel() {
   let el = document.getElementById('owner-panel');
   if (!el) {
@@ -3504,6 +3599,8 @@ function wire() {
   const aEmail = $('#auth-email');
   if (aEmail) aEmail.addEventListener('click', openEmailForm);
   loadAuthProviders();
+  const aForgot = $('#auth-forgot');
+  if (aForgot) aForgot.addEventListener('click', () => openResetSheet('code'));
   const aBack = $('#auth-back');
   if (aBack) aBack.addEventListener('click', closeEmailForm);
   $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });

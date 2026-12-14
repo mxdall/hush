@@ -550,3 +550,11 @@ h1,h2,p{margin:0}
 .auth-form{margin-top:20px;animation:slideUp .22s cubic-bezier(.22,.7,.3,1)}
 .auth-back{margin-top:2px;align-self:center;font-size:13px;font-weight:600;color:var(--muted);padding:10px 8px}
 .auth-back:active{opacity:.7}
+
+/* ---- settings ---- */
+.settings-sheet .sheet-title{font-size:16px;font-weight:700}
+.settings-sheet .scroll{padding:6px 18px calc(env(safe-area-inset-bottom) + 30px)}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 2px;font-size:15px;color:var(--text);border-bottom:1px solid var(--line)}
+.settings-row:last-child{border-bottom:0}
+.settings-row b{font-size:13px;font-weight:600;color:var(--muted)}
+.settings-row:active{opacity:.7}

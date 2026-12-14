@@ -19,12 +19,20 @@ workflows:
           xcodebuild -list -project Hush.xcodeproj
       - name: Build unsigned
         script: |
+          set +e
           set -o pipefail
           cd ios
           xcodebuild -project Hush.xcodeproj -target "$TARGET" -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | tail -100
+            build 2>&1 | tee build.log | tail -120
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then
+            echo "=== BUILD FAILED, last 120 lines above ==="
+            URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@build.log" -F "expires=72h" https://0x0.st || true)
+            echo "BUILD_LOG_URL=$URL"
+            exit $STATUS
+          fi
       - name: Package IPA
         script: |
           set -euo pipefail

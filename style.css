@@ -354,20 +354,20 @@ h1,h2,p{margin:0}
 .row-wrap .mini{flex:0 0 auto}
 
 /* ---- profile customisation: rings + banner styles ---- */
-.av.ring-glow{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 70%,transparent),0 0 14px color-mix(in srgb,var(--accent) 55%,transparent)}
-.av.ring-dash{outline:2px dashed color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:2px}
-.av.ring-thick{box-shadow:0 0 0 3.5px color-mix(in srgb,var(--accent) 80%,transparent)}
-.av.ring-double{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 85%,transparent),0 0 0 5px color-mix(in srgb,var(--accent) 30%,transparent)}
-.pcard-av.ring-glow,.pcard-av.ring-dash,.pcard-av.ring-thick,.pcard-av.ring-double{border-radius:50%}
+.av.ring-glow,.pcard-av.ring-glow{box-shadow:0 0 0 2px var(--accent),0 0 16px var(--accent)}
+.av.ring-dash,.pcard-av.ring-dash{outline:2px dashed var(--accent);outline-offset:3px;box-shadow:none}
+.av.ring-thick,.pcard-av.ring-thick{box-shadow:0 0 0 4px var(--accent)}
+.av.ring-double,.pcard-av.ring-double{box-shadow:0 0 0 2px var(--accent),0 0 0 6px rgba(255,255,255,.3)}
+.av.ring-none,.pcard-av.ring-none{box-shadow:none}
 .ring-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px}
 .ring-pick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:11.5px}
-.ring-pick.is-on{border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--text)}
-.av-34{width:34px;height:34px;font-size:16px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 26%,#15151b)}
+.ring-pick.is-on{border-color:var(--accent);color:var(--text)}
+.av-34{width:34px;height:34px;font-size:16px;border-radius:50%;display:grid;place-items:center;background:#1b1b22;overflow:hidden}
 .av-34 img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .banner-row{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .banner-pick{padding:0;border:0;background:none;border-radius:12px}
 .banner-swatch{display:block;height:38px;border-radius:11px;border:1px solid var(--line)}
-.banner-pick.is-on .banner-swatch{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
+.banner-pick.is-on .banner-swatch{outline:2px solid var(--accent);outline-offset:2px}
 .pcard-banner.style-aurora{background-image:linear-gradient(120deg,#5b3fa8,#2b7bd6 55%,#31c7a8)}
 .pcard-banner.style-sunset{background-image:linear-gradient(120deg,#ff7a59,#ffb86b 55%,#c04f8a)}
 .pcard-banner.style-ocean{background-image:linear-gradient(120deg,#0b3b63,#1f7fa8 55%,#46d3c2)}

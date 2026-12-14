@@ -9,7 +9,7 @@
 <meta name="description" content="Hush - quiet messages, saved for good." />
 <title>Hush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="style.css?v=57" />
+<link rel="stylesheet" href="style.css?v=62" />
 </head>
 <body>
 
@@ -145,12 +145,16 @@
     <section class="view" id="view-profile" hidden>
       <header class="topbar">
         <h1 class="topbar-title">You</h1>
-        <button class="btn btn-ghost btn-sm" id="signout-btn">Sign out</button>
       </header>
       <div class="scroll">
         <div id="profile-card"></div>
         <button class="btn btn-primary btn-block" id="edit-profile-btn">Edit profile</button>
-        <p class="hint-block">Your profile is what friends see when they tap your name. Banner, picture, colour, the lot.</p>
+        <div class="posted-block">
+          <div class="posted-head"><span>Posted videos</span><button class="mini" id="posted-add">Add</button></div>
+          <div class="posted-grid" id="posted-grid"></div>
+          <p class="hint-block" id="posted-empty" hidden>Nothing posted yet. Add a clip here or tap + on the Videos tab.</p>
+        </div>
+        <input type="file" id="posted-input" accept="video/*" hidden />
       </div>
     </section>
 
@@ -334,6 +338,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=61"></script>
+<script type="module" src="app.js?v=62"></script>
 </body>
 </html>

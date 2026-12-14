@@ -482,6 +482,7 @@ function openThread(peerId) {
   clearReply();
   renderThread();
   $('#thread').hidden = false;
+  pinBottomSoon();
   renderChats();
   checkPeerTyping();
   startTypingPoll();
@@ -533,7 +534,17 @@ function oneBubble(m, st) {
 
 function pinBottom() {
   const sc = $('#thread-scroll');
-  if (sc) sc.scrollTop = sc.scrollHeight;
+  if (!sc || sc.offsetParent === null) return;
+  sc.scrollTop = sc.scrollHeight;
+}
+
+/* Open a conversation at the newest message: layout, images and the thread view
+   all settle at different moments, so pin a few times and stop. */
+function pinBottomSoon() {
+  pinBottom();
+  requestAnimationFrame(pinBottom);
+  setTimeout(pinBottom, 120);
+  setTimeout(pinBottom, 400);
 }
 
 function renderThread() {

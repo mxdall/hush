@@ -29,6 +29,7 @@ const S = {
   replyTo: null,
   channel: null,
   seen: loadSeen(),
+  videos: [],
   groups: [],
   groupMembers: new Map(),
   groupMessages: [],
@@ -1513,9 +1514,11 @@ function openPeek(id) {
 /* ---------------- tabs ---------------- */
 function setTab(tab) {
   $$('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === tab));
-  ['chats', 'friends', 'profile'].forEach((v) => { $('#view-' + v).hidden = v !== tab; });
+  ['chats', 'friends', 'videos', 'profile'].forEach((v) => { const el = $('#view-' + v); if (el) el.hidden = v !== tab; });
   if (tab === 'friends') { loadFriendships().then(renderFriends).catch(() => {}); }
   if (tab === 'profile') renderProfile();
+  if (tab === 'videos') loadVideos().then(renderVideos).catch(() => {});
+  else pauseFeedVideos();
 }
 
 /* ---------------- composer sizing ---------------- */
@@ -2297,6 +2300,92 @@ function showGroupBanner(m) {
   notifTimer = setTimeout(() => { if (el) el.hidden = true; }, 5000);
 }
 
+/* ---------------- videos: a full screen feed you swipe through ---------------- */
+async function loadVideos() {
+  if (!S.me) return;
+  const { data, error } = await db.from('videos').select('*').order('created_at', { ascending: false }).limit(60);
+  S.videos = error ? [] : (data || []);
+  const ids = [...new Set(S.videos.map((v) => v.owner))].filter((id) => !S.profiles.has(id));
+  if (ids.length) {
+    const res = await db.from('profiles').select('*').in('id', ids);
+    if (!res.error) (res.data || []).forEach((p) => S.profiles.set(p.id, p));
+  }
+}
+
+function pauseFeedVideos() {
+  document.querySelectorAll('#video-feed video').forEach((v) => { try { v.pause(); } catch {} });
+}
+
+let feedObserver = null;
+function renderVideos() {
+  const feed = $('#video-feed');
+  if (!feed) return;
+  const list = S.videos || [];
+  const empty = $('#video-empty');
+  if (empty) empty.hidden = list.length > 0;
+  feed.innerHTML = list.map((v) => {
+    const p = S.profiles.get(v.owner) || { id: v.owner, username: 'someone' };
+    return '<div class="video-slide" data-vid="' + esc(v.id) + '">'
+      + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop muted preload="metadata"'
+      + (v.poster_url ? ' poster="' + esc(v.poster_url) + '"' : '') + '></video>'
+      + '<div class="video-meta"><b>@' + esc(p.username) + '</b>'
+      + (v.caption ? '<span>' + esc(v.caption) + '</span>' : '') + '</div>'
+      + '<button class="video-sound" data-sound="' + esc(v.id) + '" aria-label="Sound">\ud83d\udd07</button>'
+      + '</div>';
+  }).join('');
+  wireFeed();
+}
+
+function wireFeed() {
+  const feed = $('#video-feed');
+  if (!feed) return;
+  if (feedObserver) { feedObserver.disconnect(); feedObserver = null; }
+  if (!('IntersectionObserver' in window)) return;
+  feedObserver = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      const v = e.target.querySelector('video');
+      if (!v) return;
+      if (e.isIntersecting && e.intersectionRatio >= 0.6) { v.play().catch(() => {}); }
+      else v.pause();
+    });
+  }, { root: feed, threshold: [0, 0.6, 1] });
+  feed.querySelectorAll('.video-slide').forEach((sl) => feedObserver.observe(sl));
+  feed.querySelectorAll('[data-sound]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const sl = b.closest('.video-slide');
+      const v = sl && sl.querySelector('video');
+      if (!v) return;
+      v.muted = !v.muted;
+      b.textContent = v.muted ? '\ud83d\udd07' : '\ud83d\udd0a';
+      if (!v.muted) v.play().catch(() => {});
+    };
+  });
+  feed.querySelectorAll('video').forEach((v) => {
+    v.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  });
+}
+
+async function postVideo(file) {
+  if (!file || !S.me) return;
+  if (!/^video\//.test(file.type)) { toast('Pick a video file.'); return; }
+  if (file.size > 40 * 1024 * 1024) { toast('That video is over 40MB.'); return; }
+  toast('Posting video\u2026');
+  try {
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type || 'video/mp4' });
+    const path = S.me.id + '/reel-' + Date.now() + '.' + extFor(blob.type || file.type);
+    const url = await uploadMedia(path, blob);
+    const { error } = await db.from('videos').insert({ owner: S.me.id, video_url: url });
+    if (error) { console.warn('hush: video post', error); toast('Could not post that.'); return; }
+    await loadVideos();
+    renderVideos();
+    toast('Posted');
+  } catch (err) {
+    console.warn('hush: video failed', err);
+    toast('Could not post that.');
+  }
+}
+
 /* the thread should look like it grew out of the row that was tapped */
 function openFromRow() {
   const el = document.getElementById('thread');
@@ -2320,6 +2409,10 @@ function wire() {
   $('#me-avatar').addEventListener('click', () => setTab('profile'));
   const ngb = $('#new-group-btn');
   if (ngb) ngb.addEventListener('click', openNewGroupSheet);
+  const vpost = $('#video-post');
+  if (vpost) vpost.addEventListener('click', () => { const i = $('#video-input'); i.value = ''; i.click(); });
+  const vin = $('#video-input');
+  if (vin) vin.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) postVideo(f); });
   $('#signout-btn').addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 

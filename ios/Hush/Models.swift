@@ -1,0 +1,72 @@
+import Foundation
+
+struct Profile: Codable, Identifiable, Hashable {
+    let id: String
+    var username: String? = nil
+    var display_name: String? = nil
+    var role: String? = nil
+    var avatar_emoji: String? = nil
+    var avatar_url: String? = nil
+    var accent: String? = nil
+    var ring: String? = nil
+
+    var name: String {
+        if let d = display_name, !d.isEmpty { return d }
+        if let u = username, !u.isEmpty { return u }
+        return "Someone"
+    }
+
+    var emoji: String {
+        if let e = avatar_emoji, !e.isEmpty { return e }
+        return "\u{1F642}"
+    }
+
+    var handle: String {
+        if let u = username, !u.isEmpty { return "@" + u }
+        return ""
+    }
+}
+
+struct Friendship: Codable, Identifiable, Hashable {
+    let id: String
+    var requester: String? = nil
+    var addressee: String? = nil
+    var status: String? = nil
+    var created_at: String? = nil
+
+    func other(than me: String) -> String? {
+        if requester == me { return addressee }
+        if addressee == me { return requester }
+        return nil
+    }
+}
+
+struct Message: Codable, Identifiable, Hashable {
+    let id: String
+    var sender: String? = nil
+    var recipient: String? = nil
+    var body: String? = nil
+    var created_at: String? = nil
+    var attachment_url: String? = nil
+    var attachment_type: String? = nil
+
+    var text: String {
+        if let b = body, !b.isEmpty { return b }
+        if attachment_type == "image" { return "Photo" }
+        if attachment_type == "video" { return "Video" }
+        if attachment_type != nil { return "Attachment" }
+        return ""
+    }
+
+    var sortKey: String { created_at ?? "" }
+}
+
+struct AuthResponse: Decodable {
+    struct User: Decodable {
+        let id: String
+    }
+    let access_token: String?
+    let refresh_token: String?
+    let expires_in: Double?
+    let user: User?
+}

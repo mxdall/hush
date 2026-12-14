@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
 <meta name="theme-color" content="#0b0b0d" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="description" content="Hush - quiet messages, saved for good." />
 <title>Hush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="style.css?v=7" />
+<link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
 
@@ -149,13 +149,14 @@
   </header>
   <div class="thread-scroll" id="thread-scroll">
     <ul class="bubbles" id="bubble-list"></ul>
+    <div class="typing-indicator" id="typing-indicator" hidden><span></span><span></span><span></span></div>
   </div>
-  <form class="composer" id="composer">
-    <textarea id="composer-input" rows="1" placeholder="Message" maxlength="4000" enterkeyhint="send"></textarea>
-    <button class="send-btn" id="send-btn" type="submit" aria-label="Send">
+  <div class="composer" id="composer">
+    <textarea id="composer-input" rows="1" autocomplete="off" placeholder="Message" maxlength="4000"></textarea>
+    <button class="send-btn" id="send-btn" type="button" aria-label="Send">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-6.2 16-2.6-6.2z"/></svg>
     </button>
-  </form>
+  </div>
 </div>
 
 <!-- ============ profile editor ============ -->
@@ -246,6 +247,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

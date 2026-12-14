@@ -8,6 +8,19 @@ struct ChatListView: View {
     @State private var query = ""
     @State private var groupsNotice = false
 
+    /// Screenshot harness: -hushTab=friends|you|videos opens straight on that tab.
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        if let raw = args.first(where: { $0.hasPrefix("-hushTab=") })?.split(separator: "=").last {
+            switch String(raw) {
+            case "friends": _tab = State(initialValue: .friends)
+            case "you": _tab = State(initialValue: .you)
+            case "videos": _tab = State(initialValue: .videos)
+            default: break
+            }
+        }
+    }
+
     enum Tab: String, CaseIterable, Identifiable {
         case chats = "Chats"
         case videos = "Videos"
@@ -28,11 +41,15 @@ struct ChatListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-
             if tab == .chats {
+                topBar
                 chatScroll
+            } else if tab == .friends {
+                FriendsView()
+            } else if tab == .you {
+                ProfileView()
             } else {
+                topBar
                 placeholder
             }
 
@@ -177,7 +194,6 @@ struct ChatListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
     // MARK: - tab bar
 
     private var tabBar: some View {

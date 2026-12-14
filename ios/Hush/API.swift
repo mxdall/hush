@@ -140,10 +140,102 @@ final class API {
         return Array(rows.reversed())
     }
 
-    func sendMessage(me: String, peer: String, body: String, token: String) async throws -> Message {
-        let data = try await post("rest/v1/messages", ["sender": me, "recipient": peer, "body": body], token: token, prefer: "return=representation")
+    func sendMessage(me: String, peer: String, body: String, replyTo: String? = nil, token: String) async throws -> Message {
+        var payload: [String: Any] = ["sender": me, "recipient": peer, "body": body]
+        if let replyTo { payload["reply_to"] = replyTo }
+        let data = try await post("rest/v1/messages", payload, token: token, prefer: "return=representation")
         let rows = try decode([Message].self, data)
         guard let m = rows.first else { throw APIError(message: "Message did not send.") }
         return m
+    }
+
+    // MARK: - friends
+
+    private func patch(_ path: String, _ query: String, _ payload: [String: Any], token: String, prefer: String? = nil) async throws -> Data {
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        return try await call(path, query, method: "PATCH", token: token, body: body, prefer: prefer)
+    }
+
+    func searchProfiles(_ text: String, token: String) async throws -> [Profile] {
+        let q = "select=*&username=ilike.*\(text)*&limit=20"
+        let data = try await call("rest/v1/profiles", q, token: token)
+        return try decode([Profile].self, data)
+    }
+
+    func addFriendship(requester: String, addressee: String, token: String) async throws {
+        _ = try await post("rest/v1/friendships", ["requester": requester, "addressee": addressee], token: token, prefer: "return=minimal")
+    }
+
+    func acceptFriendship(id: String, token: String) async throws {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        _ = try await patch("rest/v1/friendships", "id=eq.\(id)", ["status": "accepted", "responded_at": stamp], token: token, prefer: "return=minimal")
+    }
+
+    func deleteFriendship(id: String, token: String) async throws {
+        _ = try await call("rest/v1/friendships", "id=eq.\(id)", method: "DELETE", token: token)
+    }
+
+    // MARK: - reactions, media, seen
+
+    func reactions(ids: [String], token: String) async throws -> [Reaction] {
+        if ids.isEmpty { return [] }
+        let list = ids.joined(separator: ",")
+        let data = try await call("rest/v1/message_reactions", "select=message_id,user_id,emoji&message_id=in.(\(list))", token: token)
+        return try decode([Reaction].self, data)
+    }
+
+    func setReaction(messageId: String, userId: String, emoji: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["message_id": messageId, "user_id": userId, "emoji": emoji])
+        _ = try await call("rest/v1/message_reactions", "on_conflict=message_id,user_id", method: "POST", token: token, body: body, prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func clearReaction(messageId: String, userId: String, token: String) async throws {
+        _ = try await call("rest/v1/message_reactions", "message_id=eq.\(messageId)&user_id=eq.\(userId)", method: "DELETE", token: token)
+    }
+
+    func markSeen(peer: String, token: String) async throws {
+        _ = try await post("rest/v1/rpc/mark_messages_seen", ["peer": peer], token: token, prefer: "return=minimal")
+    }
+
+    func uploadMedia(path: String, data: Data, contentType: String, token: String) async throws -> String {
+        guard let url = URL(string: base + "/storage/v1/object/media/" + path) else {
+            throw APIError(message: "Could not build the upload URL.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue(anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        req.setValue("true", forHTTPHeaderField: "x-upsert")
+        req.httpBody = data
+        let (responseData, response) = try await session.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(code) {
+            throw APIError(message: API.errorMessage(responseData, code))
+        }
+        return base + "/storage/v1/object/public/media/" + path
+    }
+
+    func sendAttachment(me: String, peer: String, url: String, type: String, caption: String?, meta: [String: Any]?, replyTo: String?, token: String) async throws -> Message {
+        var payload: [String: Any] = ["sender": me, "recipient": peer, "attachment_url": url, "attachment_type": type]
+        if let caption, !caption.isEmpty { payload["body"] = caption }
+        if let meta { payload["attachment_meta"] = meta }
+        if let replyTo { payload["reply_to"] = replyTo }
+        let data = try await post("rest/v1/messages", payload, token: token, prefer: "return=representation")
+        let rows = try decode([Message].self, data)
+        guard let m = rows.first else { throw APIError(message: "Message did not send.") }
+        return m
+    }
+
+    func updateProfile(id: String, displayName: String, emoji: String, accent: String, token: String) async throws -> Profile? {
+        let data = try await patch(
+            "rest/v1/profiles",
+            "id=eq.\(id)",
+            ["display_name": displayName, "avatar_emoji": emoji, "accent": accent],
+            token: token,
+            prefer: "return=representation"
+        )
+        let rows = try decode([Profile].self, data)
+        return rows.first
     }
 }

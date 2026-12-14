@@ -22,6 +22,14 @@ final class Session: ObservableObject {
     @Published var chatMessages: [Message] = []
     @Published var error: String?
     @Published var busy = false
+    @Published var incoming: [Friendship] = []
+    @Published var outgoing: [Friendship] = []
+    @Published var searchHits: [Profile] = []
+    @Published var searchRan = false
+    @Published var reactions: [String: [String: String]] = [:]
+    @Published var replyTo: Message?
+
+    private var extraProfiles: [String: Profile] = [:]
 
     private var accessToken: String?
     private var refreshToken: String?
@@ -172,6 +180,8 @@ final class Session: ObservableObject {
         friends = []
         lastByPeer = [:]
         chatMessages = []
+        reactions = [:]
+        replyTo = nil
         openPeer = nil
         error = nil
         phase = .signedOut
@@ -189,6 +199,13 @@ final class Session: ObservableObject {
             Friend(id: sam.id, profile: sam),
             Friend(id: lee.id, profile: lee)
         ]
+
+        let nia = Profile(id: "demo-nia", username: "nia.k", display_name: "Nia", avatar_emoji: "🌊", accent: "#57d4ff")
+        incoming = [Friendship(id: "demo-in-1", requester: nia.id, addressee: meProfile.id, status: "pending")]
+        outgoing = [Friendship(id: "demo-out-1", requester: meProfile.id, addressee: "demo-tom", status: "pending")]
+        let tom = Profile(id: "demo-tom", username: "tom.v", display_name: "Tom", avatar_emoji: "🎮", accent: "#ff8bd1")
+        extraProfiles = [nia.id: nia, tom.id: tom]
+        for p in [qa, sam, lee, nia, tom] { extraProfiles[p.id] = p }
 
         let thread = [
             demoMessage("a1", from: qa.id, to: meProfile.id, body: "you around?", minutes: 26),
@@ -211,6 +228,12 @@ final class Session: ObservableObject {
         let date = Date().addingTimeInterval(-Double(minutes) * 60)
         return Message(id: id, sender: from, recipient: to, body: body, created_at: ISO8601DateFormatter().string(from: date))
     }
+
+    static let demoProfiles: [Profile] = [
+        Profile(id: "demo-ada", username: "ada.w", display_name: "Ada", avatar_emoji: "⚡", accent: "#6f7cff"),
+        Profile(id: "demo-raf", username: "raf.q", display_name: "Raf", avatar_emoji: "🔥", accent: "#ff6b6b"),
+        Profile(id: "demo-nia", username: "nia.k", display_name: "Nia", avatar_emoji: "🌊", accent: "#57d4ff")
+    ]
 
     private func adopt(_ resp: AuthResponse) throws {        guard let at = resp.access_token, let rt = resp.refresh_token, let user = resp.user else {
             throw APIError(message: "Sign-in did not return a session.")
@@ -244,7 +267,7 @@ final class Session: ObservableObject {
             let messages = try await API.shared.recentMessages(uid: uid, token: t)
 
             var ids: [String] = []
-            for f in friendships where f.status == "accepted" {
+            for f in friendships {
                 if let other = f.other(than: uid), !ids.contains(other) { ids.append(other) }
             }
 
@@ -253,6 +276,10 @@ final class Session: ObservableObject {
                 let list = try await API.shared.profiles(ids: ids, token: t)
                 for p in list { byId[p.id] = p }
             }
+            extraProfiles = byId
+
+            incoming = friendships.filter { $0.addressee == uid && $0.status == "pending" }
+            outgoing = friendships.filter { $0.requester == uid && $0.status == "pending" }
 
             var last: [String: Message] = [:]
             for m in messages {
@@ -262,8 +289,10 @@ final class Session: ObservableObject {
             }
 
             var rows: [Friend] = []
-            for id in ids {
-                if let p = byId[id] { rows.append(Friend(id: id, profile: p)) }
+            for f in friendships where f.status == "accepted" {
+                guard let id = f.other(than: uid), let p = byId[id] else { continue }
+                if rows.contains(where: { $0.id == id }) { continue }
+                rows.append(Friend(id: id, profile: p))
             }
             rows.sort { first, second in
                 let a = last[first.id]?.created_at ?? ""
@@ -289,9 +318,13 @@ final class Session: ObservableObject {
 
     func openChat(_ peer: String) async {
         openPeer = peer
+        replyTo = nil
         if Session.demoMode { return }
         chatMessages = []
         await loadChat(peer)
+        if let t = try? await token() {
+            try? await API.shared.markSeen(peer: peer, token: t)
+        }
     }
 
     func closeChat() {
@@ -307,6 +340,7 @@ final class Session: ObservableObject {
             if openPeer == peer, changed(list) {
                 chatMessages = list
             }
+            await loadReactions(for: list)
         } catch {
             self.error = error.localizedDescription
         }
@@ -339,11 +373,261 @@ final class Session: ObservableObject {
         guard let uid = me?.id else { return }
         do {
             let t = try await token()
-            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, token: t)
+            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, replyTo: replyTo?.id, token: t)
             if openPeer == peer, !chatMessages.contains(where: { $0.id == m.id }) {
                 chatMessages.append(m)
             }
-            if lastByPeer[peer] == nil { lastByPeer[peer] = m }
+            lastByPeer[peer] = m
+            replyTo = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - reactions
+
+    func reactionRows(for message: Message) -> [ReactionChip] {
+        let map = reactions[message.id] ?? [:]
+        var counts: [String: Int] = [:]
+        for (_, emoji) in map { counts[emoji, default: 0] += 1 }
+        let mineEmoji = map[me?.id ?? ""]
+        return counts
+            .sorted { first, second in
+                if first.value != second.value { return first.value > second.value }
+                return first.key < second.key
+            }
+            .map { ReactionChip(emoji: $0.key, count: $0.value, mine: mineEmoji == $0.key) }
+    }
+
+    func loadReactions(for messages: [Message]) async {
+        let ids = messages.map { $0.id }.filter { !$0.isEmpty && !$0.hasPrefix("tmp-") }
+        guard !ids.isEmpty, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let list = try await API.shared.reactions(ids: ids, token: t)
+            var next: [String: [String: String]] = [:]
+            for r in list { next[r.message_id, default: [:]][r.user_id] = r.emoji }
+            reactions.merge(next) { _, new in new }
+        } catch {
+            // reactions are decoration; a miss must not break the thread
+        }
+    }
+
+    func toggleReaction(_ messageId: String, emoji: String) {
+        guard let uid = me?.id, !messageId.isEmpty else { return }
+        let had = reactions[messageId]?[uid]
+        let next: String? = had == emoji ? nil : emoji
+        if let next {
+            reactions[messageId, default: [:]][uid] = next
+        } else {
+            reactions[messageId]?[uid] = nil
+        }
+        if Session.demoMode { return }
+        Task {
+            do {
+                let t = try await token()
+                if let next {
+                    try await API.shared.setReaction(messageId: messageId, userId: uid, emoji: next, token: t)
+                } else {
+                    try await API.shared.clearReaction(messageId: messageId, userId: uid, token: t)
+                }
+            } catch {
+                if let had {
+                    reactions[messageId, default: [:]][uid] = had
+                } else {
+                    reactions[messageId]?[uid] = nil
+                }
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - media
+
+    func sendPhoto(_ data: Data, contentType: String) async {
+        await sendMedia(data: data, contentType: contentType, type: "image", name: nil, size: nil)
+    }
+
+    func sendFile(_ data: Data, contentType: String, name: String) async {
+        await sendMedia(data: data, contentType: contentType, type: "file", name: name, size: data.count)
+    }
+
+    private func sendMedia(data: Data, contentType: String, type: String, name: String?, size: Int?) async {
+        guard let uid = me?.id, let peer = openPeer else { return }
+        if Session.demoMode {
+            let sample = Message(
+                id: UUID().uuidString,
+                sender: uid,
+                recipient: peer,
+                body: nil,
+                created_at: ISO8601DateFormatter().string(from: Date()),
+                attachment_url: nil,
+                attachment_type: type
+            )
+            chatMessages.append(sample)
+            return
+        }
+        do {
+            let t = try await token()
+            let ext: String
+            if contentType == "image/png" { ext = "png" }
+            else if contentType.hasPrefix("image/") { ext = "jpg" }
+            else { ext = "bin" }
+            let stamp = Int(Date().timeIntervalSince1970 * 1000)
+            let path = "\(uid)/msg-\(stamp).\(ext)"
+            let url = try await API.shared.uploadMedia(path: path, data: data, contentType: contentType, token: t)
+            var meta: [String: Any]? = nil
+            if type == "file" { meta = ["name": name ?? "File", "size": size ?? data.count] }
+            let m = try await API.shared.sendAttachment(
+                me: uid,
+                peer: peer,
+                url: url,
+                type: type,
+                caption: nil,
+                meta: meta,
+                replyTo: replyTo?.id,
+                token: t
+            )
+            if openPeer == peer, !chatMessages.contains(where: { $0.id == m.id }) {
+                chatMessages.append(m)
+            }
+            lastByPeer[peer] = m
+            replyTo = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - friends
+
+    func profileFor(_ id: String?) -> Profile {
+        guard let id, !id.isEmpty else { return Profile(id: "unknown") }
+        if let me, me.id == id { return me }
+        if let f = friends.first(where: { $0.id == id }) { return f.profile }
+        if let p = extraProfiles[id] { return p }
+        if let p = searchHits.first(where: { $0.id == id }) { return p }
+        return Profile(id: id)
+    }
+
+    func searchUsers(_ text: String) async {
+        // the web normalises the same way: lowercase, only [a-z0-9._]
+        let needle = String(text.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_") })
+        guard needle.count >= 2 else {
+            searchRan = false
+            searchHits = []
+            return
+        }
+        if Session.demoMode {
+            searchHits = Session.demoProfiles.filter {
+                $0.id != me?.id && ($0.username ?? "").contains(needle)
+            }
+            searchRan = true
+            return
+        }
+        do {
+            let t = try await token()
+            let list = try await API.shared.searchProfiles(needle, token: t)
+            let known = Set(friends.map { $0.id })
+                .union(incoming.compactMap { $0.requester })
+                .union(outgoing.compactMap { $0.addressee })
+            searchHits = list.filter { $0.id != me?.id && !known.contains($0.id) }
+            for p in searchHits { extraProfiles[p.id] = p }
+            searchRan = true
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func addFriend(_ profile: Profile) async {
+        guard let uid = me?.id else { return }
+        if Session.demoMode {
+            extraProfiles[profile.id] = profile
+            outgoing.append(Friendship(id: "demo-out-\(profile.id)", requester: uid, addressee: profile.id, status: "pending"))
+            searchHits.removeAll { $0.id == profile.id }
+            return
+        }
+        do {
+            let t = try await token()
+            try await API.shared.addFriendship(requester: uid, addressee: profile.id, token: t)
+            extraProfiles[profile.id] = profile
+            searchHits.removeAll { $0.id == profile.id }
+            await loadAll()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func accept(_ friendship: Friendship) async {
+        let other = friendship.other(than: me?.id ?? "") ?? ""
+        let profile = profileFor(other)
+        if Session.demoMode {
+            incoming.removeAll { $0.id == friendship.id }
+            if !friends.contains(where: { $0.id == other }) {
+                friends.insert(Friend(id: other, profile: profile), at: 0)
+            }
+            return
+        }
+        do {
+            let t = try await token()
+            try await API.shared.acceptFriendship(id: friendship.id, token: t)
+            await loadAll()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func decline(_ friendship: Friendship) async {
+        if Session.demoMode {
+            incoming.removeAll { $0.id == friendship.id }
+            outgoing.removeAll { $0.id == friendship.id }
+            return
+        }
+        do {
+            let t = try await token()
+            try await API.shared.deleteFriendship(id: friendship.id, token: t)
+            incoming.removeAll { $0.id == friendship.id }
+            outgoing.removeAll { $0.id == friendship.id }
+            await loadAll()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - profile
+
+    var inviteLink: String {
+        let base = "https://mxdall.github.io/hush/?invite="
+        if let u = me?.username, !u.isEmpty {
+            return base + (u.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? u)
+        }
+        return "https://mxdall.github.io/hush/"
+    }
+
+    var inviteShareItems: [Any] {
+        var items: [Any] = ["Message me on Hush"]
+        if let url = URL(string: inviteLink) { items.append(url) }
+        return items
+    }
+
+    func saveProfile(displayName: String, emoji: String, accent: String) async {
+        guard let uid = me?.id else { return }
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Session.demoMode {
+            me?.display_name = trimmed
+            me?.avatar_emoji = emoji
+            me?.accent = accent
+            return
+        }
+        do {
+            let t = try await token()
+            if let updated = try await API.shared.updateProfile(id: uid, displayName: trimmed, emoji: emoji, accent: accent, token: t) {
+                me = updated
+            } else if var current = me {
+                current.display_name = trimmed
+                current.avatar_emoji = emoji
+                current.accent = accent
+                me = current
+            }
         } catch {
             self.error = error.localizedDescription
         }

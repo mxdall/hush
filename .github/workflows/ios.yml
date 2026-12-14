@@ -63,6 +63,16 @@ jobs:
           xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
           sleep 8
           xcrun simctl io "$DEVICE" screenshot ios/preview/chat.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=friends
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot ios/preview/friends.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=you
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot ios/preview/you.png
           ls -lh ios/preview
 
       - name: Commit previews

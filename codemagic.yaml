@@ -83,6 +83,16 @@ workflows:
           xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
           sleep 8
           xcrun simctl io "$DEVICE" screenshot preview/chat.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=friends
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot preview/friends.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=you
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot preview/you.png
           ls -lh preview
           for f in preview/*.png; do
             URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@$f" -F "expires=72h" https://0x0.st)

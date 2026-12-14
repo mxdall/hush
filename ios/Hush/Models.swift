@@ -49,6 +49,9 @@ struct Message: Codable, Identifiable, Hashable {
     var created_at: String? = nil
     var attachment_url: String? = nil
     var attachment_type: String? = nil
+    var attachment_meta: AttachmentMeta? = nil
+    var reply_to: String? = nil
+    var seen_at: String? = nil
 
     var text: String {
         if let b = body, !b.isEmpty { return b }
@@ -59,6 +62,28 @@ struct Message: Codable, Identifiable, Hashable {
     }
 
     var sortKey: String { created_at ?? "" }
+}
+
+struct AttachmentMeta: Codable, Hashable {
+    var name: String? = nil
+    var size: Int? = nil
+    var duration: Int? = nil
+}
+
+struct ReactionChip: Identifiable, Hashable {
+    let emoji: String
+    let count: Int
+    let mine: Bool
+
+    var id: String { emoji }
+}
+
+struct Reaction: Codable, Identifiable, Hashable {
+    let message_id: String
+    let user_id: String
+    let emoji: String
+
+    var id: String { message_id + "|" + user_id }
 }
 
 struct AuthResponse: Decodable {

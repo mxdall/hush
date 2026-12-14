@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct ChatView: View {
     @EnvironmentObject var session: Session
@@ -8,9 +10,18 @@ struct ChatView: View {
     @State private var draft = ""
     @FocusState private var typing: Bool
 
+    @State private var pickerFor: String?
+    @State private var showPhotos = false
+    @State private var pickingFile = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var working = false
+
+    private static let reactionEmoji = ["❤️", "😂", "👍", "😮", "😢", "🔥"]
+
     private enum Row: Identifiable {
         case day(Int, String)
         case message(Message, Bool)
+        case seen(String)
 
         var id: String {
             switch self {
@@ -18,6 +29,8 @@ struct ChatView: View {
                 return "day-\(index)"
             case .message(let message, _):
                 return message.id
+            case .seen(let key):
+                return key
             }
         }
     }
@@ -25,49 +38,14 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             threadBar
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 3) {
-                        ForEach(rows) { row in
-                            switch row {
-                            case .day(_, let label):
-                                Text(label)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .tracking(0.7)
-                                    .foregroundColor(HushTheme.muted2)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 14)
-                                    .padding(.bottom, 8)
-                            case .message(let message, let gap):
-                                Bubble(
-                                    message: message,
-                                    mine: message.sender == session.me?.id,
-                                    accent: peer.profile.accent
-                                )
-                                .padding(.top, gap ? 9 : 0)
-                                .id(message.id)
-                            }
-                        }
-                        Color.clear
-                            .frame(height: 1)
-                            .id("bottom")
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                }
-                .onAppear {
-                    proxy.scrollTo("bottom", anchor: .bottom)
-                }
-                .onChange(of: session.chatMessages.count) { _ in
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                }
+            thread
+            if let reply = session.replyTo {
+                replyBar(reply)
             }
-
             composer
+        }
+        .overlay {
+            reactionPicker
         }
         .background(HushTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -77,6 +55,73 @@ struct ChatView: View {
         }
         .onDisappear {
             session.closeChat()
+        }
+        .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { item in
+            handlePhoto(item)
+        }
+        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            handleFile(result)
+        }
+    }
+
+    // MARK: - thread
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    ForEach(rows) { row in
+                        switch row {
+                        case .day(_, let label):
+                            Text(label)
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.7)
+                                .foregroundColor(HushTheme.muted2)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 14)
+                                .padding(.bottom, 8)
+                        case .message(let message, let gap):
+                            Bubble(
+                                message: message,
+                                mine: message.sender == session.me?.id,
+                                myId: session.me?.id,
+                                accent: peer.profile.accent,
+                                quoted: message.reply_to.flatMap { id in
+                                    session.chatMessages.first(where: { $0.id == id })
+                                },
+                                reactions: session.reactionRows(for: message),
+                                onLongPress: { pickerFor = message.id },
+                                onChip: { emoji in session.toggleReaction(message.id, emoji: emoji) }
+                            )
+                            .padding(.top, gap ? 9 : 0)
+                            .id(message.id)
+                        case .seen(let key):
+                            Text("Seen")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(HushTheme.muted2)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.trailing, 10)
+                                .padding(.top, 3)
+                                .id(key)
+                        }
+                    }
+                    Color.clear
+                        .frame(height: 1)
+                        .id("bottom")
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            .onAppear {
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+            .onChange(of: session.chatMessages.count) { _ in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
+            }
         }
     }
 
@@ -118,8 +163,100 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - reaction picker
+
+    @ViewBuilder private var reactionPicker: some View {
+        if let id = pickerFor {
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture { pickerFor = nil }
+
+                HStack(spacing: 2) {
+                    ForEach(Self.reactionEmoji, id: \.self) { emoji in
+                        Button {
+                            session.toggleReaction(id, emoji: emoji)
+                            pickerFor = nil
+                        } label: {
+                            Text(emoji)
+                                .font(.system(size: 22))
+                                .frame(width: 40, height: 40)
+                        }
+                    }
+                    Button {
+                        session.replyTo = session.chatMessages.first(where: { $0.id == id })
+                        pickerFor = nil
+                    } label: {
+                        Text("↩")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(HushTheme.muted)
+                            .frame(width: 40, height: 40)
+                    }
+                }
+                .padding(6)
+                .background(Capsule().fill(HushTheme.panel2.opacity(0.97)))
+                .overlay(Capsule().stroke(HushTheme.line2, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.55), radius: 16, x: 0, y: 8)
+                .padding(.bottom, 78)
+            }
+        }
+    }
+
+    // MARK: - reply bar
+
+    private func replyBar(_ message: Message) -> some View {
+        HStack(spacing: 9) {
+            Rectangle()
+                .fill(HushColor.accent(peer.profile.accent, alpha: 0.7))
+                .frame(width: 3, height: 30)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(message.sender == session.me?.id ? "You" : peer.profile.name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                Text(snippet(message))
+                    .font(.system(size: 12))
+                    .foregroundColor(HushTheme.muted)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+
+            Button {
+                session.replyTo = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(HushTheme.muted)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(HushTheme.panel2))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(HushTheme.panel)
+        .overlay(alignment: .top) {
+            Rectangle().fill(HushTheme.line).frame(height: 1)
+        }
+    }
+
+    // MARK: - composer
+
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 9) {
+            Button {
+                if working { return }
+                showAttach = true
+            } label: {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(working ? HushTheme.muted2 : HushTheme.muted)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+
             TextField("Message", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
@@ -154,7 +291,14 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(HushTheme.line).frame(height: 1)
         }
+        .confirmationDialog("Send", isPresented: $showAttach, titleVisibility: .hidden) {
+            Button("Photo") { showPhotos = true }
+            Button("File") { pickingFile = true }
+            Button("Cancel", role: .cancel) {}
+        }
     }
+
+    @State private var showAttach = false
 
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -166,11 +310,47 @@ struct ChatView: View {
         Task { await session.send(text, to: peer.id) }
     }
 
+    // MARK: - attachments
+
+    private func handlePhoto(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        working = true
+        Task { @MainActor in
+            defer {
+                working = false
+                photoItem = nil
+            }
+            guard let raw = try? await item.loadTransferable(type: Data.self) else { return }
+            let (data, type) = MediaPrep.compress(raw)
+            await session.sendPhoto(data, contentType: type)
+        }
+    }
+
+    private func handleFile(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        guard let (data, type, name) = MediaPrep.read(url) else {
+            Task { @MainActor in session.error = "Could not read that file." }
+            return
+        }
+        guard data.count <= 12 * 1024 * 1024 else {
+            Task { @MainActor in session.error = "That file is too big." }
+            return
+        }
+        Task { @MainActor in
+            working = true
+            defer { working = false }
+            await session.sendFile(data, contentType: type, name: name)
+        }
+    }
+
+    // MARK: - rows
+
     private var rows: [Row] {
         var out: [Row] = []
         var lastDay = ""
         var lastSender = ""
         var lastTime = Date(timeIntervalSince1970: 0)
+
         for message in session.chatMessages {
             let day = HushDate.dayLabel(message.created_at)
             if day != lastDay {
@@ -185,35 +365,68 @@ struct ChatView: View {
             lastSender = sender
             lastTime = time
         }
+
+        if let last = session.chatMessages.last, last.sender == session.me?.id, last.seen_at != nil {
+            out.append(.seen("seen-\(last.id)"))
+        }
         return out
+    }
+
+    private func snippet(_ message: Message) -> String {
+        switch message.attachment_type {
+        case "image": return "Photo"
+        case "video": return "Video"
+        case "audio": return "Voice note"
+        case "file": return "File"
+        default:
+            let body = (message.body ?? "").replacingOccurrences(of: "\n", with: " ")
+            return String(body.prefix(70))
+        }
     }
 }
 
 struct Bubble: View {
     let message: Message
     let mine: Bool
+    let myId: String?
     let accent: String?
+    let quoted: Message?
+    let reactions: [ReactionChip]
+    let onLongPress: () -> Void
+    let onChip: (String) -> Void
+
+    private var text: String {
+        (message.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var hasMedia: Bool {
+        message.attachment_url != nil && message.attachment_type != nil
+    }
+
+    private var mediaURL: URL? {
+        guard let raw = message.attachment_url, !raw.isEmpty else { return nil }
+        return URL(string: raw)
+    }
+
+    private var shape: BubbleShape {
+        BubbleShape(radius: 19, tail: mine ? .bottomRight : .bottomLeft)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             if mine { Spacer(minLength: 44) }
 
-            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                Text(message.text)
-                    .font(.system(size: 15))
-                    .lineSpacing(3)
-                    .foregroundColor(HushTheme.text)
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(
-                        BubbleShape(radius: 19, tail: mine ? .bottomRight : .bottomLeft)
-                            .fill(mine ? HushColor.mix(accent, into: HushColor.base17, 0.30) : HushTheme.panel2)
-                    )
-                    .overlay(
-                        BubbleShape(radius: 19, tail: mine ? .bottomRight : .bottomLeft)
-                            .stroke(mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line, lineWidth: 1)
-                    )
+            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                content
+                    .background(shape.fill(mine ? HushColor.mix(accent, into: HushColor.base17, 0.30) : HushTheme.panel2))
+                    .overlay(shape.stroke(mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line, lineWidth: 1))
+                    .contentShape(shape)
+                    .onLongPressGesture(minimumDuration: 0.35) { onLongPress() }
+
+                if !reactions.isEmpty {
+                    chipStrip
+                }
+
                 Text(HushDate.clock(message.created_at))
                     .font(.system(size: 10.5))
                     .foregroundColor(HushTheme.muted2)
@@ -223,5 +436,150 @@ struct Bubble: View {
             if !mine { Spacer(minLength: 44) }
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let quoted {
+                quote(quoted)
+            }
+            if hasMedia {
+                media
+            }
+            if !text.isEmpty {
+                Text(text)
+                    .font(.system(size: 15))
+                    .lineSpacing(3)
+                    .foregroundColor(HushTheme.text)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, hasMedia ? 8 : 14)
+                    .padding(.vertical, hasMedia ? 2 : 9)
+            }
+        }
+        .padding(hasMedia ? 5 : 0)
+    }
+
+    @ViewBuilder private var media: some View {
+        if let url = mediaURL {
+            if message.attachment_type == "image" {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholder("photo")
+                    }
+                }
+                .frame(width: 230, height: 230)
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            } else if message.attachment_type == "file" {
+                Link(destination: url) {
+                    HStack(spacing: 9) {
+                        Text("📄").font(.system(size: 20))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(message.attachment_meta?.name ?? "File")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(HushTheme.text)
+                                .lineLimit(1)
+                            Text(fileSize(message.attachment_meta?.size))
+                                .font(.system(size: 11.5))
+                                .foregroundColor(HushTheme.muted)
+                        }
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+                }
+            } else {
+                Link(destination: url) {
+                    Text(message.attachment_type == "video" ? "🎥 Video" : "🎤 Voice note")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(HushTheme.text)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                }
+            }
+        }
+    }
+
+    private func placeholder(_ icon: String) -> some View {
+        ZStack {
+            HushTheme.panel
+            Image(systemName: icon)
+                .font(.system(size: 26))
+                .foregroundColor(HushTheme.muted2)
+        }
+    }
+
+    private func quote(_ quoted: Message) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if quoted.sender == myId {
+                Text("You")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+            }
+            Text(quoteSnippet(quoted))
+                .font(.system(size: 12))
+                .foregroundColor(HushTheme.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.06)))
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(HushColor.accent(accent, alpha: 0.7))
+                .frame(width: 3)
+                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+        }
+        .padding(.horizontal, hasMedia ? 1 : 2)
+        .padding(.top, hasMedia ? 1 : 2)
+    }
+
+    private func quoteSnippet(_ message: Message) -> String {
+        switch message.attachment_type {
+        case "image": return "Photo"
+        case "video": return "Video"
+        case "audio": return "Voice note"
+        case "file": return "File"
+        default:
+            let body = (message.body ?? "").replacingOccurrences(of: "\n", with: " ")
+            return String(body.prefix(70))
+        }
+    }
+
+    private func fileSize(_ bytes: Int?) -> String {
+        guard let bytes, bytes > 0 else { return "File" }
+        let kb = Double(bytes) / 1024
+        if kb < 1024 { return String(format: "%.0f KB", max(kb, 1)) }
+        return String(format: "%.1f MB", kb / 1024)
+    }
+
+    private var chipStrip: some View {
+        HStack(spacing: 5) {
+            ForEach(reactions) { item in
+                Button {
+                    onChip(item.emoji)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(item.emoji)
+                            .font(.system(size: 12.5))
+                        if item.count > 1 {
+                            Text("\(item.count)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(HushTheme.muted)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule().fill(item.mine ? HushColor.accent(accent, alpha: 0.26) : Color.white.opacity(0.07))
+                    )
+                    .overlay(
+                        Capsule().stroke(item.mine ? HushColor.accent(accent, alpha: 0.58) : HushTheme.line2, lineWidth: 1)
+                    )
+                }
+            }
+        }
     }
 }

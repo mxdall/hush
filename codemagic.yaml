@@ -1,0 +1,46 @@
+workflows:
+  hush-unsigned-ipa:
+    name: Hush unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        TARGET: Hush
+    scripts:
+      - name: Toolchain
+        script: |
+          sw_vers
+          xcodebuild -version
+      - name: Generate Xcode project
+        script: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+          xcodebuild -list -project Hush.xcodeproj
+      - name: Build unsigned
+        script: |
+          set -o pipefail
+          cd ios
+          xcodebuild -project Hush.xcodeproj -target "$TARGET" -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -100
+      - name: Package IPA
+        script: |
+          set -euo pipefail
+          cd ios
+          APP=$(find build -maxdepth 4 -name "Hush.app" -type d | head -1)
+          echo "found app: $APP"
+          test -n "$APP"
+          rm -rf out
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/Hush.app
+          STAMP="${BUILD_NUMBER:-0}-$(echo "${CM_COMMIT:-nogit}" | cut -c1-7)"
+          NAME="Hush-1.0-${STAMP}.ipa"
+          zip -qry "$NAME" Payload
+          ls -lh "$NAME"
+          unzip -l "$NAME" | head -15
+    artifacts:
+      - ios/out/*.ipa
+      - ios/build.log

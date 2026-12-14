@@ -10,6 +10,12 @@ struct Profile: Codable, Identifiable, Hashable {
     var accent: String? = nil
     var ring: String? = nil
     var presence: String? = nil
+    var bio: String? = nil
+    var pronouns: String? = nil
+    var link: String? = nil
+    var banner_url: String? = nil
+    var banner_style: String? = nil
+    var app_theme: String? = nil
 
     var name: String {
         if let d = display_name, !d.isEmpty { return d }

@@ -1,21 +1,82 @@
 import SwiftUI
 
+/// One of the web's fourteen app themes. Colours come from APP_THEMES in app.js;
+/// text, muted and line colours flip for the three light themes.
+struct Palette {
+    var bg: Color
+    var bg2: Color
+    var panel: Color
+    var panel2: Color
+    var text: Color
+    var muted: Color
+    var muted2: Color
+    var line: Color
+    var line2: Color
+
+    static let themes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] = [
+        ("midnight", "Midnight", 0x0A0A0C, 0x14141A, false),
+        ("slate", "Slate", 0x101216, 0x1A1E24, false),
+        ("ocean", "Ocean", 0x081420, 0x0E2130, false),
+        ("forest", "Forest", 0x08150F, 0x0E2418, false),
+        ("violet", "Violet", 0x0F0A1C, 0x1A1230, false),
+        ("rose", "Rose", 0x170B12, 0x26131F, false),
+        ("sunset", "Sunset", 0x170F0A, 0x271A12, false),
+        ("mono", "Mono", 0x000000, 0x101010, false),
+        ("light", "Light", 0xF7F7FA, 0xFFFFFF, false),
+        ("ice", "Ice", 0xEEF3F8, 0xFFFFFF, false),
+        ("paper", "Paper", 0xF6F1E7, 0xFFFDF7, false),
+        ("crimson", "Crimson", 0x1A0507, 0x2A0A0E, true),
+        ("royal", "Royal", 0x0B0620, 0x170F38, true),
+        ("gold", "Gold", 0x12100A, 0x221D10, true)
+    ]
+
+    static func lift(_ hex: UInt32, _ by: UInt32) -> UInt32 {
+        let r = min(255, ((hex >> 16) & 0xFF) + by)
+        let g = min(255, ((hex >> 8) & 0xFF) + by)
+        let b = min(255, (hex & 0xFF) + by)
+        return (r << 16) | (g << 8) | b
+    }
+
+    static func isLight(_ key: String) -> Bool {
+        key == "light" || key == "ice" || key == "paper"
+    }
+
+    static func named(_ key: String) -> Palette {
+        let theme = themes.first(where: { $0.key == key }) ?? themes[0]
+        let light = isLight(theme.key)
+        return Palette(
+            bg: Color(hex: theme.bg),
+            bg2: Color(hex: theme.panel),
+            panel: Color(hex: theme.panel),
+            panel2: light ? Color(hex: lift(theme.panel, 0) ) : Color(hex: lift(theme.panel, 8)),
+            text: light ? Color(hex: 0x14141A) : Color(hex: 0xF4F4F6),
+            muted: light ? Color(hex: 0x5B5B66) : Color(hex: 0x8D8D99),
+            muted2: light ? Color(hex: 0x8A8A96) : Color(hex: 0x6B6B76),
+            line: light ? Color.black.opacity(0.10) : Color.white.opacity(0.075),
+            line2: light ? Color.black.opacity(0.18) : Color.white.opacity(0.13)
+        )
+    }
+}
+
 enum HushTheme {
-    static let bg = Color(hex: 0x0A0A0C)
-    static let bg2 = Color(hex: 0x101014)
-    static let panel = Color(hex: 0x14141A)
-    static let panel2 = Color(hex: 0x191920)
-    static let line = Color.white.opacity(0.075)
-    static let line2 = Color.white.opacity(0.13)
-    static let chrome = Color(hex: 0x0A0A0C).opacity(0.94)
-    static let text = Color(hex: 0xF4F4F6)
-    static let muted = Color(hex: 0x8D8D99)
-    static let muted2 = Color(hex: 0x6B6B76)
+    static var palette = Palette.named("midnight")
+
+    static var bg: Color { palette.bg }
+    static var bg2: Color { palette.bg2 }
+    static var panel: Color { palette.panel }
+    static var panel2: Color { palette.panel2 }
+    static var line: Color { palette.line }
+    static var line2: Color { palette.line2 }
+    static var text: Color { palette.text }
+    static var muted: Color { palette.muted }
+    static var muted2: Color { palette.muted2 }
+    static var chrome: Color { palette.bg.opacity(0.94) }
+    static var dotRing: Color { palette.bg }
+
     static let accent = Color(hex: 0xFFB86B)
     static let danger = Color(hex: 0xFF6B6B)
     static let online = Color(hex: 0x43D98A)
     static let offline = Color(hex: 0x5B5B66)
-    static let dotRing = Color(hex: 0x0B0B0F)
 }
 
 enum HushColor {

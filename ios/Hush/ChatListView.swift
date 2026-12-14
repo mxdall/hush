@@ -7,6 +7,7 @@ struct ChatListView: View {
     @State private var searchOn = false
     @State private var query = ""
     @State private var groupsNotice = false
+    @State private var settingsOpen = false
 
     /// Screenshot harness: -hushTab=friends|you|videos opens straight on that tab.
     init() {
@@ -60,6 +61,13 @@ struct ChatListView: View {
         .alert("Groups are not in this build yet", isPresented: $groupsNotice) {
             Button("OK", role: .cancel) {}
         }
+        .sheet(isPresented: $settingsOpen) {
+            SettingsSheet()
+                .environmentObject(session)
+        }
+        .task {
+            await session.loadChatThemes()
+        }
     }
 
     // MARK: - top bar
@@ -86,13 +94,8 @@ struct ChatListView: View {
                     iconLabel("person.badge.plus")
                 }
 
-                Menu {
-                    if let me = session.me {
-                        Text(me.handle)
-                    }
-                    Button("Sign out", role: .destructive) {
-                        session.signOut()
-                    }
+                Button {
+                    settingsOpen = true
                 } label: {
                     iconLabel("gearshape")
                 }
@@ -143,7 +146,12 @@ struct ChatListView: View {
                         NavigationLink {
                             ChatView(peer: friend)
                         } label: {
-                            FriendRow(friend: friend, last: session.lastByPeer[friend.id], status: session.statusOf(friend.id))
+                            FriendRow(
+                                friend: friend,
+                                last: session.lastByPeer[friend.id],
+                                status: session.statusOf(friend.id),
+                                role: friend.profile.role
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -227,6 +235,7 @@ struct FriendRow: View {
     let friend: Friend
     let last: Message?
     var status: String? = nil
+    var role: String? = nil
 
     var body: some View {
         HStack(spacing: 13) {
@@ -239,6 +248,18 @@ struct FriendRow: View {
                         .tracking(-0.15)
                         .foregroundColor(HushTheme.text)
                         .lineLimit(1)
+                    if let role, !role.isEmpty {
+                        Text(role.uppercased())
+                            .font(.system(size: 8.5, weight: .heavy))
+                            .tracking(0.6)
+                            .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : .white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(role == "owner" ? Color(hex: 0xE01B24) : (role == "tester" ? Color(hex: 0xFFD76A) : HushTheme.panel2))
+                            )
+                    }
                     Spacer(minLength: 4)
                     if let last = last {
                         Text(HushDate.short(last.created_at))

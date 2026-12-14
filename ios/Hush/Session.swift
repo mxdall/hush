@@ -32,6 +32,10 @@ final class Session: ObservableObject {
     @Published var peerTyping = false
     @Published var myStatus = "online"
     @Published var showLastSeen = true
+    @Published var appTheme = UserDefaults.standard.string(forKey: "hush.theme") ?? "midnight"
+    @Published var notificationsOn = UserDefaults.standard.bool(forKey: "hush.notifications")
+    @Published var videoSound = UserDefaults.standard.bool(forKey: "hush.videoSound")
+    @Published var chatThemes: [String: String] = [:]
 
     private var extraProfiles: [String: Profile] = [:]
 
@@ -53,6 +57,7 @@ final class Session: ObservableObject {
     init() {
         // The screenshot harness must not depend on the boot task finishing:
         // seed the sample data before the first frame so no splash is captured.
+        HushTheme.palette = Palette.named(appTheme)
         if Session.demoMode { seedDemo() }
     }
 
@@ -727,9 +732,43 @@ final class Session: ObservableObject {
         return items
     }
 
-    func saveProfile(displayName: String, emoji: String, accent: String) async {
+    func uploadAvatar(_ data: Data) async -> String? {
+        guard let uid = me?.id else { return nil }
+        if Session.demoMode { return nil }
+        do {
+            let t = try await token()
+            let (out, type) = MediaPrep.compress(data, maxSide: 512)
+            let path = "\(uid)/avatar-\(Int(Date().timeIntervalSince1970)).jpg"
+            return try await API.shared.uploadMedia(path: path, data: out, contentType: type, token: t)
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    func saveProfile(
+        displayName: String,
+        emoji: String,
+        accent: String,
+        avatarURL: String? = nil,
+        username: String? = nil,
+        bio: String? = nil,
+        pronouns: String? = nil,
+        link: String? = nil,
+        ring: String? = nil,
+        bannerStyle: String? = nil
+    ) async {
         guard let uid = me?.id else { return }
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var fields: [String: Any] = ["display_name": trimmed, "avatar_emoji": emoji, "accent": accent]
+        if let avatarURL { fields["avatar_url"] = avatarURL.isEmpty ? NSNull() : avatarURL }
+        if let username, !username.isEmpty { fields["username"] = username.lowercased() }
+        if let bio { fields["bio"] = bio }
+        if let pronouns { fields["pronouns"] = pronouns }
+        if let link { fields["link"] = link }
+        if let ring { fields["ring"] = ring }
+        if let bannerStyle { fields["banner_style"] = bannerStyle }
+
         if Session.demoMode {
             me?.display_name = trimmed
             me?.avatar_emoji = emoji
@@ -738,16 +777,96 @@ final class Session: ObservableObject {
         }
         do {
             let t = try await token()
-            if let updated = try await API.shared.updateProfile(id: uid, displayName: trimmed, emoji: emoji, accent: accent, token: t) {
+            if let updated = try await API.shared.updateProfile(id: uid, fields: fields, token: t) {
                 me = updated
-            } else if var current = me {
-                current.display_name = trimmed
-                current.avatar_emoji = emoji
-                current.accent = accent
-                me = current
             }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - settings
+
+    func setAppTheme(_ name: String) {
+        appTheme = name
+        HushTheme.palette = Palette.named(name)
+        UserDefaults.standard.set(name, forKey: "hush.theme")
+        guard let uid = me?.id, !Session.demoMode else { return }
+        Task {
+            if let t = try? await token() {
+                _ = try? await API.shared.updateProfile(id: uid, fields: ["app_theme": name], token: t)
+            }
+        }
+    }
+
+    func setNotifications(_ on: Bool) {
+        notificationsOn = on
+        UserDefaults.standard.set(on, forKey: "hush.notifications")
+        if on { Notifier.shared.requestPermission() }
+    }
+
+    func setVideoSound(_ on: Bool) {
+        videoSound = on
+        UserDefaults.standard.set(on, forKey: "hush.videoSound")
+    }
+
+    func setShowLastSeen(_ on: Bool) {
+        showLastSeen = on
+        Task { await beatPresence() }
+    }
+
+    func setMyStatus(_ status: String) {
+        myStatus = status
+        guard let uid = me?.id, !Session.demoMode else { return }
+        Task {
+            if let t = try? await token() {
+                _ = try? await API.shared.updateProfile(id: uid, fields: ["presence": status], token: t)
+            }
+        }
+    }
+
+    func loadChatThemes() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let rows = try await API.shared.chatThemes(owner: uid, token: t)
+            var next: [String: String] = [:]
+            for row in rows { next[row.peer] = row.theme }
+            chatThemes = next
+        } catch {
+            // decoration
+        }
+    }
+
+    func setChatTheme(peer: String, theme: String) async {
+        if theme.isEmpty {
+            chatThemes[peer] = nil
+        } else {
+            chatThemes[peer] = theme
+        }
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            if theme.isEmpty {
+                try await API.shared.clearChatTheme(owner: uid, peer: peer, token: t)
+            } else {
+                try await API.shared.setChatTheme(owner: uid, peer: peer, theme: theme, token: t)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func uploadChatPhoto(_ data: Data) async -> String? {
+        guard let uid = me?.id, !Session.demoMode else { return nil }
+        do {
+            let t = try await token()
+            let (out, type) = MediaPrep.compress(data, maxSide: 1600)
+            let path = "\(uid)/bg-\(Int(Date().timeIntervalSince1970)).jpg"
+            return try await API.shared.uploadMedia(path: path, data: out, contentType: type, token: t)
+        } catch {
+            self.error = error.localizedDescription
+            return nil
         }
     }
 }

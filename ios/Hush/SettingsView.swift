@@ -1,0 +1,420 @@
+import SwiftUI
+import PhotosUI
+
+struct SettingsSheet: View {
+    @EnvironmentObject var session: Session
+    @Environment(\.dismiss) private var dismiss
+
+    static let statuses: [(String, String)] = [
+        ("online", "Online"),
+        ("away", "Away"),
+        ("dnd", "Do not disturb"),
+        ("offline", "Appear offline")
+    ]
+
+    private var visibleThemes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] {
+        let owner = session.me?.role == "owner"
+        return Palette.themes.filter { !$0.owner || owner }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    statusBlock
+                    themeBlock
+                    notificationsBlock
+                    privacyBlock
+                    videosBlock
+                    accountBlock
+                }
+                .padding(20)
+            }
+            .background(HushTheme.bg.ignoresSafeArea())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .foregroundColor(HushTheme.accent)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .semibold))
+            .tracking(1.4)
+            .foregroundColor(HushTheme.muted2)
+    }
+
+    private var statusBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("STATUS")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(Self.statuses, id: \.0) { key, title in
+                    Button {
+                        session.setMyStatus(key)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(AvatarView.dotColor(key))
+                                .frame(width: 9, height: 9)
+                            Text(title)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(HushTheme.text)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.panel))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(session.myStatus == key ? HushTheme.accent : HushTheme.line, lineWidth: 1)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var themeBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            label("APP THEME")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                ForEach(visibleThemes.indices, id: \.self) { index in
+                    let theme = visibleThemes[index]
+                    Button {
+                        session.setAppTheme(theme.key)
+                    } label: {
+                        VStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(Color(hex: theme.bg))
+                                .frame(height: 46)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .stroke(session.appTheme == theme.key ? HushTheme.accent : HushTheme.line2, lineWidth: 1)
+                                )
+                                .overlay(alignment: .bottomLeading) {
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color(hex: theme.panel))
+                                        .frame(width: 24, height: 11)
+                                        .padding(6)
+                                }
+                            Text(theme.label + (theme.owner ? " 👑" : ""))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(session.appTheme == theme.key ? HushTheme.accent : HushTheme.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var notificationsBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("NOTIFICATIONS")
+            row("Message notifications", value: session.notificationsOn ? "On" : "Off") {
+                session.setNotifications(!session.notificationsOn)
+            }
+            Text("Local notifications only. They arrive while Hush is running or recently closed; a free Apple ID cannot receive push, so a message that lands after iOS has killed the app shows up when you next open it.")
+                .font(.system(size: 11.5))
+                .foregroundColor(HushTheme.muted2)
+                .lineSpacing(2)
+        }
+    }
+
+    private var privacyBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("PRIVACY")
+            row("Show last seen", value: session.showLastSeen ? "On" : "Off") {
+                session.setShowLastSeen(!session.showLastSeen)
+            }
+        }
+    }
+
+    private var videosBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("VIDEOS")
+            row("Play videos with sound", value: session.videoSound ? "On" : "Off") {
+                session.setVideoSound(!session.videoSound)
+            }
+        }
+    }
+
+    private var accountBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("ACCOUNT")
+            Button {
+                dismiss()
+                session.signOut()
+            } label: {
+                HStack {
+                    Text("Sign out")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundColor(HushTheme.danger)
+                    Spacer(minLength: 0)
+                    Text(session.me?.handle ?? "")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(HushTheme.muted2)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+            }
+        }
+    }
+
+    private func row(_ title: String, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundColor(HushTheme.text)
+                Spacer(minLength: 0)
+                Text(value)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+        }
+    }
+}
+
+/// The web's chat backgrounds, as gradients and patterns.
+struct ChatBackgroundView: View {
+    let name: String
+
+    var body: some View {
+        switch name {
+        case "dusk":
+            LinearGradient(colors: [Color(hex: 0x151228), Color(hex: 0x0D0B16)], startPoint: .top, endPoint: .bottom)
+        case "mint":
+            LinearGradient(colors: [Color(hex: 0x0C1A16), Color(hex: 0x0A1210)], startPoint: .top, endPoint: .bottom)
+        case "sand":
+            LinearGradient(colors: [Color(hex: 0x1C1811), Color(hex: 0x12100B)], startPoint: .top, endPoint: .bottom)
+        case "rose":
+            LinearGradient(colors: [Color(hex: 0x1D1017), Color(hex: 0x120B0F)], startPoint: .top, endPoint: .bottom)
+        case "midnight":
+            LinearGradient(colors: [Color(hex: 0x08080C), Color(hex: 0x000000)], startPoint: .top, endPoint: .bottom)
+        case "aurora":
+            LinearGradient(colors: [Color(hex: 0x3B2A6B), Color(hex: 0x1F6F8B), Color(hex: 0x2FA37F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "sunset":
+            LinearGradient(colors: [Color(hex: 0x7A2F3F), Color(hex: 0xB5643A), Color(hex: 0xD9A05B)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "ocean":
+            LinearGradient(colors: [Color(hex: 0x0B2D4D), Color(hex: 0x1A6A86), Color(hex: 0x2F9E9A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "forest":
+            LinearGradient(colors: [Color(hex: 0x173B28), Color(hex: 0x2A6B45), Color(hex: 0x5F9C52)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "candy":
+            LinearGradient(colors: [Color(hex: 0x5C2A52), Color(hex: 0xA04B8F), Color(hex: 0x6F6BD1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "mono":
+            LinearGradient(colors: [Color(hex: 0x1B1B21), Color(hex: 0x3A3A45), Color(hex: 0x15151A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case "stripes":
+            ZStack {
+                Color(hex: 0x1A1A22)
+                Stripes()
+            }
+        case "dots":
+            ZStack {
+                Color(hex: 0x12121A)
+                Dots()
+            }
+        case "grid":
+            ZStack {
+                Color(hex: 0x101017)
+                GridPattern()
+            }
+        case "waves":
+            ZStack {
+                Color(hex: 0x14202A)
+                Waves()
+            }
+        default:
+            Color.clear
+        }
+    }
+}
+
+private struct Stripes: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                var x: CGFloat = -geo.size.height
+                while x < geo.size.width + geo.size.height {
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x + geo.size.height, y: geo.size.height))
+                    x += 20
+                }
+            }
+            .stroke(Color(hex: 0x22222C), lineWidth: 10)
+        }
+    }
+}
+
+private struct Dots: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                var y: CGFloat = 0
+                while y < geo.size.height {
+                    var x: CGFloat = 0
+                    while x < geo.size.width {
+                        path.addEllipse(in: CGRect(x: x, y: y, width: 3, height: 3))
+                        x += 12
+                    }
+                    y += 12
+                }
+            }
+            .fill(Color(hex: 0x2C2C38))
+        }
+    }
+}
+
+private struct GridPattern: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                var x: CGFloat = 0
+                while x < geo.size.width {
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: geo.size.height))
+                    x += 16
+                }
+                var y: CGFloat = 0
+                while y < geo.size.height {
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: geo.size.width, y: y))
+                    y += 16
+                }
+            }
+            .stroke(Color(hex: 0x22222C), lineWidth: 1)
+        }
+    }
+}
+
+private struct Waves: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                var radius: CGFloat = 18
+                while radius < max(geo.size.width, geo.size.height) * 1.4 {
+                    path.addEllipse(in: CGRect(
+                        x: geo.size.width / 2 - radius,
+                        y: geo.size.height - radius,
+                        width: radius * 2,
+                        height: radius * 2
+                    ))
+                    radius += 18
+                }
+            }
+            .stroke(Color(hex: 0x1A2A33), lineWidth: 9)
+        }
+    }
+}
+
+struct ChatBackgroundSheet: View {
+    @EnvironmentObject var session: Session
+    @Environment(\.dismiss) private var dismiss
+    let peer: String
+
+    @State private var photoItem: PhotosPickerItem?
+    @State private var uploading = false
+
+    static let options: [(String, String)] = [
+        ("", "None"),
+        ("dusk", "Dusk"),
+        ("mint", "Mint"),
+        ("sand", "Sand"),
+        ("rose", "Rose"),
+        ("midnight", "Midnight"),
+        ("aurora", "Aurora"),
+        ("sunset", "Sunset"),
+        ("ocean", "Ocean"),
+        ("forest", "Forest"),
+        ("candy", "Candy"),
+        ("mono", "Mono"),
+        ("stripes", "Stripes"),
+        ("dots", "Dots"),
+        ("grid", "Grid"),
+        ("waves", "Waves")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                        ForEach(Self.options.indices, id: \.self) { index in
+                            let option = Self.options[index]
+                            Button {
+                                Task {
+                                    await session.setChatTheme(peer: peer, theme: option.0)
+                                    dismiss()
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .fill(Color(hex: 0x121218))
+                                        .frame(height: 46)
+                                        .overlay(
+                                            ChatBackgroundView(name: option.0)
+                                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                                .stroke(session.chatThemes[peer] == option.0 ? HushTheme.accent : HushTheme.line2, lineWidth: 1)
+                                        )
+                                    Text(option.1)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(HushTheme.muted)
+                                }
+                            }
+                        }
+                    }
+
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Text(uploading ? "Uploading…" : "Choose a photo")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundColor(HushTheme.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.panel2))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+                    }
+                }
+                .padding(20)
+            }
+            .background(HushTheme.bg.ignoresSafeArea())
+            .navigationTitle("Chat background")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .foregroundColor(HushTheme.muted)
+                }
+            }
+            .onChange(of: photoItem) { item in
+                guard let item else { return }
+                uploading = true
+                Task { @MainActor in
+                    defer {
+                        uploading = false
+                        photoItem = nil
+                    }
+                    guard let raw = try? await item.loadTransferable(type: Data.self),
+                          let url = await session.uploadChatPhoto(raw) else { return }
+                    await session.setChatTheme(peer: peer, theme: "img:" + url)
+                    dismiss()
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}

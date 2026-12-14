@@ -261,11 +261,40 @@ final class API {
         return rows.first?.updated_at
     }
 
-    func updateProfile(id: String, displayName: String, emoji: String, accent: String, token: String) async throws -> Profile? {
+    func updateProfile(id: String, fields: [String: Any], token: String) async throws -> Profile? {
+        let data = try await patch("rest/v1/profiles", "id=eq.\(id)", fields, token: token, prefer: "return=representation")
+        let rows = try decode([Profile].self, data)
+        return rows.first
+    }
+
+    struct ChatThemeRow: Codable {
+        let peer: String
+        let theme: String
+    }
+
+    func chatThemes(owner: String, token: String) async throws -> [ChatThemeRow] {
+        let data = try await call("rest/v1/chat_themes", "select=peer,theme&owner=eq.\(owner)", token: token)
+        return try decode([ChatThemeRow].self, data)
+    }
+
+    func setChatTheme(owner: String, peer: String, theme: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["owner": owner, "peer": peer, "theme": theme])
+        _ = try await call("rest/v1/chat_themes", "on_conflict=owner,peer", method: "POST", token: token, body: body, prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func clearChatTheme(owner: String, peer: String, token: String) async throws {
+        _ = try await call("rest/v1/chat_themes", "owner=eq.\(owner)&peer=eq.\(peer)", method: "DELETE", token: token)
+    }
+
+    func updateProfile(id: String, displayName: String, emoji: String, accent: String, avatarURL: String? = nil, token: String) async throws -> Profile? {
+        var payload: [String: Any] = ["display_name": displayName, "avatar_emoji": emoji, "accent": accent]
+        if let avatarURL {
+            payload["avatar_url"] = avatarURL.isEmpty ? NSNull() : avatarURL
+        }
         let data = try await patch(
             "rest/v1/profiles",
             "id=eq.\(id)",
-            ["display_name": displayName, "avatar_emoji": emoji, "accent": accent],
+            payload,
             token: token,
             prefer: "return=representation"
         )

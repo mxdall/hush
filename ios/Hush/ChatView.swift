@@ -20,6 +20,7 @@ struct ChatView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var working = false
     @State private var showAttach = false
+    @State private var bgPicker = false
 
     static let reactionEmoji = ["❤️", "😂", "👍", "😮", "😢", "🔥"]
 
@@ -56,7 +57,12 @@ struct ChatView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task(id: peer.id) {
             await session.openChat(peer.id)
+            await session.loadChatThemes()
             await session.pollChat(peer.id)
+        }
+        .sheet(isPresented: $bgPicker) {
+            ChatBackgroundSheet(peer: peer.id)
+                .environmentObject(session)
         }
         .onDisappear {
             session.closeChat()
@@ -102,6 +108,7 @@ struct ChatView: View {
                                     session.chatMessages.first(where: { $0.id == id })
                                 },
                                 reactions: session.reactionRows(for: message),
+                                owner: session.profileFor(message.sender).role == "owner",
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
                                 onSlideEnd: { point in slideEnd(message.id, at: point) }
@@ -129,6 +136,7 @@ struct ChatView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 8)
             }
+            .background(chatBackground)
             .onPreferenceChange(BubbleFrameKey.self) { frames in
                 bubbleFrames = frames
             }
@@ -177,6 +185,17 @@ struct ChatView: View {
             }
 
             Spacer(minLength: 0)
+
+            Button {
+                bgPicker = true
+            } label: {
+                Image(systemName: "paintpalette")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -434,6 +453,24 @@ struct ChatView: View {
         return out
     }
 
+    @ViewBuilder private var chatBackground: some View {
+        if let theme = session.chatThemes[peer.id], !theme.isEmpty {
+            if theme.hasPrefix("img:"), let url = URL(string: String(theme.dropFirst(4))) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Color.clear
+                    }
+                }
+            } else {
+                ChatBackgroundView(name: theme)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
     private var peerStatusLine: String {
         let label = session.statusLabel(peer.id)
         if session.statusOf(peer.id) == "online" { return label }
@@ -493,6 +530,7 @@ struct Bubble: View {
     let accent: String?
     let quoted: Message?
     let reactions: [ReactionChip]
+    var owner: Bool = false
     let onSlideStart: () -> Void
     let onSlideMove: (CGPoint) -> Void
     let onSlideEnd: (CGPoint) -> Void
@@ -510,6 +548,11 @@ struct Bubble: View {
         return URL(string: raw)
     }
 
+    private var borderColor: Color {
+        if owner { return Color(hex: 0xE01B24).opacity(0.6) }
+        return mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line
+    }
+
     private var shape: BubbleShape {
         BubbleShape(radius: 19, tail: mine ? .bottomRight : .bottomLeft)
     }
@@ -521,7 +564,7 @@ struct Bubble: View {
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 content
                     .background(shape.fill(mine ? HushColor.mix(accent, into: HushColor.base17, 0.30) : HushTheme.panel2))
-                    .overlay(shape.stroke(mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line, lineWidth: 1))
+                    .overlay(shape.stroke(borderColor, lineWidth: 1))
                     .contentShape(shape)
                     .background(
                         GeometryReader { geo in
@@ -575,7 +618,7 @@ struct Bubble: View {
                 media
             }
             if !text.isEmpty {
-                Text(text)
+                (owner ? Text("👑 ").font(.system(size: 11)) : Text("")) + Text(text)
                     .font(.system(size: 15))
                     .lineSpacing(3)
                     .foregroundColor(HushTheme.text)

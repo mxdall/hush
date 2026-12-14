@@ -1125,18 +1125,18 @@ function autosize(el) {
 }
 
 /* ---------------- calling (WebRTC over Supabase broadcast) ---------------- */
+const TURN_USER = 'a02be1ae-3aac-4d64-9c26-3853178196aa';
+const TURN_PASS = '39bb63a8d144cf2f2da59f611dcc35d2';
 const ICE_SERVERS = [
-  /* Egyptian carriers commonly allow only outbound 443, and block UDP, so the
-     TLS and TCP endpoints on 443 are tried first. */
-  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:80?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  /* Turnix (free 10 GB/month). TLS on 443 first: Egyptian networks commonly
+     allow only outbound 443 and drop UDP. Credential is valid until 2027-01-13. */
+  { urls: ['turns:eu-central.turnix.io:443?transport=tcp'], username: TURN_USER, credential: TURN_PASS },
+  { urls: ['turn:eu-central.turnix.io:3478?transport=tcp'], username: TURN_USER, credential: TURN_PASS },
+  { urls: ['turn:eu-central.turnix.io:3478?transport=udp'], username: TURN_USER, credential: TURN_PASS },
+  { urls: ['stun:stun.turnix.io:3478'] },
+  { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'turns:freeturn.net:5349', username: 'free', credential: 'free' },
   { urls: 'turn:freeturn.net:3478?transport=tcp', username: 'free', credential: 'free' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:freeturn.net:3478', username: 'free', credential: 'free' },
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:freeturn.net:3478' },
 ];
 let ringCtx = null, ringTimer = null;
 function ensureAudio() {

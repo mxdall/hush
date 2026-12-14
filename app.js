@@ -625,6 +625,7 @@ function renderAll() {
   renderChats();
   renderFriends();
   renderProfile();
+  renderSettings();
 }
 
 function renderMe() {
@@ -793,7 +794,65 @@ function renderProfile() {
          <span>${label}</span>
        </button>`).join('')}</div>
   </div>`;
-  $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '') + picker + themeBlock;
+  $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '');
+}
+
+function settingsHTML() {
+  const cur = S.myStatus || 'online';
+  const themeCur = S.appTheme || (S.me && S.me.app_theme) || 'midnight';
+  return `<div class="status-block">
+      <p class="status-label">Status</p>
+      <div class="status-picker" id="status-picker">${STATUS_CHOICES.map(([k, l]) =>
+        `<button class="status-chip${k === cur ? ' is-on' : ''}" data-set-status="${k}"><i class="dot is-${k}"></i>${l}</button>`).join('')}</div>
+    </div>
+    <div class="status-block">
+      <p class="status-label">App theme</p>
+      <div class="theme-row" id="theme-row">${APP_THEMES.map(([k, label, bg, panel]) =>
+        `<button class="theme-pick${k === themeCur ? ' is-on' : ''}" data-theme-pick="${k}">
+           <span class="theme-swatch" style="background:${bg}"><i style="background:${panel}"></i><b style="background:${panel}"></b></span>
+           <span>${label}</span>
+         </button>`).join('')}</div>
+    </div>
+    <div class="status-block">
+      <p class="status-label">Videos</p>
+      <button class="settings-row" id="set-sound">
+        <span>Play videos with sound</span><b id="set-sound-val">${soundOn() ? 'On' : 'Off'}</b>
+      </button>
+    </div>
+    <div class="status-block">
+      <p class="status-label">Account</p>
+      <button class="settings-row" id="set-signout"><span>Sign out</span><b>@${esc((S.me && S.me.username) || '')}</b></button>
+    </div>`;
+}
+
+function openSettings() {
+  let el = document.getElementById('settings');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'settings';
+    el.className = 'overlay thread settings-sheet';
+    el.hidden = true;
+    el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="set-close" aria-label="Close">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+      + '<span class="sheet-title">Settings</span></header><div class="scroll" id="settings-body"></div>';
+    document.body.appendChild(el);
+    el.querySelector('#set-close').onclick = () => { el.hidden = true; };
+    el.querySelector('#settings-body').addEventListener('click', (e) => {
+      const st = e.target.closest('[data-set-status]');
+      if (st) { setStatus(st.getAttribute('data-set-status')); return; }
+      const th = e.target.closest('[data-theme-pick]');
+      if (th) { setAppTheme(th.dataset.themePick); return; }
+      if (e.target.closest('#set-signout')) { el.hidden = true; signOut(); return; }
+      if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
+    });
+  }
+  el.hidden = false;
+  renderSettings();
+}
+
+function renderSettings() {
+  const body = document.getElementById('settings-body');
+  if (body) body.innerHTML = settingsHTML();
 }
 
 /* ---------------- render: thread ---------------- */
@@ -2395,6 +2454,26 @@ function showGroupBanner(m) {
 }
 
 /* ---------------- videos: a full screen feed you swipe through ---------------- */
+const SOUND_KEY = 'hush.feedSound';
+
+function soundOn() {
+  try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; }
+}
+
+function setSound(on) {
+  try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch {}
+  applyFeedSound();
+}
+
+function applyFeedSound() {
+  const on = soundOn();
+  document.querySelectorAll('#video-feed video').forEach((v) => {
+    v.muted = !on;
+    const b = v.parentElement && v.parentElement.querySelector('[data-sound]');
+    if (b) b.textContent = v.muted ? '\ud83d\udd07' : '\ud83d\udd0a';
+  });
+}
+
 async function loadVideos() {
   if (!S.me) return;
   const { data, error } = await db.from('videos').select('*').order('created_at', { ascending: false }).limit(60);
@@ -2420,7 +2499,7 @@ function renderVideos() {
   feed.innerHTML = list.map((v) => {
     const p = S.profiles.get(v.owner) || { id: v.owner, username: 'someone' };
     return '<div class="video-slide" data-vid="' + esc(v.id) + '">'
-      + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop muted preload="metadata"'
+      + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop' + (soundOn() ? '' : ' muted') + ' preload="metadata"'
       + (v.poster_url ? ' poster="' + esc(v.poster_url) + '"' : '') + '></video>'
       + '<div class="video-meta"><b>@' + esc(p.username) + '</b>'
       + (v.caption ? '<span>' + esc(v.caption) + '</span>' : '') + '</div>'
@@ -2428,6 +2507,14 @@ function renderVideos() {
       + '</div>';
   }).join('');
   wireFeed();
+}
+
+function unlockFeedSound() {
+  if (!soundOn()) return;
+  const v = document.querySelector('#video-feed video');
+  if (!v) return;
+  if (v.muted) { v.muted = false; applyFeedSound(); }
+  v.play().catch(() => {});
 }
 
 function wireFeed() {
@@ -2452,12 +2539,14 @@ function wireFeed() {
       if (!v) return;
       v.muted = !v.muted;
       b.textContent = v.muted ? '\ud83d\udd07' : '\ud83d\udd0a';
+      try { localStorage.setItem(SOUND_KEY, v.muted ? 'off' : 'on'); } catch {}
       if (!v.muted) v.play().catch(() => {});
     };
   });
   feed.querySelectorAll('video').forEach((v) => {
     v.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
   });
+  feed.onpointerdown = () => unlockFeedSound();
 }
 
 async function postVideo(file) {
@@ -2512,6 +2601,8 @@ function wire() {
   $('#me-avatar').addEventListener('click', () => setTab('profile'));
   const ngb = $('#new-group-btn');
   if (ngb) ngb.addEventListener('click', openNewGroupSheet);
+  const gear = $('#settings-btn');
+  if (gear) gear.addEventListener('click', openSettings);
   const vpost = $('#video-post');
   if (vpost) vpost.addEventListener('click', () => { const i = $('#video-input'); i.value = ''; i.click(); });
   const vin = $('#video-input');

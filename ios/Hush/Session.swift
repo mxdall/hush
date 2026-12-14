@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 struct Friend: Identifiable, Hashable {
     let id: String
@@ -288,6 +289,7 @@ final class Session: ObservableObject {
 
     func openChat(_ peer: String) async {
         openPeer = peer
+        if Session.demoMode { return }
         chatMessages = []
         await loadChat(peer)
     }

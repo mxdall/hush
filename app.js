@@ -320,14 +320,22 @@ async function loadMessages() {
   S.messages = (data || []).slice().reverse();
 }
 
+async function loadBlocks() {
+  if (!S.me) return;
+  const { data } = await db.from('blocks').select('blocked').eq('blocker', S.me.id);
+  S.blocks = new Set((data || []).map((b) => b.blocked));
+}
+
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks()]);
   renderAll();
 }
 
 /* ---------------- derived state ---------------- */
 function otherId(f) { return f.requester === S.me.id ? f.addressee : f.requester; }
-function friendRows() { return S.friendships.filter((f) => f.status === 'accepted'); }
+function friendRows() {
+  return S.friendships.filter((f) => f.status === 'accepted' && !(S.blocks && S.blocks.has(otherId(f))));
+}
 function friendIds() { return new Set(friendRows().map(otherId)); }
 function threadWith(peerId) { return S.messages.filter((m) => (m.sender === peerId && m.recipient === S.me.id) || (m.sender === S.me.id && m.recipient === peerId)); }
 function lastMessageWith(peerId) { const t = threadWith(peerId); return t.length ? t[t.length - 1] : null; }
@@ -444,8 +452,27 @@ function renderFriends() {
           <span class="row-sub">@${esc(p.username)}</span>
         </span>
       </button>
-      <button class="mini is-muted" data-remove="${esc(f.id)}">Remove</button>
+      <span class="row-acts">
+        <button class="mini is-muted" data-remove="${esc(f.id)}">Remove</button>
+        <button class="mini is-muted" data-block="${esc(p.id)}">Block</button>
+      </span>
     </li>`).join('');
+
+  const blockedIds = [...(S.blocks || [])];
+  const blockedBlock = $('#blocked-block');
+  if (blockedBlock) {
+    blockedBlock.hidden = blockedIds.length === 0;
+    const bl = $('#blocked-list');
+    if (bl) bl.innerHTML = blockedIds.map((uid) => {
+      const p = S.profiles.get(uid) || { id: uid, username: 'unknown' };
+      return `<li class="row-wrap">
+        <span class="row">${avatarHTML(p, 'av-46')}
+          <span class="row-main"><span class="row-name">${esc(nameOf(p))}</span><span class="row-sub">@${esc(p.username || '')}</span></span>
+        </span>
+        <button class="mini is-muted" data-unblock="${esc(uid)}">Unblock</button>
+      </li>`;
+    }).join('');
+  }
 
   $('#friends-empty').hidden = friends.length > 0 || incoming.length > 0 || outgoing.length > 0;
 }
@@ -884,6 +911,24 @@ async function addFriend(id) {
   await loadFriendships();
   renderFriends();
   runSearch(normalizeUsername($('#friend-search').value));
+}
+
+async function blockUser(uid) {
+  if (!uid || !S.me) return;
+  const { error } = await db.from('blocks').insert({ blocker: S.me.id, blocked: uid });
+  if (error && !/duplicate|unique/i.test(error.message || '')) { toast('Could not block them.'); return; }
+  if (S.activePeer === uid) closeThread();
+  await loadBlocks();
+  renderAll();
+  toast('Blocked');
+}
+
+async function unblockUser(uid) {
+  const { error } = await db.from('blocks').delete().eq('blocker', S.me.id).eq('blocked', uid);
+  if (error) { toast('Could not unblock them.'); return; }
+  await loadBlocks();
+  renderAll();
+  toast('Unblocked');
 }
 
 async function removeFriend(fid, btn) {
@@ -1556,7 +1601,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1565,6 +1610,8 @@ function wire() {
     else if (t.dataset.accept) acceptRequest(t.dataset.accept);
     else if (t.dataset.decline) removeFriendship(t.dataset.decline, 'Request declined');
     else if (t.dataset.remove) removeFriend(t.dataset.remove, t);
+    else if (t.dataset.block) blockUser(t.dataset.block);
+    else if (t.dataset.unblock) unblockUser(t.dataset.unblock);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);
     else if (t.dataset.ring) { S.draft.ring = t.dataset.ring; renderEditorPicks(); renderEditorPreview(); }

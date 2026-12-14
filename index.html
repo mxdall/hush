@@ -9,7 +9,7 @@
 <meta name="description" content="Hush - quiet messages, saved for good." />
 <title>Hush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="style.css?v=53" />
+<link rel="stylesheet" href="style.css?v=55" />
 </head>
 <body>
 
@@ -21,21 +21,49 @@
 <div id="auth" class="auth" hidden>
   <div class="auth-glow" aria-hidden="true"></div>
   <div class="auth-inner">
-    <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Hush</div>
+    <div class="auth-art">
+      <svg class="auth-mark" viewBox="0 0 72 72" aria-hidden="true">
+        <defs>
+          <linearGradient id="hushMark" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffb86b"/>
+            <stop offset="1" stop-color="#8c96ff"/>
+          </linearGradient>
+        </defs>
+        <rect x="9" y="12" width="54" height="40" rx="17" fill="none" stroke="url(#hushMark)" stroke-width="3.4"/>
+        <path d="M26 52l-2 9 11-9" fill="none" stroke="url(#hushMark)" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M27 32h18" stroke="url(#hushMark)" stroke-width="3.4" stroke-linecap="round"/>
+        <circle cx="51" cy="32" r="2.4" fill="#ffb86b"/>
+      </svg>
+    </div>
+    <h1 class="auth-brand">hush</h1>
     <p class="auth-sub">Quiet messages, kept for good.</p>
 
-    <div class="seg" role="tablist">
-      <button class="seg-btn is-on" data-mode="in" role="tab" aria-selected="true">Sign in</button>
-      <button class="seg-btn" data-mode="up" role="tab" aria-selected="false">Create account</button>
+    <div class="auth-actions" id="auth-actions">
+      <button class="oauth-btn oauth-apple" id="auth-apple" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.7c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.8-2.7-.7-1.4 0-2.6.8-3.3 2-1.4 2.5-.4 6.1 1 8.1.7 1 1.5 2.1 2.6 2 1-.1 1.4-.7 2.6-.7 1.2 0 1.6.7 2.6.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.4 0 0-2.1-.8-2.1-2.9zM14.3 6.6c.6-.7 1-1.6.9-2.6-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.8 2.5 1 .1 2-.5 2.4-1.2z"/></svg>
+        <span>Continue with Apple</span>
+      </button>
+      <button class="oauth-btn oauth-google" id="auth-google" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/>
+          <path fill="#34A853" d="M12 22c2.7 0 4.9-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/>
+          <path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/>
+          <path fill="#EA4335" d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.4 3-4 5.6-4z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+      <button class="oauth-btn oauth-email" id="auth-email" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.5 7.5L12 13l7.5-5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Continue with email</span>
+      </button>
     </div>
 
-    <form id="auth-form" class="auth-form" novalidate>
+    <form id="auth-form" class="auth-form" hidden novalidate>
       <label class="field">
         <span class="field-label">Username</span>
         <input id="auth-username" type="text" inputmode="text" autocomplete="username"
                autocapitalize="none" autocorrect="off" spellcheck="false"
                placeholder="yourname" maxlength="20" required />
-        <span class="field-hint" id="auth-hint">lowercase letters, numbers, dots, underscores</span>
       </label>
 
       <label class="field" id="field-display" hidden>
@@ -51,10 +79,9 @@
 
       <p class="auth-error" id="auth-error" role="alert" hidden></p>
 
-      <button class="btn btn-primary" id="auth-submit" type="submit">Sign in</button>
+      <button class="btn btn-primary" id="auth-submit" type="submit">Continue</button>
+      <button class="auth-back" id="auth-back" type="button">Use another way</button>
     </form>
-
-    <p class="auth-foot">No email needed. Pick a username and a password, that is your account.</p>
   </div>
 </div>
 
@@ -304,6 +331,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=54"></script>
+<script type="module" src="app.js?v=55"></script>
 </body>
 </html>

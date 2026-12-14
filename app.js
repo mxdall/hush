@@ -2497,8 +2497,20 @@ function makePC() {
   return pc;
 }
 
+/* iOS suspends microphone capture for a backgrounded web app unless the page
+   says it is holding a live call. Safari 16.4 exposes navigator.audioSession for
+   exactly that; everywhere else this is a no-op. */
+function setCallAudioSession(on) {
+  try {
+    if (!navigator.audioSession || typeof navigator.audioSession.type !== 'string') return false;
+    navigator.audioSession.type = on ? 'play-and-record' : 'auto';
+    return true;
+  } catch (e) { return false; }
+}
+
 async function getLocalMedia() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('unsupported');
+  setCallAudioSession(true);
   return navigator.mediaDevices.getUserMedia({ audio: true, video: Call.kind === 'video' });
 }
 
@@ -2713,6 +2725,7 @@ function endCall(notify, status) {
   setCallIce('');
   const l = document.getElementById('call-local'); if (l) l.srcObject = null;
   clearTimeout(Call.timer); Call.timer = null; Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false;
+  setCallAudioSession(false);
 }
 
 function watchIncomingCalls() {

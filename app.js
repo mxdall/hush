@@ -1338,7 +1338,10 @@ function callOverlay() {
   el.querySelector('#call-sound').onclick = () => { unlockRemoteAudio(); };
   el.querySelector('#call-retry').onclick = () => { retryCall(); };
   el.querySelector('#call-mute').onclick = toggleMute;
-  el.querySelector('#call-cam').onclick = toggleCam;
+  el.querySelector('#call-cam').onclick = () => {
+    const hasVideo = Call.local && Call.local.getVideoTracks().length > 0;
+    if (!hasVideo) addCamera(); else toggleCam();
+  };
   return el;
 }
 
@@ -1440,6 +1443,12 @@ function makePC() {
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     Call.remote = stream;
+    if (e.track && e.track.kind === 'video') {
+      const ov = document.getElementById('call-overlay');
+      if (ov) ov.classList.add('is-video');
+      const rv = document.getElementById('call-remote');
+      if (rv) { rv.srcObject = stream; rv.play().catch(() => {}); }
+    }
     const r = document.getElementById('call-remote');
     const a = document.getElementById('call-audio-el');
     if (r) r.srcObject = stream;
@@ -1523,6 +1532,17 @@ async function sendOffer() {
 
 async function handleOffer(payload) {
   if (!payload || !payload.sdp) return;
+  if (Call.pc) {
+    /* mid-call upgrade (camera on) — renegotiate on the existing connection */
+    try {
+      await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+      while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
+      const ans = await Call.pc.createAnswer();
+      await Call.pc.setLocalDescription(ans);
+      Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: ans.type, sdp: ans.sdp } });
+    } catch { setCallState('Could not switch to video'); }
+    return;
+  }
   const stream = await attachLocal();
   if (!stream) return;
   Call.pc = makePC();
@@ -1603,10 +1623,30 @@ function toggleMute() {
   if (b) b.classList.toggle('is-off', !t.enabled);
 }
 
+async function addCamera() {
+  if (!Call.pc) return;
+  const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).catch(() => null);
+  if (!s) { toast('Camera blocked. Allow access and try again.'); return; }
+  const vt = s.getVideoTracks()[0];
+  if (!Call.local) Call.local = new MediaStream();
+  Call.local.addTrack(vt);
+  Call.pc.addTrack(vt, Call.local);
+  const lv = document.getElementById('call-local');
+  if (lv) { lv.srcObject = Call.local; lv.hidden = false; }
+  const ov = document.getElementById('call-overlay');
+  if (ov) ov.classList.add('is-video');
+  setCallState('Turning camera on…');
+  try {
+    const offer = await Call.pc.createOffer();
+    await Call.pc.setLocalDescription(offer);
+    Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
+  } catch { setCallState('Could not switch to video'); }
+}
+
 function toggleCam() {
   if (!Call.local) return;
   const t = Call.local.getVideoTracks()[0];
-  if (!t) return;
+  if (!t) { addCamera(); return; }
   t.enabled = !t.enabled;
   const b = document.getElementById('call-cam');
   if (b) b.classList.toggle('is-off', !t.enabled);

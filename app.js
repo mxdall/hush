@@ -1659,6 +1659,7 @@ function makePC() {
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     Call.remote = stream;
+    console.log('hush ontrack', e.track && e.track.kind, e.streams && e.streams.length);
     if (e.track && e.track.kind === 'video') {
       const ov = document.getElementById('call-overlay');
       if (ov) { ov.classList.add('is-video'); ov.classList.remove('is-mini'); }
@@ -1758,12 +1759,15 @@ async function handleOffer(payload) {
   if (Call.pc) {
     /* mid-call upgrade (camera on) — renegotiate on the existing connection */
     try {
+      console.log('hush renegotiate: got offer, role', Call.role, 'sdp len', payload.sdp.length);
       await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
       while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
       const ans = await Call.pc.createAnswer();
       await Call.pc.setLocalDescription(ans);
       Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: ans.type, sdp: ans.sdp } });
-    } catch { setCallState('Could not switch to video'); }
+      const recv = Call.pc.getReceivers().map((r) => r.track && r.track.kind);
+      console.log('hush renegotiate: answered, receivers', JSON.stringify(recv));
+    } catch (err) { console.log('hush renegotiate failed', err && err.message); setCallState('Could not switch to video'); }
     return;
   }
   const stream = await attachLocal();
@@ -1865,7 +1869,8 @@ async function addCamera() {
     const offer = await Call.pc.createOffer();
     await Call.pc.setLocalDescription(offer);
     Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
-  } catch { setCallState('Could not switch to video'); }
+    console.log('hush camera on: sent offer, senders', JSON.stringify(Call.pc.getSenders().map((x) => x.track && x.track.kind)));
+  } catch (err) { console.log('hush camera on failed', err && err.message); setCallState('Could not switch to video'); }
 }
 
 let facing = 'user';

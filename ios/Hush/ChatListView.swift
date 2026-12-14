@@ -4,68 +4,78 @@ struct ChatListView: View {
     @EnvironmentObject var session: Session
 
     var body: some View {
-        List {
-            if session.friends.isEmpty {
-                emptyState
-                    .listRowBackground(HushTheme.bg)
-                    .listRowSeparator(.hidden)
-            } else {
-                ForEach(session.friends) { friend in
-                    NavigationLink {
-                        ChatView(peer: friend)
-                    } label: {
-                        FriendRow(friend: friend, last: session.lastByPeer[friend.id])
+        VStack(spacing: 0) {
+            topBar
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if session.friends.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(session.friends) { friend in
+                            NavigationLink {
+                                ChatView(peer: friend)
+                            } label: {
+                                FriendRow(friend: friend, last: session.lastByPeer[friend.id])
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .listRowBackground(HushTheme.bg)
-                    .listRowSeparatorTint(HushTheme.line)
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
+            }
+            .refreshable {
+                await session.loadAll()
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(HushTheme.bg)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(HushTheme.bg, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("Hush")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(HushTheme.text)
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    if let me = session.me {
-                        Text(me.handle)
-                    }
-                    Button("Sign out", role: .destructive) {
-                        session.signOut()
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .foregroundColor(HushTheme.muted)
-                }
-            }
-        }
-        .refreshable {
-            await session.loadAll()
-        }
+        .background(HushTheme.bg.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             await session.pollChatList()
         }
     }
 
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            Text("Hush")
+                .font(.system(size: 26, weight: .bold))
+                .tracking(-0.8)
+                .foregroundColor(HushTheme.text)
+            Spacer(minLength: 0)
+            Menu {
+                if let me = session.me {
+                    Text(me.handle)
+                }
+                Button("Sign out", role: .destructive) {
+                    session.signOut()
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+    }
+
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("No chats yet")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundColor(HushTheme.text)
             Text("When someone adds you on Hush, they show up here.")
-                .font(.system(size: 14))
+                .font(.system(size: 13.5))
                 .foregroundColor(HushTheme.muted)
         }
-        .padding(.top, 40)
-        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.top, 36)
     }
 }
 
@@ -74,24 +84,32 @@ struct FriendRow: View {
     let last: Message?
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 13) {
             AvatarView(profile: friend.profile, size: 46)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(friend.profile.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(HushTheme.text)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(friend.profile.name)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(-0.15)
+                        .foregroundColor(HushTheme.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let last = last {
+                        Text(HushDate.short(last.created_at))
+                            .font(.system(size: 11.5))
+                            .foregroundColor(HushTheme.muted2)
+                    }
+                }
                 Text(last.map { $0.text } ?? "Say something")
                     .font(.system(size: 13.5))
-                    .foregroundColor(HushTheme.muted)
+                    .italic(last == nil)
+                    .foregroundColor(last == nil ? HushTheme.muted2 : HushTheme.muted)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            if let last = last {
-                Text(HushDate.short(last.created_at))
-                    .font(.system(size: 12))
-                    .foregroundColor(HushTheme.muted2)
-            }
         }
-        .padding(.vertical, 9)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
     }
 }

@@ -29,6 +29,10 @@ const S = {
   replyTo: null,
   channel: null,
   seen: loadSeen(),
+  groups: [],
+  groupMembers: new Map(),
+  groupMessages: [],
+  activeGroup: null,
   authMode: 'in',
   draft: null,
   pickKind: null,
@@ -502,7 +506,7 @@ async function loadBlocks() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups()]);
   renderAll();
 }
 
@@ -545,30 +549,53 @@ function renderMe() {
 
 function renderChats() {
   const list = $('#chat-list');
-  const rows = friendRows().map((f) => {
+  const dm = friendRows().map((f) => {
     const id = otherId(f);
     const p = S.profiles.get(id) || { id, username: 'unknown', display_name: 'Unknown' };
-    return { id, p, last: lastMessageWith(id), unread: unreadCount(id) };
-  }).sort((a, b) => {
-    const at = a.last ? new Date(a.last.created_at).getTime() : 0;
-    const bt = b.last ? new Date(b.last.created_at).getTime() : 0;
-    if (at !== bt) return bt - at;
-    return nameOf(a.p).localeCompare(nameOf(b.p));
+    const last = lastMessageWith(id);
+    return { kind: 'dm', id, p, last, unread: unreadCount(id), at: last ? new Date(last.created_at).getTime() : 0 };
+  });
+  const grp = S.groups.map((g) => {
+    const last = lastGroupMessage(g.id);
+    return { kind: 'group', id: g.id, g, last, unread: unreadGroupCount(g.id), at: last ? new Date(last.created_at).getTime() : 0 };
+  });
+  const rows = dm.concat(grp).sort((a, b) => {
+    if (a.at !== b.at) return b.at - a.at;
+    const an = a.kind === 'group' ? groupName(a.g) : nameOf(a.p);
+    const bn = b.kind === 'group' ? groupName(b.g) : nameOf(b.p);
+    return an.localeCompare(bn);
   });
 
-  list.innerHTML = rows.map(({ id, p, last, unread }) => {
-    const preview = last ? previewFor(last) : 'Say something';
-    return `<li>
-      <button class="row" data-open-thread="${esc(id)}">
-        ${avatarHTML(p, 'av-52', true)}
+  list.innerHTML = rows.map((r) => {
+    if (r.kind === 'group') {
+      const count = membersOf(r.id).length;
+      const sub = r.last ? previewFor(r.last, true) : (count + (count === 1 ? ' member' : ' members'));
+      return `<li>
+      <button class="row" data-open-group="${esc(r.id)}">
+        ${groupAvatarHTML(r.g, 'av-52')}
         <span class="row-main">
           <span class="row-top">
-            <span class="row-name">${esc(nameOf(p))}</span>
-            ${last ? `<span class="row-time">${esc(fmtListTime(last.created_at))}</span>` : ''}
+            <span class="row-name">${esc(groupName(r.g))}</span>
+            ${r.last ? `<span class="row-time">${esc(fmtListTime(r.last.created_at))}</span>` : ''}
           </span>
-          <span class="row-sub ${last ? '' : 'is-empty'}">${preview}</span>
+          <span class="row-sub ${r.last ? '' : 'is-empty'}">${sub}</span>
         </span>
-        ${unread ? '<span class="unread"></span>' : ''}
+        ${r.unread ? '<span class="unread"></span>' : ''}
+      </button>
+    </li>`;
+    }
+    const preview = r.last ? previewFor(r.last) : 'Say something';
+    return `<li>
+      <button class="row" data-open-thread="${esc(r.id)}">
+        ${avatarHTML(r.p, 'av-52', true)}
+        <span class="row-main">
+          <span class="row-top">
+            <span class="row-name">${esc(nameOf(r.p))}</span>
+            ${r.last ? `<span class="row-time">${esc(fmtListTime(r.last.created_at))}</span>` : ''}
+          </span>
+          <span class="row-sub ${r.last ? '' : 'is-empty'}">${preview}</span>
+        </span>
+        ${r.unread ? '<span class="unread"></span>' : ''}
       </button>
     </li>`;
   }).join('');
@@ -576,8 +603,9 @@ function renderChats() {
   $('#chats-empty').hidden = rows.length > 0;
 }
 
-function previewFor(m) {
-  const who = m.sender === S.me.id ? 'You: ' : '';
+function previewFor(m, inGroup) {
+  const who = m.sender === S.me.id ? 'You: '
+    : (inGroup ? nameOf(S.profiles.get(m.sender) || {}) + ': ' : '');
   if (m.attachment_type === 'image') return who + '\ud83d\udcf7 Photo';
   if (m.attachment_type === 'video') return who + '\ud83c\udfac Video';
   if (m.attachment_type === 'audio') return who + '\ud83c\udfa4 Voice note';
@@ -694,6 +722,7 @@ function clearReply() {
 }
 
 function openThread(peerId) {
+  S.activeGroup = null;
   S.activePeer = peerId;
   markSeen(peerId);
   hidePeerTyping();
@@ -721,13 +750,14 @@ function closeThread() {
   stopTypingPoll();
   clearReply();
   S.activePeer = null;
+  S.activeGroup = null;
   $('#thread').hidden = true;
   renderChats();
 }
 
 const GAP_MS = 10 * 60 * 1000;
 
-function oneBubble(m, st) {
+function oneBubble(m, st, opts) {
   const out = [];
   const t = new Date(m.created_at).getTime();
   const day = fmtDay(m.created_at);
@@ -741,6 +771,9 @@ function oneBubble(m, st) {
   }
   const mine = m.sender === S.me.id;
   const gap = st.lastSender !== m.sender || (t - st.lastTime) > 5 * 60 * 1000;
+  if (opts && opts.who && !mine && gap) {
+    out.push('<li class="bubble-who">' + esc(nameOf(S.profiles.get(m.sender) || {})) + '</li>');
+  }
   const media = mediaHTML(m);
   const quoted = quotedHTML(m);
   const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
@@ -766,6 +799,9 @@ function pinBottomSoon() {
 }
 
 function renderThread() {
+  if (S.activeGroup) { renderGroupThread(); return; }
+  const callsOn = document.querySelector('.thread-calls');
+  if (callsOn) callsOn.style.display = '';
   const peer = S.profiles.get(S.activePeer);
   if (!peer) return;
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
@@ -797,7 +833,7 @@ function appendMessage(m) {
   const existing = list.querySelector('[data-mid="' + m.id + '"]');
   if (existing) return existing;
   const only = list.children.length === 1 && list.firstElementChild.classList.contains('day-sep') ? list.firstElementChild : null;
-  const html = oneBubble(m, S.sep);
+  const html = oneBubble(m, S.sep, { who: !!S.activeGroup });
   if (only) only.remove();
   list.insertAdjacentHTML('beforeend', html);
   pinBottom();
@@ -886,6 +922,24 @@ async function onMediaPicked(file) {
 }
 
 async function sendAttachment(url, type, caption, meta) {
+  if (S.activeGroup) {
+    const gid = S.activeGroup;
+    const res = await db.from('group_messages').insert({
+      group_id: gid,
+      sender: S.me.id,
+      body: caption || null,
+      attachment_url: url,
+      attachment_type: type,
+      attachment_meta: meta || null,
+      reply_to: S.replyTo || null
+    }).select().single();
+    if (res.error) { console.warn('hush: group attach', res.error); toast('Message did not send.'); return; }
+    if (!S.groupMessages.some((m) => m.id === res.data.id)) S.groupMessages.push(res.data);
+    clearReply();
+    renderThread();
+    renderChats();
+    return;
+  }
   const peer = S.activePeer;
   if (!peer || !S.me) return;
   const { data, error } = await db.from('messages').insert({
@@ -959,7 +1013,7 @@ function stopRecording(send) {
 
 function quotedHTML(m) {
   if (!m.reply_to) return '';
-  const q = S.messages.find((x) => x.id === m.reply_to);
+  const q = S.messages.find((x) => x.id === m.reply_to) || S.groupMessages.find((x) => x.id === m.reply_to);
   if (!q) return '';
   const who = q.sender === S.me.id ? 'You' : nameOf(S.profiles.get(q.sender) || {});
   const snippet = q.attachment_type === 'image' ? 'Photo'
@@ -984,7 +1038,14 @@ function mediaHTML(m) {
 async function sendMessage() {
   const input = $('#composer-input');
   const body = input.value.trim();
-  if (!body || !S.activePeer || !S.me) return;
+  if (!body || !S.me) return;
+  if (S.activeGroup) {
+    input.value = '';
+    autosize(input);
+    await sendGroupMessage(body);
+    return;
+  }
+  if (!S.activePeer) return;
   const peer = S.activePeer;
   const replyTo = S.replyTo;
   const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString(), reply_to: replyTo || null };
@@ -1024,8 +1085,9 @@ function showMessageBanner(m) {
     el.hidden = true;
     el.addEventListener('click', () => {
       const uid = el.dataset.from;
+      const gid = el.dataset.group;
       el.hidden = true;
-      if (uid) openThread(uid);
+      if (gid) openGroup(gid); else if (uid) openThread(uid);
     });
     document.body.appendChild(el);
   }
@@ -1065,6 +1127,30 @@ function subscribe() {
             S.messages = S.messages.filter((x) => !String(x.id).startsWith('tmp-'));
           } else appendMessage(m);
         }
+      }
+      renderChats();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (payload) => {
+      const m = payload.new;
+      if (!m || !S.me) return;
+      if (!(S.groupMembers.get(m.group_id) || new Set()).has(S.me.id)) return;
+      const isNew = !S.groupMessages.some((x) => x.id === m.id);
+      if (isNew) S.groupMessages.push(m);
+      const open = S.activeGroup === m.group_id && !$('#thread').hidden;
+      if (open) {
+        if (m.sender !== S.me.id) markGroupSeen(m.group_id);
+        if (isNew) {
+          const list = $('#bubble-list');
+          const tmp = m.sender === S.me.id && list
+            ? [...list.querySelectorAll('[data-mid^="tmp-"]')].find((n) => ((n.querySelector('.bubble-text') || {}).textContent || '') === (m.body || ''))
+            : null;
+          if (tmp) {
+            tmp.dataset.mid = m.id;
+            S.groupMessages = S.groupMessages.filter((x) => !String(x.id).startsWith('tmp-'));
+          } else appendMessage(m);
+        }
+      } else if (isNew && m.sender !== S.me.id) {
+        showGroupBanner(m);
       }
       renderChats();
     })
@@ -1947,6 +2033,237 @@ function watchIncomingCalls() {
     .subscribe();
 }
 
+/* ---------------- group chats ---------------- */
+function groupById(gid) { return S.groups.find((g) => g.id === gid) || null; }
+function membersOf(gid) { return Array.from((S.groupMembers && S.groupMembers.get(gid)) || []); }
+function groupMessagesOf(gid) { return S.groupMessages.filter((m) => m.group_id === gid); }
+function lastGroupMessage(gid) { const t = groupMessagesOf(gid); return t.length ? t[t.length - 1] : null; }
+function unreadGroupCount(gid) {
+  const since = S.seen['g:' + gid] || 0;
+  return S.groupMessages.filter((m) => m.group_id === gid && m.sender !== S.me.id && new Date(m.created_at).getTime() > since).length;
+}
+function markGroupSeen(gid) { S.seen['g:' + gid] = Date.now(); saveSeen(); }
+function groupName(g) { return (g && g.name) || 'Group'; }
+function groupAvatarHTML(g, cls) {
+  return '<span class="av group-av ' + (cls || 'av-52') + '">' + esc((g && g.emoji) || '\ud83d\udc65') + '</span>';
+}
+
+async function loadGroups() {
+  if (!S.me) return;
+  const gs = await db.from('groups').select('*').order('created_at', { ascending: true });
+  S.groups = gs.error ? [] : (gs.data || []);
+  const mem = await db.from('group_members').select('*');
+  S.groupMembers = new Map();
+  (mem.data || []).forEach((m) => {
+    if (!S.groupMembers.has(m.group_id)) S.groupMembers.set(m.group_id, new Set());
+    S.groupMembers.get(m.group_id).add(m.user_id);
+  });
+  const ids = new Set();
+  (mem.data || []).forEach((m) => ids.add(m.user_id));
+  const missing = [...ids].filter((id) => !S.profiles.has(id));
+  if (missing.length) {
+    const res = await db.from('profiles').select('*').in('id', missing);
+    if (!res.error) (res.data || []).forEach((p) => S.profiles.set(p.id, p));
+  }
+  const msgs = await db.from('group_messages').select('*').order('created_at', { ascending: false }).limit(500);
+  S.groupMessages = (msgs.data || []).slice().reverse();
+}
+
+function openNewGroupSheet() {
+  let el = document.getElementById('group-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'group-sheet';
+    el.className = 'overlay nick';
+    el.hidden = true;
+    el.innerHTML = '<div class="nick-card">'
+      + '<p class="nick-title">New group</p>'
+      + '<input id="group-name" type="text" maxlength="32" placeholder="Group name" autocomplete="off" />'
+      + '<p class="field-hint">Everyone in the group can send messages and add people.</p>'
+      + '<div class="group-picks" id="group-picks"></div>'
+      + '<div class="nick-actions"><button class="btn btn-ghost btn-sm" id="group-cancel">Cancel</button>'
+      + '<button class="btn btn-primary btn-sm" id="group-create">Create</button></div>'
+      + '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
+    el.querySelector('#group-cancel').onclick = () => { el.hidden = true; };
+    el.querySelector('#group-create').onclick = createGroup;
+  }
+  const friends = friendRows().map((f) => S.profiles.get(otherId(f))).filter(Boolean)
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  document.getElementById('group-picks').innerHTML = friends.length
+    ? friends.map((p) => '<label class="pick-row"><input type="checkbox" value="' + esc(p.id) + '">'
+        + avatarHTML(p, 'av-34') + '<span class="pick-name">' + esc(nameOf(p)) + '</span></label>').join('')
+    : '<p class="field-hint">Add a friend first, then you can put people in a group.</p>';
+  document.getElementById('group-name').value = '';
+  el.hidden = false;
+  setTimeout(() => { const n = document.getElementById('group-name'); if (n) n.focus(); }, 60);
+}
+
+async function createGroup() {
+  if (!S.me) return;
+  const name = (document.getElementById('group-name').value || '').trim().slice(0, 32);
+  const picks = [...document.querySelectorAll('#group-picks input:checked')].map((i) => i.value);
+  if (!name) { toast('Give the group a name.'); return; }
+  if (!picks.length) { toast('Pick at least one person.'); return; }
+  const id = (crypto.randomUUID ? crypto.randomUUID() : 'g' + Date.now());
+  const ins = await db.from('groups').insert({ id, name, emoji: '\ud83d\udc65', created_by: S.me.id });
+  if (ins.error) { console.warn('hush: group insert', ins.error); toast('Could not create the group.'); return; }
+  const rows = [S.me.id].concat(picks).map((uid) => ({ group_id: id, user_id: uid }));
+  const mem = await db.from('group_members').insert(rows);
+  if (mem.error) { console.warn('hush: group members', mem.error); toast('Could not add everyone.'); return; }
+  document.getElementById('group-sheet').hidden = true;
+  await loadGroups();
+  renderChats();
+  openGroup(id);
+  toast('Group created');
+}
+
+function openGroup(gid) {
+  if (!groupById(gid)) return;
+  S.activeGroup = gid;
+  S.activePeer = null;
+  markGroupSeen(gid);
+  clearReply();
+  renderThread();
+  $('#thread').hidden = false;
+  pinBottomSoon();
+  renderChats();
+}
+
+function renderGroupThread() {
+  const g = groupById(S.activeGroup);
+  if (!g) { closeThread(); return; }
+  const members = membersOf(g.id);
+  $('#thread-av').innerHTML = esc(g.emoji || '\ud83d\udc65');
+  $('#thread-av').style.setProperty('--accent', '#6f7cff');
+  $('#thread-name').textContent = groupName(g);
+  $('#thread-handle').textContent = members.length + (members.length === 1 ? ' member' : ' members');
+  const calls = document.querySelector('.thread-calls');
+  if (calls) calls.style.display = 'none';
+  const msgs = groupMessagesOf(g.id).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const st = { lastDay: '', lastSender: '', lastTime: 0 };
+  const out = [];
+  msgs.forEach((m) => out.push(oneBubble(m, st, { who: true })));
+  if (!msgs.length) {
+    const d = fmtDay(new Date().toISOString());
+    out.push('<li class="day-sep">' + esc(d) + '</li>');
+    st.lastDay = d;
+  }
+  $('#bubble-list').innerHTML = out.join('');
+  S.sep = st;
+  applyChatTheme();
+  pinBottom();
+}
+
+async function sendGroupMessage(body) {
+  const gid = S.activeGroup;
+  if (!gid || !S.me) return;
+  const replyTo = S.replyTo;
+  const temp = { id: 'tmp-' + Date.now(), group_id: gid, sender: S.me.id, body, created_at: new Date().toISOString(), reply_to: replyTo || null };
+  S.groupMessages.push(temp);
+  const node = appendMessage(temp);
+  if (replyTo) clearReply();
+  renderChats();
+  const { data, error } = await db.from('group_messages').insert({ group_id: gid, sender: S.me.id, body, reply_to: replyTo || null }).select().single();
+  if (error) {
+    console.warn('hush: group message', error);
+    S.groupMessages = S.groupMessages.filter((m) => m.id !== temp.id);
+    if (node) node.remove();
+    toast('Message did not send.');
+    return;
+  }
+  S.groupMessages = S.groupMessages.filter((m) => m.id !== temp.id);
+  if (!S.groupMessages.some((m) => m.id === data.id)) S.groupMessages.push(data);
+  if (node) {
+    const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
+    if (dup && dup !== node) node.remove(); else node.dataset.mid = data.id;
+  }
+}
+
+function openGroupInfo() {
+  const g = groupById(S.activeGroup);
+  if (!g) return;
+  let el = document.getElementById('group-info');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'group-info';
+    el.className = 'overlay nick';
+    el.hidden = true;
+    el.innerHTML = '<div class="nick-card">'
+      + '<p class="nick-title" id="gi-name"></p>'
+      + '<div class="gi-members" id="gi-members"></div>'
+      + '<div class="nick-actions"><button class="btn btn-ghost btn-sm" id="gi-leave">Leave group</button>'
+      + '<button class="btn btn-primary btn-sm" id="gi-close">Done</button></div>'
+      + '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
+    el.querySelector('#gi-close').onclick = () => { el.hidden = true; };
+    el.querySelector('#gi-leave').onclick = leaveGroup;
+    el.querySelector('#gi-members').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-gadd]');
+      if (b) addToGroup(b.dataset.gadd);
+    });
+  }
+  const ids = membersOf(g.id);
+  const inGroup = new Set(ids);
+  const members = ids.map((id) => S.profiles.get(id)).filter(Boolean);
+  const addable = friendRows().map((f) => S.profiles.get(otherId(f))).filter((p) => p && !inGroup.has(p.id));
+  document.getElementById('gi-name').textContent = groupName(g);
+  document.getElementById('gi-members').innerHTML =
+    members.map((p) => '<div class="gi-row">' + avatarHTML(p, 'av-34') + '<span>' + esc(nameOf(p)) + (p.id === S.me.id ? ' (you)' : '') + '</span></div>').join('')
+    + (addable.length
+      ? '<p class="field-hint" style="margin-top:12px">Add someone</p>'
+        + addable.map((p) => '<button class="gi-row gi-add" data-gadd="' + esc(p.id) + '">' + avatarHTML(p, 'av-34')
+            + '<span>' + esc(nameOf(p)) + '</span><b>Add</b></button>').join('')
+      : '');
+  el.hidden = false;
+}
+
+async function addToGroup(uid) {
+  const gid = S.activeGroup;
+  if (!gid || !uid) return;
+  const { error } = await db.from('group_members').insert({ group_id: gid, user_id: uid });
+  if (error) { console.warn('hush: group add', error); toast('Could not add them.'); return; }
+  await loadGroups();
+  renderChats();
+  if (S.activeGroup) renderThread();
+  openGroupInfo();
+  toast('Added to the group');
+}
+
+async function leaveGroup() {
+  const gid = S.activeGroup;
+  if (!gid || !S.me) return;
+  const { error } = await db.from('group_members').delete().eq('group_id', gid).eq('user_id', S.me.id);
+  if (error) { toast('Could not leave the group.'); return; }
+  const info = document.getElementById('group-info');
+  if (info) info.hidden = true;
+  await loadGroups();
+  closeThread();
+  renderChats();
+  toast('Left the group');
+}
+
+function showGroupBanner(m) {
+  const g = groupById(m.group_id);
+  if (!g || !S.me) return;
+  let el = document.getElementById('msg-banner');
+  if (!el) return;
+  const p = S.profiles.get(m.sender) || { id: m.sender, username: 'someone' };
+  const preview = m.attachment_type === 'image' ? '\ud83d\udcf7 Photo'
+    : m.attachment_type === 'video' ? '\ud83c\udfac Video'
+    : m.attachment_type === 'audio' ? '\ud83c\udfa4 Voice note'
+    : (m.body || '').replace(/\s+/g, ' ').slice(0, 70);
+  el.dataset.from = '';
+  el.dataset.group = g.id;
+  el.innerHTML = groupAvatarHTML(g, 'av-34')
+    + '<span class="mb-main"><b>' + esc(groupName(g)) + '</b><i>' + esc(nameOf(p) + ': ' + preview) + '</i></span>';
+  el.hidden = false;
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => { if (el) el.hidden = true; }, 5000);
+}
+
 /* ---------------- events ---------------- */
 function wire() {
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
@@ -1960,16 +2277,20 @@ function wire() {
 
   $$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
   $('#me-avatar').addEventListener('click', () => setTab('profile'));
+  $('#new-group-btn').addEventListener('click', openNewGroupSheet);
   $('#signout-btn').addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick]');
+    const t = e.target.closest('[data-open-thread],[data-open-group],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
       openThread(t.dataset.openThread);
+    } else if (t.dataset.openGroup) {
+      $('#peek').hidden = true;
+      openGroup(t.dataset.openGroup);
     } else if (t.dataset.add) addFriend(t.dataset.add);
     else if (t.dataset.accept) acceptRequest(t.dataset.accept);
     else if (t.dataset.decline) removeFriendship(t.dataset.decline, 'Request declined');
@@ -2001,7 +2322,7 @@ function wire() {
   });
   $('#reply-cancel').addEventListener('click', clearReply);
   $('#thread-back').addEventListener('click', closeThread);
-  $('#thread-peer').addEventListener('click', () => { if (S.activePeer) openPeek(S.activePeer); });
+  $('#thread-peer').addEventListener('click', () => { if (S.activeGroup) openGroupInfo(); else if (S.activePeer) openPeek(S.activePeer); });
   $('#peek-close').addEventListener('click', () => { $('#peek').hidden = true; });
 
   $('#send-btn').addEventListener('click', (e) => { e.preventDefault(); sendMessage(); });

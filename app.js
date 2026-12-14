@@ -3408,6 +3408,8 @@ async function afterAuth() {
   showApp();
   setTab('chats');
   await refreshAll();
+  await loadPresence();
+  if (S.activePeer) renderThread();
   subscribe();
 }
 

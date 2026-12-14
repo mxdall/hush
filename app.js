@@ -429,6 +429,36 @@ function closeThread() {
   renderChats();
 }
 
+const GAP_MS = 10 * 60 * 1000;
+
+function oneBubble(m, st) {
+  const out = [];
+  const t = new Date(m.created_at).getTime();
+  const day = fmtDay(m.created_at);
+  if (day !== st.lastDay) {
+    out.push(`<li class="day-sep">${esc(day)}</li>`);
+    st.lastDay = day; st.lastSender = ''; st.lastTime = 0;
+  }
+  if (!st.lastTime || (t - st.lastTime) > GAP_MS) {
+    out.push(`<li class="day-sep time-sep">${esc(fmtClock(m.created_at))}</li>`);
+    st.lastSender = '';
+  }
+  const mine = m.sender === S.me.id;
+  const gap = st.lastSender !== m.sender || (t - st.lastTime) > 5 * 60 * 1000;
+  const media = mediaHTML(m);
+  const quoted = quotedHTML(m);
+  const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
+  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}`;
+  out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}</li>`);
+  st.lastSender = m.sender; st.lastTime = t;
+  return out.join('');
+}
+
+function pinBottom() {
+  const sc = $('#thread-scroll');
+  if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
 function renderThread() {
   const peer = S.profiles.get(S.activePeer);
   if (!peer) return;
@@ -438,36 +468,29 @@ function renderThread() {
   $('#thread-handle').textContent = '@' + peer.username;
 
   const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const st = { lastDay: '', lastSender: '', lastTime: 0 };
   const out = [];
-  let lastDay = '', lastSender = '', lastTime = 0;
-  const GAP = 10 * 60 * 1000;
-  msgs.forEach((m) => {
-    const t = new Date(m.created_at).getTime();
-    const day = fmtDay(m.created_at);
-    if (day !== lastDay) {
-      out.push(`<li class="day-sep">${esc(day)}</li>`);
-      lastDay = day; lastSender = ''; lastTime = 0;
-    }
-    if (!lastTime || (t - lastTime) > GAP) {
-      out.push(`<li class="day-sep time-sep">${esc(fmtClock(m.created_at))}</li>`);
-      lastSender = '';
-    }
-    const mine = m.sender === S.me.id;
-    const gap = lastSender !== m.sender || (t - lastTime) > 5 * 60 * 1000;
-    const media = mediaHTML(m);
-    const quoted = quotedHTML(m);
-    const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
-    const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}`;
-    out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}</li>`);
-    lastSender = m.sender; lastTime = t;
-  });
+  msgs.forEach((m) => out.push(oneBubble(m, st)));
   if (!msgs.length) {
-    out.push(`<li class="day-sep">${esc(fmtDay(new Date().toISOString()))}</li>`);
+    const d = fmtDay(new Date().toISOString());
+    out.push(`<li class="day-sep">${esc(d)}</li>`);
+    st.lastDay = d;
   }
+  $('#bubble-list').innerHTML = out.join('');
+  S.sep = st;
+  pinBottom();
+}
+
+/* Append one message without rebuilding the thread (keeps media, avoids lag/jump). */
+function appendMessage(m) {
   const list = $('#bubble-list');
-  list.innerHTML = out.join('');
-  const sc = $('#thread-scroll');
-  requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
+  if (!list || !S.sep || !S.me) { renderThread(); return null; }
+  const only = list.children.length === 1 && list.firstElementChild.classList.contains('day-sep') ? list.firstElementChild : null;
+  const html = oneBubble(m, S.sep);
+  if (only) only.remove();
+  list.insertAdjacentHTML('beforeend', html);
+  pinBottom();
+  return list.querySelector('[data-mid="' + m.id + '"]');
 }
 
 let typingSentAt = 0;
@@ -653,24 +676,24 @@ async function sendMessage() {
   if (!body || !S.activePeer || !S.me) return;
   const peer = S.activePeer;
   const replyTo = S.replyTo;
+  const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString(), reply_to: replyTo || null };
   input.value = '';
   autosize(input);
-
-  const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString() };
   S.messages.push(temp);
-  renderThread();
+  const node = appendMessage(temp);
+  if (replyTo) clearReply();
+  renderChats();
 
   const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: replyTo || null }).select().single();
-  S.messages = S.messages.filter((m) => m.id !== temp.id);
   if (error) {
-    renderThread();
+    S.messages = S.messages.filter((m) => m.id !== temp.id);
+    if (node) node.remove();
     toast(/row-level security|policy/i.test(error.message || '') ? 'You can only message friends.' : 'Message did not send.');
     return;
   }
+  S.messages = S.messages.filter((m) => m.id !== temp.id);
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
-  if (replyTo) clearReply();
-  renderThread();
-  renderChats();
+  if (node) node.dataset.mid = data.id;
 }
 
 /* ---------------- realtime ---------------- */
@@ -681,10 +704,11 @@ function subscribe() {
       const m = payload.new;
       if (!m || !S.me) return;
       if (m.sender !== S.me.id && m.recipient !== S.me.id) return;
-      if (!S.messages.some((x) => x.id === m.id)) S.messages.push(m);
+      const isNew = !S.messages.some((x) => x.id === m.id);
+      if (isNew) S.messages.push(m);
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
         if (m.sender === S.activePeer) { markSeen(S.activePeer); hidePeerTyping(); }
-        renderThread();
+        if (isNew) appendMessage(m);
       }
       renderChats();
     })

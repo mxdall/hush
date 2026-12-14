@@ -360,6 +360,8 @@ function profileCardHTML(p, opts = {}) {
 
 /* ---------------- auth ---------------- */
 function showAuth() {
+  paintLastUsed();
+  closeEmailForm();
   $('#auth').hidden = false;
   $('#app').hidden = true;
   $('#thread').hidden = true;
@@ -378,15 +380,73 @@ function authError(msg) {
 }
 function setAuthMode(mode) {
   S.authMode = mode;
-  $$('.seg-btn').forEach((b) => {
-    const on = b.dataset.mode === mode;
-    b.classList.toggle('is-on', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-  $('#field-display').hidden = mode !== 'up';
-  $('#auth-submit').textContent = mode === 'up' ? 'Create account' : 'Sign in';
-  $('#auth-password').setAttribute('autocomplete', mode === 'up' ? 'new-password' : 'current-password');
+  const fd = $('#field-display');
+  if (fd) fd.hidden = mode !== 'up';
+  const sub = $('#auth-submit');
+  if (sub) sub.textContent = mode === 'up' ? 'Create account' : 'Continue';
+  const pw = $('#auth-password');
+  if (pw) pw.setAttribute('autocomplete', mode === 'up' ? 'new-password' : 'current-password');
   authError('');
+}
+
+const LAST_AUTH_KEY = 'hush.lastAuth';
+
+function openEmailForm() {
+  const f = $('#auth-form');
+  const a = $('#auth-actions');
+  if (f) f.hidden = false;
+  if (a) a.hidden = true;
+  setAuthMode('in');
+  setTimeout(() => { const u = $('#auth-username'); if (u) u.focus(); }, 60);
+}
+
+function closeEmailForm() {
+  const f = $('#auth-form');
+  const a = $('#auth-actions');
+  if (f) f.hidden = true;
+  if (a) a.hidden = false;
+  authError('');
+}
+
+function markLastUsed(which) {
+  try { localStorage.setItem(LAST_AUTH_KEY, which); } catch {}
+  paintLastUsed();
+}
+
+function paintLastUsed() {
+  let which = null;
+  try { which = localStorage.getItem(LAST_AUTH_KEY); } catch {}
+  ['apple', 'google', 'email'].forEach((k) => {
+    const b = document.getElementById('auth-' + k);
+    if (!b) return;
+    const had = b.querySelector('.last-used');
+    if (had) had.remove();
+    if (which === k) {
+      const tag = document.createElement('span');
+      tag.className = 'last-used';
+      tag.textContent = 'Last used';
+      b.appendChild(tag);
+    }
+  });
+}
+
+async function oauthStart(provider) {
+  const label = provider === 'apple' ? 'Apple' : 'Google';
+  try {
+    const { error } = await db.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: location.origin + location.pathname }
+    });
+    if (error) throw error;
+    markLastUsed(provider);
+  } catch (err) {
+    const m = (err && err.message) || '';
+    authError(/not enabled|provider/i.test(m)
+      ? label + ' sign-in is not switched on yet. Use email below for now.'
+      : 'Could not open ' + label + ' sign-in.');
+    const f = $('#auth-form');
+    if (f) f.hidden = false;
+  }
 }
 function setAuthBusy(busy) {
   const btn = $('#auth-submit');
@@ -423,9 +483,9 @@ async function onAuthSubmit(e) {
 
   setAuthBusy(true);
   try {
+    const free = await usernameAvailable(username);
+    if (S.authMode === 'up' && !free) { authError('That username is taken. Try another.'); return; }
     if (S.authMode === 'up') {
-      const free = await usernameAvailable(username);
-      if (!free) { authError('That username is taken. Try another.'); return; }
       const { data, error } = await db.auth.signUp({
         email: emailFor(username),
         password,
@@ -433,10 +493,20 @@ async function onAuthSubmit(e) {
       });
       if (error) { authError(mapAuthError(error)); return; }
       if (!data.session) { authError('Account made, but sign-in did not start. Try signing in.'); setAuthMode('in'); return; }
-    } else {
+    } else if (!free) {
       const { error } = await db.auth.signInWithPassword({ email: emailFor(username), password });
       if (error) { authError(mapAuthError(error)); return; }
+    } else {
+      /* new username: make the account in one step, no separate sign-up screen */
+      const { data, error } = await db.auth.signUp({
+        email: emailFor(username),
+        password,
+        options: { data: { username, display_name: display || username } }
+      });
+      if (error) { authError(mapAuthError(error)); return; }
+      if (!data.session) { authError('Account made, but sign-in did not start. Try again.'); return; }
     }
+    markLastUsed('email');
     await afterAuth();
   } catch (err) {
     authError(mapAuthError(err));
@@ -2403,6 +2473,14 @@ function wire() {
     if (b) { e.preventDefault(); setStatus(b.getAttribute('data-set-status')); }
   });
   $('#auth-form').addEventListener('submit', onAuthSubmit);
+  const aApple = $('#auth-apple');
+  if (aApple) aApple.addEventListener('click', () => oauthStart('apple'));
+  const aGoogle = $('#auth-google');
+  if (aGoogle) aGoogle.addEventListener('click', () => oauthStart('google'));
+  const aEmail = $('#auth-email');
+  if (aEmail) aEmail.addEventListener('click', openEmailForm);
+  const aBack = $('#auth-back');
+  if (aBack) aBack.addEventListener('click', closeEmailForm);
   $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });
 
   $$('.tab').forEach((t) => t.addEventListener('click', () => { setTab(t.dataset.tab); iconSwap(t); }));

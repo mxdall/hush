@@ -58,6 +58,37 @@ workflows:
           ls -lh "$WORK/$NAME"
           unzip -l "$WORK/$NAME" | head -20
           echo "IPA_PATH=$WORK/$NAME"
+      - name: Preview screenshots
+        ignore_failure: true
+        script: |
+          set +e
+          cd ios
+          xcodebuild -project Hush.xcodeproj -target Hush -configuration Debug -sdk iphonesimulator \
+            SYMROOT="$PWD/build-sim" OBJROOT="$PWD/obj-sim" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -20
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "device: $DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=$(find build-sim -maxdepth 4 -name "Hush.app" -type d | head -1)
+          echo "sim app: $APP"
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p preview
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo
+          sleep 8
+          xcrun simctl io "$DEVICE" screenshot preview/chats.png
+          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
+          sleep 1
+          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
+          sleep 8
+          xcrun simctl io "$DEVICE" screenshot preview/chat.png
+          ls -lh preview
+          for f in preview/*.png; do
+            URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@$f" -F "expires=72h" https://0x0.st)
+            echo "PREVIEW_URL $f $URL"
+          done
     artifacts:
       - ios/out/*.ipa
       - ios/build.log
+      - ios/preview/*.png

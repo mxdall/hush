@@ -40,7 +40,62 @@ function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || 
 function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(S.seen)); } catch {} }
 function normalizeUsername(v) { return String(v || '').trim().toLowerCase().replace(/^@/, ''); }
 function emailFor(u) { return `${u}@${EMAIL_DOMAIN}`; }
-function nameOf(p) { return (p && (p.display_name || p.username)) || 'Someone'; }
+function nameOf(p) {
+  if (p && p.id && S.nicknames && S.nicknames.has(p.id)) return S.nicknames.get(p.id);
+  return (p && (p.display_name || p.username)) || 'Someone';
+}
+
+/* nickname for a friend, stored per account so it follows him to another device */
+async function loadNicknames() {
+  if (!S.me) return;
+  const { data } = await db.from('nicknames').select('peer,nickname').eq('owner', S.me.id);
+  S.nicknames = new Map((data || []).map((n) => [n.peer, n.nickname]));
+}
+
+function openNicknameSheet() {
+  if (!S.activePeer) return;
+  const peer = S.profiles.get(S.activePeer) || {};
+  let el = document.getElementById('nick-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'nick-sheet';
+    el.className = 'overlay nick';
+    el.hidden = true;
+    el.innerHTML = `<div class="nick-card">
+      <p class="nick-title">Nickname for <b id="nick-who"></b></p>
+      <input id="nick-input" type="text" maxlength="24" placeholder="What you call them" />
+      <p class="field-hint">Only you see this. Their real name stays the same for everyone else.</p>
+      <div class="nick-actions">
+        <button class="btn btn-ghost btn-sm" id="nick-clear">Clear</button>
+        <button class="btn btn-primary btn-sm" id="nick-save">Save</button>
+      </div>
+    </div>`;
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
+    el.querySelector('#nick-save').onclick = saveNickname;
+    el.querySelector('#nick-clear').onclick = () => { const i = document.getElementById('nick-input'); i.value = ''; saveNickname(); };
+  }
+  document.getElementById('nick-who').textContent = (peer.display_name || peer.username || 'them');
+  document.getElementById('nick-input').value = (S.nicknames && S.nicknames.get(S.activePeer)) || '';
+  el.hidden = false;
+  setTimeout(() => document.getElementById('nick-input').focus(), 50);
+}
+
+async function saveNickname() {
+  const uid = S.activePeer;
+  if (!uid || !S.me) return;
+  const val = document.getElementById('nick-input').value.trim().slice(0, 24);
+  const { error } = val
+    ? await db.from('nicknames').upsert({ owner: S.me.id, peer: uid, nickname: val }, { onConflict: 'owner,peer' })
+    : await db.from('nicknames').delete().eq('owner', S.me.id).eq('peer', uid);
+  if (error) { toast('Could not save the nickname.'); return; }
+  await loadNicknames();
+  document.getElementById('nick-sheet').hidden = true;
+  renderChats();
+  renderFriends();
+  if (S.activePeer) renderThread();
+  toast(val ? 'Nickname saved' : 'Nickname cleared');
+}
 
 let toastTimer;
 function toast(msg) {
@@ -327,7 +382,7 @@ async function loadBlocks() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames()]);
   renderAll();
 }
 
@@ -585,6 +640,12 @@ function renderThread() {
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
   $('#thread-name').textContent = nameOf(peer);
+  const tn = $('#thread-name');
+  if (tn && !tn.dataset.nickWired) {
+    tn.dataset.nickWired = '1';
+    tn.style.cursor = 'pointer';
+    tn.addEventListener('click', openNicknameSheet);
+  }
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
   $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';

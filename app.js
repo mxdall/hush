@@ -2529,7 +2529,12 @@ function wireFeed() {
       if (e.isIntersecting && e.intersectionRatio >= 0.6) {
         /* try with sound; if the browser blocks unmuted autoplay (iOS does until a
            gesture) fall back to silent playback so the video still runs */
-        v.play().catch(() => { v.muted = true; applyFeedSound(); v.play().catch(() => {}); });
+        v.play().catch(() => {
+          v.muted = true;
+          const btn = v.parentElement && v.parentElement.querySelector('[data-sound]');
+          if (btn) btn.textContent = '\ud83d\udd07';
+          v.play().catch(() => {});
+        });
       } else v.pause();
     });
   }, { root: feed, threshold: [0, 0.6, 1] });

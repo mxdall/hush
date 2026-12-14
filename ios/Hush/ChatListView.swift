@@ -49,6 +49,8 @@ struct ChatListView: View {
                 FriendsView()
             } else if tab == .you {
                 ProfileView()
+            } else if tab == .videos {
+                VideosView()
             } else {
                 topBar
                 placeholder

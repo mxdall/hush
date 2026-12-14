@@ -77,6 +77,18 @@ struct AttachmentMeta: Codable, Hashable {
     var duration: Int? = nil
 }
 
+struct VideoItem: Identifiable, Hashable {
+    let id: String
+    var owner: String
+    var url: String
+    var caption: String?
+    var created_at: String?
+    var likes: Int = 0
+    var saves: Int = 0
+    var liked: Bool = false
+    var saved: Bool = false
+}
+
 struct Presence: Codable, Hashable {
     let user_id: String
     var last_seen: String? = nil

@@ -21,6 +21,7 @@ struct ChatView: View {
     @State private var working = false
     @State private var showAttach = false
     @State private var bgPicker = false
+    @StateObject private var recorder = VoiceRecorder()
 
     static let reactionEmoji = ["❤️", "😂", "👍", "😮", "😢", "🔥"]
 
@@ -326,7 +327,64 @@ struct ChatView: View {
 
     // MARK: - composer
 
-    private var composer: some View {
+    @ViewBuilder private var composer: some View {
+        if recorder.recording {
+            recordingBar
+        } else {
+            composerRow
+        }
+    }
+
+    private var recordingBar: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(HushTheme.danger)
+                .frame(width: 10, height: 10)
+
+            Text(String(format: "%.1fs", recorder.elapsed))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+
+            Text("Recording")
+                .font(.system(size: 13))
+                .foregroundColor(HushTheme.muted)
+
+            Spacer(minLength: 0)
+
+            Button {
+                recorder.cancel()
+            } label: {
+                Text("Cancel")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(Capsule().fill(HushTheme.panel2))
+            }
+
+            Button {
+                if let (data, seconds) = recorder.stop() {
+                    Task { await session.sendVoice(data, duration: seconds) }
+                }
+            } label: {
+                Text("Send")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(HushTheme.text)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Capsule().fill(HushColor.mix(peer.profile.accent, into: HushColor.base17, 0.34)))
+                    .overlay(Capsule().stroke(HushColor.accent(peer.profile.accent, alpha: 0.52), lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(HushTheme.chrome)
+        .overlay(alignment: .top) {
+            Rectangle().fill(HushTheme.line).frame(height: 1)
+        }
+    }
+
+    private var composerRow: some View {
         HStack(alignment: .bottom, spacing: 9) {
             Button {
                 if working { return }
@@ -335,6 +393,21 @@ struct ChatView: View {
                 Image(systemName: "paperclip")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(working ? HushTheme.muted2 : HushTheme.muted)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+
+            Button {
+                Task {
+                    if recorder.recording { return }
+                    let ok = await recorder.start()
+                    if !ok { session.error = "Microphone access is needed for voice notes." }
+                }
+            } label: {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(HushTheme.panel))
                     .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
@@ -660,9 +733,11 @@ struct Bubble: View {
                     .padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
+            } else if message.attachment_type == "audio" {
+                VoiceBubble(url: url, seconds: message.attachment_meta?.duration, tint: accent)
             } else {
                 Link(destination: url) {
-                    Text(message.attachment_type == "video" ? "🎥 Video" : "🎤 Voice note")
+                    Text("🎥 Video")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(HushTheme.text)
                         .padding(.horizontal, 11)

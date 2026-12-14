@@ -39,6 +39,7 @@ targets:
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        NSMicrophoneUsageDescription: Hush uses the microphone for voice notes and calls.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
 schemes:

@@ -227,6 +227,47 @@ final class API {
         return m
     }
 
+    // MARK: - videos
+
+    struct VideoRow: Codable {
+        let id: String
+        var owner: String? = nil
+        var video_url: String? = nil
+        var caption: String? = nil
+        var created_at: String? = nil
+    }
+
+    struct PairRow: Codable {
+        let video_id: String
+        let user_id: String
+    }
+
+    func videos(token: String) async throws -> [VideoRow] {
+        let data = try await call("rest/v1/videos", "select=*&order=created_at.desc&limit=60", token: token)
+        return try decode([VideoRow].self, data)
+    }
+
+    func videoPairs(table: String, ids: [String], token: String) async throws -> [PairRow] {
+        if ids.isEmpty { return [] }
+        let list = ids.joined(separator: ",")
+        let data = try await call("rest/v1/" + table, "select=video_id,user_id&video_id=in.(\(list))", token: token)
+        return try decode([PairRow].self, data)
+    }
+
+    func addVideoPair(table: String, videoId: String, userId: String, token: String) async throws {
+        _ = try await post("rest/v1/" + table, ["video_id": videoId, "user_id": userId], token: token, prefer: "return=minimal")
+    }
+
+    func removeVideoPair(table: String, videoId: String, userId: String, token: String) async throws {
+        _ = try await call("rest/v1/" + table, "video_id=eq.\(videoId)&user_id=eq.\(userId)", method: "DELETE", token: token)
+    }
+
+    func postVideo(owner: String, url: String, caption: String?, token: String) async throws {
+        var payload: [String: Any] = ["owner": owner, "video_url": url, "audience": "friends"]
+        if let caption, !caption.isEmpty { payload["caption"] = caption }
+        _ = try await post("rest/v1/videos", payload, token: token, prefer: "return=minimal")
+    }
+
     // MARK: - presence and typing
 
     func presences(ids: [String], token: String) async throws -> [Presence] {

@@ -785,6 +785,112 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: - voice notes
+
+    func sendVoice(_ data: Data, duration: Int) async {
+        guard let uid = me?.id, let peer = openPeer else { return }
+        if Session.demoMode { return }
+        do {
+            let t = try await token()
+            let path = "\(uid)/voice-\(Int(Date().timeIntervalSince1970)).m4a"
+            let url = try await API.shared.uploadMedia(path: path, data: data, contentType: "audio/mp4", token: t)
+            let m = try await API.shared.sendAttachment(
+                me: uid,
+                peer: peer,
+                url: url,
+                type: "audio",
+                caption: nil,
+                meta: ["duration": duration],
+                replyTo: replyTo?.id,
+                token: t
+            )
+            if openPeer == peer, !chatMessages.contains(where: { $0.id == m.id }) {
+                chatMessages.append(m)
+            }
+            lastByPeer[peer] = m
+            replyTo = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - videos
+
+    func loadVideos() async -> [VideoItem] {
+        guard !Session.demoMode else { return [] }
+        do {
+            let t = try await token()
+            let rows = try await API.shared.videos(token: t)
+            let ids = rows.map { $0.id }
+            let likes = try await API.shared.videoPairs(table: "video_likes", ids: ids, token: t)
+            let saves = try await API.shared.videoPairs(table: "video_saves", ids: ids, token: t)
+            let uid = me?.id ?? ""
+            var items: [VideoItem] = []
+            for row in rows {
+                guard let owner = row.owner, let raw = row.video_url else { continue }
+                var item = VideoItem(id: row.id, owner: owner, url: raw, caption: row.caption, created_at: row.created_at)
+                item.likes = likes.filter { $0.video_id == row.id }.count
+                item.saves = saves.filter { $0.video_id == row.id }.count
+                item.liked = likes.contains { $0.video_id == row.id && $0.user_id == uid }
+                item.saved = saves.contains { $0.video_id == row.id && $0.user_id == uid }
+                items.append(item)
+            }
+            return items
+        } catch {
+            return []
+        }
+    }
+
+    func toggleVideoLike(_ item: VideoItem) async -> VideoItem {
+        var next = item
+        next.liked.toggle()
+        next.likes = max(0, next.likes + (next.liked ? 1 : -1))
+        guard let uid = me?.id, !Session.demoMode else { return next }
+        do {
+            let t = try await token()
+            if next.liked {
+                try await API.shared.addVideoPair(table: "video_likes", videoId: item.id, userId: uid, token: t)
+            } else {
+                try await API.shared.removeVideoPair(table: "video_likes", videoId: item.id, userId: uid, token: t)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+        return next
+    }
+
+    func toggleVideoSave(_ item: VideoItem) async -> VideoItem {
+        var next = item
+        next.saved.toggle()
+        next.saves = max(0, next.saves + (next.saved ? 1 : -1))
+        guard let uid = me?.id, !Session.demoMode else { return next }
+        do {
+            let t = try await token()
+            if next.saved {
+                try await API.shared.addVideoPair(table: "video_saves", videoId: item.id, userId: uid, token: t)
+            } else {
+                try await API.shared.removeVideoPair(table: "video_saves", videoId: item.id, userId: uid, token: t)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+        return next
+    }
+
+    func postVideo(_ data: Data, caption: String) async -> Bool {
+        guard let uid = me?.id, !Session.demoMode else { return false }
+        do {
+            let t = try await token()
+            let path = "\(uid)/video-\(Int(Date().timeIntervalSince1970)).mp4"
+            let url = try await API.shared.uploadMedia(path: path, data: data, contentType: "video/mp4", token: t)
+            try await API.shared.postVideo(owner: uid, url: url, caption: caption, token: t)
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
     // MARK: - settings
 
     func setAppTheme(_ name: String) {

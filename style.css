@@ -466,3 +466,19 @@ h1,h2,p{margin:0}
 .theme-pick.is-on .theme-swatch{outline:2px solid var(--accent);outline-offset:2px}
 .theme-swatch i{position:absolute;left:6px;right:6px;height:6px;border-radius:3px;top:8px}
 .theme-swatch b{position:absolute;left:6px;right:6px;height:6px;border-radius:3px;bottom:8px;opacity:.5}
+
+/* ---- minimised call window ---- */
+.call-overlay.is-mini{inset:auto;right:12px;bottom:calc(env(safe-area-inset-bottom) + 78px);width:112px;height:150px;
+  border-radius:18px;padding:0;display:block;background:#0c0c11;border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 14px 34px rgba(0,0,0,.55);overflow:hidden;z-index:95;touch-action:none;cursor:grab}
+.call-overlay.is-mini .call-head{position:absolute;inset:0;margin:0;justify-content:center;gap:6px;padding:10px}
+.call-overlay.is-mini .call-avatar{width:52px;height:52px;font-size:24px}
+.call-overlay.is-mini .call-meta b{font-size:11.5px;line-height:1.2;text-align:center}
+.call-overlay.is-mini .call-meta i,.call-overlay.is-mini .call-ice{display:none}
+.call-overlay.is-mini .call-bar{position:absolute;right:5px;bottom:5px;display:block;padding:0}
+.call-overlay.is-mini .call-round:not(.is-end){display:none}
+.call-overlay.is-mini .call-round.is-end{width:32px;height:32px;font-size:14px}
+.call-overlay.is-mini .call-local{display:none}
+.call-overlay.is-mini .call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1;z-index:0}
+.call-overlay.is-mini .call-head{z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.55))}
+.call-overlay.is-mini .call-sound,.call-overlay.is-mini .call-incoming{display:none}

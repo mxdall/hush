@@ -1454,7 +1454,7 @@ function stopRing() {
   if (navigator.vibrate) { try { navigator.vibrate(0); } catch {} }
 }
 
-const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
+const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false, connected: false };
 
 function ensureCallButtons() {
   const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
@@ -1701,13 +1701,16 @@ function makePC() {
     const st = pc.connectionState;
     if (st === 'connected') {
       clearTimeout(Call.timer);
+      Call.connected = true;
       setCallState('Connected');
       setCallIce('');
       const retry = document.getElementById('call-retry');
       if (retry) retry.hidden = true;
       playRemote();
     }
-    else if (st === 'connecting') setCallState('Connecting…');
+    /* a camera switched on mid-call renegotiates, which can dip the connection
+       back to 'connecting'; never relabel a call that is already up */
+    else if (st === 'connecting') setCallState(Call.connected ? 'Connected' : 'Connecting…');
     else if (st === 'disconnected') setCallState('Reconnecting…');
     else if (st === 'failed') setCallState('Could not connect');
     else if (st === 'closed') setCallState('Call ended');
@@ -1779,7 +1782,7 @@ async function handleOffer(payload) {
       Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: ans.type, sdp: ans.sdp } });
       const recv = Call.pc.getReceivers().map((r) => r.track && r.track.kind);
       console.log('hush renegotiate: answered, receivers', JSON.stringify(recv));
-      setCallState(Call.pc.connectionState === 'connected' ? 'Connected' : 'Connecting…');
+      setCallState(Call.connected || Call.pc.connectionState === 'connected' ? 'Connected' : 'Connecting…');
     } catch (err) { console.log('hush renegotiate failed', err && err.message); setCallState('Could not switch to video'); }
     return;
   }

@@ -1157,6 +1157,25 @@ function oneBubble(m, st, opts) {
   return out.join('');
 }
 
+/* iOS Safari sizes fixed elements to the layout viewport, which is not the
+   visible area once the toolbar collapses or the keyboard opens. Match the
+   real visible height so the tab bar always sits on the bottom edge. */
+function fitShell() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  const vv = window.visualViewport;
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  if (h > 0) app.style.height = h + 'px';
+  app.style.top = (vv ? Math.round(vv.offsetTop) : 0) + 'px';
+}
+window.addEventListener('resize', fitShell);
+window.addEventListener('orientationchange', () => setTimeout(fitShell, 120));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fitShell(); });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitShell);
+  window.visualViewport.addEventListener('scroll', fitShell);
+}
+
 function pinBottom() {
   const sc = $('#thread-scroll');
   if (!sc || sc.offsetParent === null) return;
@@ -3554,6 +3573,7 @@ async function consumeOAuthHash() {
 }
 
 async function afterAuth() {
+  fitShell();
   await loadMe();
   await loadIdentities();
   await loadShouts();
@@ -3597,4 +3617,5 @@ async function init() {
   }
 }
 
+fitShell();
 init();

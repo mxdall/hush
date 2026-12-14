@@ -624,3 +624,18 @@ h1,h2,p{margin:0}
 .role-badge.is-tester{background:linear-gradient(135deg,#ffd76a,#c9971b);color:#1c1400;box-shadow:0 2px 12px rgba(255,215,106,.55)}
 .pcard.is-tester{box-shadow:0 0 0 1px rgba(255,215,106,.55),0 22px 60px -30px rgba(255,215,106,.7)}
 .pcard.is-tester .pcard-banner{background-image:linear-gradient(135deg,rgba(255,215,106,.45),rgba(120,80,0,.15))}
+
+/* ---- owner perks: announcement, wave, featured, owner bubbles ---- */
+.notice-bar{display:flex;align-items:center;gap:9px;margin:8px 14px 4px;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(224,27,36,.22),rgba(224,27,36,.08));border:1px solid rgba(224,27,36,.45);font-size:13px;font-weight:600;line-height:1.35}
+.notice-crown{font-size:15px}
+#wave{position:fixed;inset:0;z-index:9999;pointer-events:none;display:grid;place-items:center;overflow:hidden}
+.wave-band{position:absolute;inset:-20%;background:radial-gradient(circle at 50% 50%,rgba(224,27,36,.55),rgba(224,27,36,.15) 45%,transparent 70%);transform:scale(0);opacity:0}
+#wave.is-on .wave-band{animation:wavePulse 1.6s ease-out forwards}
+.wave-text{position:relative;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:.14em;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);opacity:0;transform:translateY(10px)}
+#wave.is-on .wave-text{animation:waveText 4.2s ease forwards}
+.wave-text span{font-size:24px}
+@keyframes wavePulse{0%{transform:scale(0);opacity:.9}60%{transform:scale(1.6);opacity:.5}100%{transform:scale(2.4);opacity:0}}
+@keyframes waveText{0%{opacity:0;transform:translateY(12px)}15%{opacity:1;transform:translateY(0)}80%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+.video-feat{position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 16px);background:linear-gradient(135deg,#ffd76a,#c9971b);color:#1c1400;font-size:10px;font-weight:900;letter-spacing:.1em;padding:4px 9px;border-radius:999px;z-index:4}
+.bubble.from-owner{box-shadow:0 0 0 1px rgba(224,27,36,.6),0 10px 30px -16px rgba(224,27,36,.8)}
+.bubble.from-owner .bubble-text::before{content:"\ud83d\udc51 ";font-size:11px}

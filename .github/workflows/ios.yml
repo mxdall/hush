@@ -12,8 +12,18 @@ permissions:
   contents: write
 
 jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "workflow ok on ubuntu"
+
   build:
-    runs-on: macos-15-intel
+    needs: probe
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-26-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +50,7 @@ jobs:
           xcodebuild -project Hush.xcodeproj -target Hush -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | tail -80
+            build 2>&1 | tee build.log | tail -100
 
       - name: Package IPA
         run: |
@@ -69,11 +79,12 @@ jobs:
           git add ios/last-build.log
           git commit -m "ci: last build log [skip ci]"
           git push
+          exit 1
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Hush-ipa
+          name: Hush-ipa-${{ matrix.runner }}
           path: ios/out/Hush.ipa
           if-no-files-found: error
 

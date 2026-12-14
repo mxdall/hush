@@ -46,6 +46,33 @@ function nameOf(p) {
 }
 
 /* nickname for a friend, stored per account so it follows him to another device */
+const APP_THEMES = [
+  ['midnight', 'Midnight', '#0a0a0c', '#14141a'], ['slate', 'Slate', '#101216', '#1a1e24'],
+  ['ocean', 'Ocean', '#081420', '#0e2130'], ['forest', 'Forest', '#08150f', '#0e2418'],
+  ['violet', 'Violet', '#0f0a1c', '#1a1230'], ['rose', 'Rose', '#170b12', '#26131f'],
+  ['sunset', 'Sunset', '#170f0a', '#271a12'], ['mono', 'Mono', '#000000', '#101010'],
+  ['light', 'Light', '#f7f7fa', '#ffffff'], ['ice', 'Ice', '#eef3f8', '#ffffff'],
+  ['paper', 'Paper', '#f6f1e7', '#fffdf7'],
+];
+
+function applyAppTheme(name) {
+  const t = name || 'midnight';
+  document.documentElement.setAttribute('data-theme', t);
+  const pick = document.getElementById('theme-row');
+  if (pick) pick.querySelectorAll('[data-theme-pick]').forEach((b) => {
+    b.classList.toggle('is-on', b.getAttribute('data-theme-pick') === t);
+  });
+}
+
+async function setAppTheme(name) {
+  S.appTheme = name;
+  applyAppTheme(name);
+  const { error } = await db.from('profiles').update({ app_theme: name }).eq('id', S.me.id);
+  if (error) { toast('Could not save the theme.'); return; }
+  S.me.app_theme = name;
+  toast('Theme applied');
+}
+
 const CHAT_BGS = [
   ['', 'Default'], ['dusk', 'Dusk'], ['mint', 'Mint'], ['sand', 'Sand'], ['rose', 'Rose'], ['midnight', 'Midnight'],
   ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['forest', 'Forest'], ['candy', 'Candy'], ['mono', 'Mono'],
@@ -504,6 +531,8 @@ function renderAll() {
 function renderMe() {
   if (S.me) {
     if (!S.myStatus) S.myStatus = S.me.presence || 'online';
+    if (!S.appTheme) S.appTheme = S.me.app_theme || 'midnight';
+    applyAppTheme(S.appTheme);
     if (!S.presenceChannel) joinPresence();
     if (!S.callWatch) watchIncomingCalls();
   }
@@ -632,7 +661,16 @@ function renderProfile() {
     <div class="status-picker" id="status-picker">${STATUS_CHOICES.map(([k, l]) =>
       `<button class="status-chip${k === cur ? ' is-on' : ''}" data-set-status="${k}"><i class="dot is-${k}"></i>${l}</button>`).join('')}</div>
   </div>`;
-  $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '') + picker;
+  const themeCur = S.appTheme || (S.me && S.me.app_theme) || 'midnight';
+  const themeBlock = `<div class="status-block">
+    <p class="status-label">App theme</p>
+    <div class="theme-row" id="theme-row">${APP_THEMES.map(([k, label, bg, panel]) =>
+      `<button class="theme-pick${k === themeCur ? ' is-on' : ''}" data-theme-pick="${k}">
+         <span class="theme-swatch" style="background:${bg}"><i style="background:${panel}"></i><b style="background:${panel}"></b></span>
+         <span>${label}</span>
+       </button>`).join('')}</div>
+  </div>`;
+  $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '') + picker + themeBlock;
 }
 
 /* ---------------- render: thread ---------------- */
@@ -1853,7 +1891,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1865,6 +1903,7 @@ function wire() {
     else if (t.dataset.block) blockUser(t.dataset.block);
     else if (t.dataset.nickname) { $('#peek').hidden = true; openNicknameSheet(t.dataset.nickname); }
     else if (t.dataset.chatbg) { $('#peek').hidden = true; S.activePeer = t.dataset.chatbg; openBgSheet(); }
+    else if (t.dataset.themePick) setAppTheme(t.dataset.themePick);
     else if (t.dataset.unblock) unblockUser(t.dataset.unblock);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);

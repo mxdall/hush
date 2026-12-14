@@ -654,3 +654,12 @@ h1,h2,p{margin:0}
 .push-banner-text b{font-size:13.5px;font-weight:700}
 .push-banner-text span{font-size:12px;color:var(--muted);line-height:1.35}
 .push-dismiss{width:28px;height:28px;opacity:.6}
+
+/* ---------- message search ---------- */
+.search-panel{z-index:80;background:var(--bg)}
+.search-input{flex:1;min-width:0;height:38px;padding:0 14px;border-radius:11px;background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:15px;outline:none}
+.search-input::placeholder{color:var(--muted-2)}
+.search-hit{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:11px 14px;border-radius:12px;border-bottom:1px solid var(--line)}
+.search-hit:active{background:var(--panel)}
+.search-hit-who{font-size:12px;font-weight:700;color:var(--muted)}
+.search-hit-body{font-size:14.5px;color:var(--text);line-height:1.4;word-break:break-word}

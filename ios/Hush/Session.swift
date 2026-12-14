@@ -130,7 +130,7 @@ final class Session: ObservableObject {
 
     // MARK: - auth
 
-    func signIn(username rawUsername: String, password: String) async {
+    func signIn(username rawUsername: String, display: String = "", password: String) async {
         var u = rawUsername.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if u.hasPrefix("@") { u.removeFirst() }
         guard u.count >= 3 else {
@@ -148,7 +148,7 @@ final class Session: ObservableObject {
             do {
                 resp = try await API.shared.signIn(username: u, password: password)
             } catch let e as APIError where e.isInvalidCredentials {
-                resp = try await API.shared.signUp(username: u, password: password, display: u)
+                resp = try await API.shared.signUp(username: u, password: password, display: display.isEmpty ? u : display)
             }
             try adopt(resp)
             let t = try await token()

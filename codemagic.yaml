@@ -80,7 +80,7 @@ workflows:
             xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
             sleep 1
             xcrun simctl launch --console-pty "$DEVICE" com.mxdall.hush "$@" > "/tmp/app-$NAME.log" 2>&1 &
-            sleep 12
+            sleep 25
             xcrun simctl io "$DEVICE" screenshot "preview/$NAME.png"
             echo "----- console output for $NAME -----"
             tail -40 "/tmp/app-$NAME.log" 2>/dev/null || true

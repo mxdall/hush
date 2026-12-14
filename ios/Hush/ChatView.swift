@@ -11,12 +11,17 @@ struct ChatView: View {
     @FocusState private var typing: Bool
 
     @State private var pickerFor: String?
+    @State private var pickerFrame: CGRect = .zero
+    @State private var fingerX: CGFloat = 0
+    @State private var bubbleFrames: [String: CGRect] = [:]
+
     @State private var showPhotos = false
     @State private var pickingFile = false
     @State private var photoItem: PhotosPickerItem?
     @State private var working = false
+    @State private var showAttach = false
 
-    private static let reactionEmoji = ["❤️", "😂", "👍", "😮", "😢", "🔥"]
+    static let reactionEmoji = ["❤️", "😂", "👍", "😮", "😢", "🔥"]
 
     private enum Row: Identifiable {
         case day(Int, String)
@@ -56,6 +61,9 @@ struct ChatView: View {
         .onDisappear {
             session.closeChat()
         }
+        .onChange(of: session.replyTo?.id) { _ in
+            if session.replyTo != nil { typing = true }
+        }
         .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { item in
             handlePhoto(item)
@@ -91,8 +99,9 @@ struct ChatView: View {
                                     session.chatMessages.first(where: { $0.id == id })
                                 },
                                 reactions: session.reactionRows(for: message),
-                                onLongPress: { pickerFor = message.id },
-                                onChip: { emoji in session.toggleReaction(message.id, emoji: emoji) }
+                                onSlideStart: { slideStart(message.id) },
+                                onSlideMove: { point in fingerX = point.x },
+                                onSlideEnd: { point in slideEnd(message.id, at: point) }
                             )
                             .padding(.top, gap ? 9 : 0)
                             .id(message.id)
@@ -113,6 +122,9 @@ struct ChatView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 16)
                 .padding(.bottom, 8)
+            }
+            .onPreferenceChange(BubbleFrameKey.self) { frames in
+                bubbleFrames = frames
             }
             .onAppear {
                 proxy.scrollTo("bottom", anchor: .bottom)
@@ -163,42 +175,82 @@ struct ChatView: View {
         }
     }
 
-    // MARK: - reaction picker
+    // MARK: - reaction picker, anchored to the bubble
+
+    private var pillWidth: CGFloat {
+        CGFloat(Self.reactionEmoji.count + 1) * 40 + 12
+    }
+
+    private var pillOriginX: CGFloat {
+        let screen = UIScreen.main.bounds.width
+        return min(max(pickerFrame.midX - pillWidth / 2, 8), screen - pillWidth - 8)
+    }
+
+    private var selectedIndex: Int? {
+        let local = fingerX - pillOriginX - 6
+        guard local >= 0 else { return nil }
+        let index = Int(local / 40)
+        return (0...Self.reactionEmoji.count).contains(index) ? index : nil
+    }
 
     @ViewBuilder private var reactionPicker: some View {
-        if let id = pickerFor {
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(0.001)
-                    .ignoresSafeArea()
-                    .onTapGesture { pickerFor = nil }
-
+        if pickerFor != nil {
+            GeometryReader { geo in
                 HStack(spacing: 2) {
-                    ForEach(Self.reactionEmoji, id: \.self) { emoji in
-                        Button {
-                            session.toggleReaction(id, emoji: emoji)
-                            pickerFor = nil
-                        } label: {
-                            Text(emoji)
-                                .font(.system(size: 22))
-                                .frame(width: 40, height: 40)
-                        }
-                    }
-                    Button {
-                        session.replyTo = session.chatMessages.first(where: { $0.id == id })
-                        pickerFor = nil
-                    } label: {
-                        Text("↩")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundColor(HushTheme.muted)
+                    ForEach(0..<Self.reactionEmoji.count, id: \.self) { index in
+                        Text(Self.reactionEmoji[index])
+                            .font(.system(size: 22))
                             .frame(width: 40, height: 40)
+                            .background(
+                                Circle().fill(selectedIndex == index ? Color.white.opacity(0.16) : Color.clear)
+                            )
+                            .scaleEffect(selectedIndex == index ? 1.25 : 1)
                     }
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 16))
+                        .foregroundColor(selectedIndex == Self.reactionEmoji.count ? HushTheme.text : HushTheme.muted)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle().fill(selectedIndex == Self.reactionEmoji.count ? Color.white.opacity(0.16) : Color.clear)
+                        )
+                        .scaleEffect(selectedIndex == Self.reactionEmoji.count ? 1.15 : 1)
                 }
                 .padding(6)
-                .background(Capsule().fill(HushTheme.panel2.opacity(0.97)))
+                .background(Capsule().fill(HushTheme.panel2.opacity(0.98)))
                 .overlay(Capsule().stroke(HushTheme.line2, lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.55), radius: 16, x: 0, y: 8)
-                .padding(.bottom, 78)
+                .shadow(color: Color.black.opacity(0.6), radius: 18, x: 0, y: 10)
+                .frame(width: pillWidth)
+                .position(
+                    x: pillOriginX + pillWidth / 2,
+                    y: max(pickerFrame.minY - 34, 80)
+                )
+                .animation(.easeOut(duration: 0.12), value: selectedIndex)
             }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func slideStart(_ id: String) {
+        guard let frame = bubbleFrames[id] else { return }
+        pickerFrame = frame
+        fingerX = frame.midX
+        withAnimation(.easeOut(duration: 0.12)) {
+            pickerFor = id
+        }
+    }
+
+    private func slideEnd(_ id: String, at point: CGPoint) {
+        fingerX = point.x
+        if let index = selectedIndex {
+            if index < Self.reactionEmoji.count {
+                session.toggleReaction(id, emoji: Self.reactionEmoji[index])
+            } else {
+                session.replyTo = session.chatMessages.first(where: { $0.id == id })
+            }
+        }
+        withAnimation(.easeOut(duration: 0.1)) {
+            pickerFor = nil
         }
     }
 
@@ -298,8 +350,6 @@ struct ChatView: View {
         }
     }
 
-    @State private var showAttach = false
-
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -385,6 +435,14 @@ struct ChatView: View {
     }
 }
 
+struct BubbleFrameKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct Bubble: View {
     let message: Message
     let mine: Bool
@@ -392,8 +450,9 @@ struct Bubble: View {
     let accent: String?
     let quoted: Message?
     let reactions: [ReactionChip]
-    let onLongPress: () -> Void
-    let onChip: (String) -> Void
+    let onSlideStart: () -> Void
+    let onSlideMove: (CGPoint) -> Void
+    let onSlideEnd: (CGPoint) -> Void
 
     private var text: String {
         (message.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -421,7 +480,33 @@ struct Bubble: View {
                     .background(shape.fill(mine ? HushColor.mix(accent, into: HushColor.base17, 0.30) : HushTheme.panel2))
                     .overlay(shape.stroke(mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line, lineWidth: 1))
                     .contentShape(shape)
-                    .onLongPressGesture(minimumDuration: 0.35) { onLongPress() }
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: BubbleFrameKey.self,
+                                value: [message.id: geo.frame(in: .global)]
+                            )
+                        }
+                    )
+                    .gesture(
+                        LongPressGesture(minimumDuration: 0.26)
+                            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                            .onChanged { value in
+                                switch value {
+                                case .first(true):
+                                    onSlideStart()
+                                case .second(true, let drag?):
+                                    onSlideMove(drag.location)
+                                default:
+                                    break
+                                }
+                            }
+                            .onEnded { value in
+                                if case .second(true, let drag?) = value {
+                                    onSlideEnd(drag.location)
+                                }
+                            }
+                    )
 
                 if !reactions.isEmpty {
                     chipStrip
@@ -558,27 +643,23 @@ struct Bubble: View {
     private var chipStrip: some View {
         HStack(spacing: 5) {
             ForEach(reactions) { item in
-                Button {
-                    onChip(item.emoji)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(item.emoji)
-                            .font(.system(size: 12.5))
-                        if item.count > 1 {
-                            Text("\(item.count)")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(HushTheme.muted)
-                        }
+                HStack(spacing: 4) {
+                    Text(item.emoji)
+                        .font(.system(size: 12.5))
+                    if item.count > 1 {
+                        Text("\(item.count)")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(HushTheme.muted)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        Capsule().fill(item.mine ? HushColor.accent(accent, alpha: 0.26) : Color.white.opacity(0.07))
-                    )
-                    .overlay(
-                        Capsule().stroke(item.mine ? HushColor.accent(accent, alpha: 0.58) : HushTheme.line2, lineWidth: 1)
-                    )
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(item.mine ? HushColor.accent(accent, alpha: 0.26) : Color.white.opacity(0.07))
+                )
+                .overlay(
+                    Capsule().stroke(item.mine ? HushColor.accent(accent, alpha: 0.58) : HushTheme.line2, lineWidth: 1)
+                )
             }
         }
     }

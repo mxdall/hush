@@ -73,6 +73,8 @@ function fmtDay(iso) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'long' });
 }
 
+const RINGS = [['none', 'None'], ['glow', 'Glow'], ['dash', 'Dashed'], ['thick', 'Bold'], ['double', 'Double']];
+const BANNERS = ['aurora', 'sunset', 'ocean', 'forest', 'candy', 'mono'];
 const STATUS_LABEL = { online: 'Online', away: 'Away', dnd: 'Do not disturb', offline: 'Offline' };
 const STATUS_CHOICES = [['online', 'Online'], ['away', 'Away'], ['dnd', 'Do not disturb'], ['offline', 'Appear offline']];
 
@@ -90,7 +92,7 @@ function avatarHTML(p, cls = 'av-46', withDot = false) {
   const inner = p && p.avatar_url
     ? `<img src="${esc(p.avatar_url)}" alt="" loading="lazy">`
     : esc((p && p.avatar_emoji) || '🙂');
-  const av = `<span class="av ${cls}" style="--accent:${esc(accent)}">${inner}</span>`;
+  const av = `<span class="av ${cls} ring-${esc((p && p.ring) || 'none')}" style="--accent:${esc(accent)}">${inner}</span>`;
   if (!withDot || !p || !p.id) return av;
   const st = statusOf(p.id);
   return `<span class="av-wrap">${av}<i class="dot is-${st}" data-status-of="${esc(p.id)}" title="${STATUS_LABEL[st]}"></i></span>`;
@@ -153,6 +155,7 @@ function profileCardHTML(p, opts = {}) {
   const bannerStyle = p.banner_url
     ? `--accent:${accent};background-image:url('${esc(p.banner_url)}')`
     : `--accent:${accent}`;
+  const bannerClass = p.banner_url ? '' : ' style-' + esc(p.banner_style || 'aurora');
   const av = p.avatar_url
     ? `<img src="${esc(p.avatar_url)}" alt="">`
     : esc(p.avatar_emoji || '🙂');
@@ -163,9 +166,9 @@ function profileCardHTML(p, opts = {}) {
     chips.push(`<a class="pill pill-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(p.link.replace(/^https?:\/\//i, ''))}</a>`);
   }
   return `<div class="pcard">
-    <div class="pcard-banner" style="${bannerStyle}"></div>
+    <div class="pcard-banner${bannerClass}" style="${bannerStyle}"></div>
     <div class="pcard-body">
-      <div class="pcard-av">${av}</div>
+      <div class="pcard-av ring-${esc(p.ring || 'none')}">${av}</div>
       <div class="pcard-name">${esc(nameOf(p))}</div>
       <div class="pcard-handle">@${esc(p.username)}</div>
       ${p.bio ? `<div class="pcard-bio">${esc(p.bio)}</div>` : ''}
@@ -927,7 +930,9 @@ function openEditor() {
     accent: S.me.accent || '#ffb86b',
     avatar_emoji: S.me.avatar_emoji || '🙂',
     avatar_url: S.me.avatar_url || '',
-    banner_url: S.me.banner_url || ''
+    banner_url: S.me.banner_url || '',
+    ring: S.me.ring || 'none',
+    banner_style: S.me.banner_style || 'aurora'
   };
   $('#edit-display').value = S.draft.display_name;
   $('#edit-username').value = S.draft.username;
@@ -948,6 +953,16 @@ function renderEditorPicks() {
   ).join('');
   $('#swatch-row').innerHTML = SWATCHES.map((c) =>
     `<button class="swatch ${S.draft.accent.toLowerCase() === c.toLowerCase() ? 'is-on' : ''}" style="background:${esc(c)}" data-swatch="${esc(c)}" aria-label="${esc(c)}"></button>`
+  ).join('');
+  const ringRow = $('#ring-row');
+  if (ringRow) ringRow.innerHTML = RINGS.map(([k, label]) =>
+    `<button class="ring-pick ${(S.draft.ring || 'none') === k ? 'is-on' : ''}" data-ring="${k}">
+       <span class="av av-34 ring-${k}" style="--accent:${esc(S.draft.accent || '#ffb86b')}">${esc(S.draft.avatar_emoji || '🙂')}</span>
+       <span>${label}</span>
+     </button>`).join('');
+  const bannerRow = $('#banner-row');
+  if (bannerRow) bannerRow.innerHTML = BANNERS.map((k) =>
+    `<button class="banner-pick ${(S.draft.banner_style || 'aurora') === k ? 'is-on' : ''}" data-banner="${k}" aria-label="${k}"><span class="banner-swatch style-${k}"></span></button>`
   ).join('');
 }
 
@@ -1065,7 +1080,9 @@ async function saveEditor() {
     accent: S.draft.accent,
     avatar_emoji: S.draft.avatar_emoji,
     avatar_url: S.draft.avatar_url || null,
-    banner_url: S.draft.banner_url || null
+    banner_url: S.draft.banner_url || null,
+    ring: S.draft.ring || 'none',
+    banner_style: S.draft.banner_style || 'aurora'
   };
   editorError('');
   if (!USERNAME_RE.test(draft.username)) { editorError('Usernames are 3-20 characters: lowercase letters, numbers, dots or underscores.'); return; }
@@ -1539,7 +1556,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1550,6 +1567,8 @@ function wire() {
     else if (t.dataset.remove) removeFriend(t.dataset.remove, t);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);
+    else if (t.dataset.ring) { S.draft.ring = t.dataset.ring; renderEditorPicks(); renderEditorPreview(); }
+    else if (t.dataset.banner) { S.draft.banner_style = t.dataset.banner; renderEditorPicks(); renderEditorPreview(); }
     else if (t.dataset.emoji) {
       S.draft.avatar_emoji = t.dataset.emoji;
       S.draft.avatar_url = '';

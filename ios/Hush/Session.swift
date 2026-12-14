@@ -44,6 +44,12 @@ final class Session: ObservableObject {
     static let demoMode = ProcessInfo.processInfo.arguments.contains("-hushDemo") || ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
     static let demoChat = ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
 
+    init() {
+        // The screenshot harness must not depend on the boot task finishing:
+        // seed the sample data before the first frame so no splash is captured.
+        if Session.demoMode { seedDemo() }
+    }
+
     // MARK: - boot
 
     func boot() async {

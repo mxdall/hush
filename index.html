@@ -9,7 +9,7 @@
 <meta name="description" content="Hush - quiet messages, saved for good." />
 <title>Hush</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='13' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="style.css?v=10" />
+<link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
 
@@ -152,6 +152,9 @@
     <div class="typing-indicator" id="typing-indicator" hidden><span></span><span></span><span></span></div>
   </div>
   <div class="composer" id="composer">
+    <button class="attach-btn" id="attach-btn" type="button" aria-label="Attach">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
     <textarea id="composer-input" rows="1" autocomplete="off" placeholder="Message" maxlength="4000"></textarea>
     <button class="send-btn" id="send-btn" type="button" aria-label="Send">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-6.2 16-2.6-6.2z"/></svg>
@@ -245,8 +248,25 @@
 
 <input type="file" id="file-input" accept="image/*" hidden />
 
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-panel">
+    <button class="sheet-opt" id="opt-media" type="button">Photo or video</button>
+    <button class="sheet-opt" id="opt-voice" type="button">Voice note</button>
+    <button class="sheet-opt sheet-cancel" id="opt-cancel" type="button">Cancel</button>
+  </div>
+</div>
+
+<div id="recbar" class="recbar" hidden>
+  <span class="rec-dot"></span>
+  <span class="rec-time" id="rec-time">0:00</span>
+  <button class="rec-btn rec-send" id="rec-stop" type="button">Send</button>
+  <button class="rec-btn" id="rec-cancel" type="button">Cancel</button>
+</div>
+
+<input type="file" id="media-input" accept="image/*,video/*" hidden />
+
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

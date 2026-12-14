@@ -65,7 +65,12 @@
     <section class="view" id="view-chats">
       <header class="topbar">
         <h1 class="topbar-title">Hush</h1>
-        <button class="avatar-btn" id="me-avatar" aria-label="Your profile"></button>
+        <span class="topbar-right">
+          <button class="icon-btn" id="new-group-btn" aria-label="New group">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M17 8v6M14 11h6"/></svg>
+          </button>
+          <button class="avatar-btn" id="me-avatar" aria-label="Your profile"></button>
+        </span>
       </header>
       <div class="scroll">
         <ul class="rows" id="chat-list"></ul>
@@ -286,6 +291,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=47"></script>
+<script type="module" src="app.js?v=48"></script>
 </body>
 </html>

@@ -2277,7 +2277,8 @@ function wire() {
 
   $$('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
   $('#me-avatar').addEventListener('click', () => setTab('profile'));
-  $('#new-group-btn').addEventListener('click', openNewGroupSheet);
+  const ngb = $('#new-group-btn');
+  if (ngb) ngb.addEventListener('click', openNewGroupSheet);
   $('#signout-btn').addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 

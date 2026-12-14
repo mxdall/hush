@@ -73,12 +73,79 @@ function fmtDay(iso) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'long' });
 }
 
-function avatarHTML(p, cls = 'av-46') {
+const STATUS_LABEL = { online: 'Online', away: 'Away', dnd: 'Do not disturb', offline: 'Offline' };
+const STATUS_CHOICES = [['online', 'Online'], ['away', 'Away'], ['dnd', 'Do not disturb'], ['offline', 'Appear offline']];
+
+function statusOf(uid) {
+  if (!uid || !S.me) return 'offline';
+  if (uid === S.me.id) return S.myStatus || 'online';
+  const manual = (S.profiles.get(uid) || {}).presence || 'online';
+  if (manual === 'offline') return 'offline';
+  if (!S.online || !S.online.has(uid)) return 'offline';
+  return manual === 'dnd' ? 'dnd' : manual === 'away' ? 'away' : 'online';
+}
+
+function avatarHTML(p, cls = 'av-46', withDot = false) {
   const accent = (p && p.accent) || '#ffb86b';
   const inner = p && p.avatar_url
     ? `<img src="${esc(p.avatar_url)}" alt="" loading="lazy">`
     : esc((p && p.avatar_emoji) || '🙂');
-  return `<span class="av ${cls}" style="--accent:${esc(accent)}">${inner}</span>`;
+  const av = `<span class="av ${cls}" style="--accent:${esc(accent)}">${inner}</span>`;
+  if (!withDot || !p || !p.id) return av;
+  const st = statusOf(p.id);
+  return `<span class="av-wrap">${av}<i class="dot is-${st}" data-status-of="${esc(p.id)}" title="${STATUS_LABEL[st]}"></i></span>`;
+}
+
+/* presence: who is actually connected right now */
+function joinPresence() {
+  if (!S.me) return;
+  if (S.presenceChannel) { try { db.removeChannel(S.presenceChannel); } catch {} }
+  S.online = new Set();
+  const ch = db.channel('hush-presence', { config: { presence: { key: S.me.id } } });
+  ch.on('presence', { event: 'sync' }, () => {
+    S.online = new Set(Object.keys(ch.presenceState() || {}));
+    refreshStatusDots();
+  });
+  ch.subscribe(async (status) => {
+    if (status !== 'SUBSCRIBED') return;
+    if (S.myStatus === 'offline') { try { await ch.untrack(); } catch {} }
+    else { try { await ch.track({ user_id: S.me.id, at: Date.now() }); } catch {} }
+  });
+  S.presenceChannel = ch;
+}
+
+function refreshStatusDots() {
+  document.querySelectorAll('[data-status-of]').forEach((el) => {
+    const st = statusOf(el.getAttribute('data-status-of'));
+    el.className = 'dot is-' + st;
+    el.title = STATUS_LABEL[st];
+  });
+  const hdr = $('#thread-status');
+  if (hdr && S.activePeer) {
+    const st = statusOf(S.activePeer);
+    hdr.textContent = STATUS_LABEL[st];
+    hdr.className = 'thread-status is-' + st;
+  }
+  const pick = $('#status-picker');
+  if (pick) {
+    pick.querySelectorAll('[data-set-status]').forEach((b) => {
+      b.classList.toggle('is-on', b.getAttribute('data-set-status') === (S.myStatus || 'online'));
+    });
+  }
+}
+
+async function setStatus(st) {
+  const prev = S.myStatus;
+  S.myStatus = st;
+  if (S.me) S.me.presence = st;
+  refreshStatusDots();
+  const ch = S.presenceChannel;
+  if (ch) {
+    try { if (st === 'offline') await ch.untrack(); else await ch.track({ user_id: S.me.id, at: Date.now() }); } catch {}
+  }
+  const { error } = await db.from('profiles').update({ presence: st }).eq('id', S.me.id);
+  if (error) { S.myStatus = prev; refreshStatusDots(); toast('Could not change your status.'); return; }
+  toast(st === 'offline' ? 'You appear offline' : 'Status set to ' + STATUS_LABEL[st].toLowerCase());
 }
 
 function profileCardHTML(p, opts = {}) {
@@ -276,6 +343,10 @@ function renderAll() {
 }
 
 function renderMe() {
+  if (S.me) {
+    if (!S.myStatus) S.myStatus = S.me.presence || 'online';
+    if (!S.presenceChannel) joinPresence();
+  }
   const btn = $('#me-avatar');
   btn.innerHTML = S.me && S.me.avatar_url
     ? `<img src="${esc(S.me.avatar_url)}" alt="">`
@@ -300,7 +371,7 @@ function renderChats() {
     const preview = last ? previewFor(last) : 'Say something';
     return `<li>
       <button class="row" data-open-thread="${esc(id)}">
-        ${avatarHTML(p, 'av-52')}
+        ${avatarHTML(p, 'av-52', true)}
         <span class="row-main">
           <span class="row-top">
             <span class="row-name">${esc(nameOf(p))}</span>
@@ -336,7 +407,7 @@ function renderFriends() {
   $('#request-list').innerHTML = incoming.map((f) => {
     const p = S.profiles.get(f.requester) || {};
     return `<li class="row">
-      ${avatarHTML(p, 'av-46')}
+      ${avatarHTML(p, 'av-46', true)}
       <span class="row-main">
         <span class="row-name">${esc(nameOf(p))}</span>
         <span class="row-sub">@${esc(p.username || '')}</span>
@@ -352,7 +423,7 @@ function renderFriends() {
   $('#sent-list').innerHTML = outgoing.map((f) => {
     const p = S.profiles.get(f.addressee) || {};
     return `<li class="row">
-      ${avatarHTML(p, 'av-46')}
+      ${avatarHTML(p, 'av-46', true)}
       <span class="row-main">
         <span class="row-name">${esc(nameOf(p))}</span>
         <span class="row-sub">Waiting for them to accept</span>
@@ -363,7 +434,7 @@ function renderFriends() {
 
   $('#friend-list').innerHTML = friends.map(({ p }) => `<li>
       <button class="row" data-open-thread="${esc(p.id)}">
-        ${avatarHTML(p, 'av-46')}
+        ${avatarHTML(p, 'av-46', true)}
         <span class="row-main">
           <span class="row-name">${esc(nameOf(p))}</span>
           <span class="row-sub">@${esc(p.username)}</span>
@@ -375,7 +446,13 @@ function renderFriends() {
 }
 
 function renderProfile() {
-  $('#profile-card').innerHTML = S.me ? profileCardHTML(S.me) : '';
+  const cur = S.myStatus || 'online';
+  const picker = `<div class="status-block">
+    <p class="status-label">Status</p>
+    <div class="status-picker" id="status-picker">${STATUS_CHOICES.map(([k, l]) =>
+      `<button class="status-chip${k === cur ? ' is-on' : ''}" data-set-status="${k}"><i class="dot is-${k}"></i>${l}</button>`).join('')}</div>
+  </div>`;
+  $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '') + picker;
 }
 
 /* ---------------- render: thread ---------------- */
@@ -465,7 +542,8 @@ function renderThread() {
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
   $('#thread-name').textContent = nameOf(peer);
-  $('#thread-handle').textContent = '@' + peer.username;
+  const pst = statusOf(S.activePeer);
+  $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';
 
   const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const st = { lastDay: '', lastSender: '', lastTime: 0 };
@@ -772,7 +850,7 @@ async function runSearch(q) {
     if (f && f.status === 'accepted') action = `<span class="mini is-muted">Friend</span>`;
     else if (f && f.status === 'pending') action = `<span class="mini is-muted">${f.requester === uid ? 'Sent' : 'They asked you'}</span>`;
     return `<li class="row">
-      ${avatarHTML(p, 'av-46')}
+      ${avatarHTML(p, 'av-46', true)}
       <span class="row-main">
         <span class="row-name">${esc(nameOf(p))}</span>
         <span class="row-sub">@${esc(p.username)}</span>
@@ -1017,6 +1095,10 @@ function autosize(el) {
 /* ---------------- events ---------------- */
 function wire() {
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-set-status]');
+    if (b) { e.preventDefault(); setStatus(b.getAttribute('data-set-status')); }
+  });
   $('#auth-form').addEventListener('submit', onAuthSubmit);
   $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });
 

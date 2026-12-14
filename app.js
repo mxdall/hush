@@ -1740,6 +1740,9 @@ function subscribe() {
             : null;
           if (tmp) {
             tmp.dataset.mid = m.id;
+            const tmpStrip = tmp.querySelector('[data-rx]');
+            if (tmpStrip) tmpStrip.setAttribute('data-rx', m.id);
+            applyReactionChips();
             S.messages = S.messages.filter((x) => !String(x.id).startsWith('tmp-'));
           } else appendMessage(m);
         }
@@ -1769,6 +1772,9 @@ function subscribe() {
             : null;
           if (tmp) {
             tmp.dataset.mid = m.id;
+            const tmpStrip = tmp.querySelector('[data-rx]');
+            if (tmpStrip) tmpStrip.setAttribute('data-rx', m.id);
+            applyReactionChips();
             S.groupMessages = S.groupMessages.filter((x) => !String(x.id).startsWith('tmp-'));
           } else appendMessage(m);
         }

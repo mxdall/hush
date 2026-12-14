@@ -8,6 +8,7 @@ struct ChatListView: View {
     @State private var query = ""
     @State private var groupsNotice = false
     @State private var settingsOpen = false
+    @State private var newGroupOpen = false
 
     /// Screenshot harness: -hushTab=friends|you|videos opens straight on that tab.
     init() {
@@ -67,8 +68,13 @@ struct ChatListView: View {
             SettingsSheet()
                 .environmentObject(session)
         }
+        .sheet(isPresented: $newGroupOpen) {
+            CreateGroupSheet()
+                .environmentObject(session)
+        }
         .task {
             await session.loadChatThemes()
+            await session.loadGroups()
         }
     }
 
@@ -91,7 +97,7 @@ struct ChatListView: View {
                 }
 
                 Button {
-                    groupsNotice = true
+                    newGroupOpen = true
                 } label: {
                     iconLabel("person.badge.plus")
                 }
@@ -141,7 +147,16 @@ struct ChatListView: View {
     private var chatScroll: some View {
         ScrollView {
             LazyVStack(spacing: 4) {
-                if visibleFriends.isEmpty {
+                ForEach(session.groups) { group in
+                    NavigationLink {
+                        GroupChatView(group: group)
+                    } label: {
+                        GroupRowView(group: group, members: session.groupMembers[group.id]?.count ?? 0)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if visibleFriends.isEmpty && session.groups.isEmpty {
                     emptyState
                 } else {
                     ForEach(visibleFriends) { friend in
@@ -275,6 +290,37 @@ struct FriendRow: View {
                     .foregroundColor(last == nil ? HushTheme.muted2 : HushTheme.muted)
                     .lineLimit(1)
             }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+}
+
+struct GroupRowView: View {
+    let group: Group
+    let members: Int
+
+    var body: some View {
+        HStack(spacing: 13) {
+            Text(group.emoji)
+                .font(.system(size: 21))
+                .frame(width: 46, height: 46)
+                .background(Circle().fill(HushTheme.panel2))
+                .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.name)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .tracking(-0.15)
+                    .foregroundColor(HushTheme.text)
+                    .lineLimit(1)
+                Text("\(members) member\(members == 1 ? "" : "s")")
+                    .font(.system(size: 13))
+                    .foregroundColor(HushTheme.muted2)
+            }
+
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 11)

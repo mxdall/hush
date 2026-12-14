@@ -227,6 +227,67 @@ final class API {
         return m
     }
 
+    // MARK: - groups
+
+    struct GroupRow: Codable {
+        let id: String
+        var name: String? = nil
+        var emoji: String? = nil
+        var created_by: String? = nil
+        var created_at: String? = nil
+    }
+
+    struct GroupMemberRow: Codable {
+        let group_id: String
+        let user_id: String
+    }
+
+    struct GroupMessageRow: Codable {
+        let id: String
+        let group_id: String
+        var sender: String? = nil
+        var body: String? = nil
+        var created_at: String? = nil
+        var attachment_url: String? = nil
+        var attachment_type: String? = nil
+        var reply_to: String? = nil
+    }
+
+    func groups(token: String) async throws -> [GroupRow] {
+        let data = try await call("rest/v1/groups", "select=*&order=created_at.asc", token: token)
+        return try decode([GroupRow].self, data)
+    }
+
+    func groupMembers(token: String) async throws -> [GroupMemberRow] {
+        let data = try await call("rest/v1/group_members", "select=group_id,user_id", token: token)
+        return try decode([GroupMemberRow].self, data)
+    }
+
+    func createGroup(id: String, name: String, createdBy: String, members: [String], token: String) async throws {
+        _ = try await post("rest/v1/groups", ["id": id, "name": name, "emoji": "👥", "created_by": createdBy], token: token, prefer: "return=minimal")
+        var rows: [[String: Any]] = [["group_id": id, "user_id": createdBy]]
+        for uid in members where uid != createdBy {
+            rows.append(["group_id": id, "user_id": uid])
+        }
+        let body = try JSONSerialization.data(withJSONObject: rows)
+        _ = try await call("rest/v1/group_members", "", method: "POST", token: token, body: body, prefer: "return=minimal")
+    }
+
+    func groupMessages(groupId: String, token: String) async throws -> [GroupMessageRow] {
+        let data = try await call("rest/v1/group_messages", "select=*&group_id=eq.\(groupId)&order=created_at.desc&limit=80", token: token)
+        return try decode([GroupMessageRow].self, data)
+    }
+
+    func sendGroupMessage(groupId: String, sender: String, body: String, token: String) async throws -> GroupMessageRow? {
+        let data = try await post("rest/v1/group_messages", ["group_id": groupId, "sender": sender, "body": body], token: token, prefer: "return=representation")
+        let rows = try decode([GroupMessageRow].self, data)
+        return rows.first
+    }
+
+    func leaveGroup(groupId: String, token: String) async throws {
+        _ = try await post("rest/v1/rpc/leave_group", ["gid": groupId], token: token, prefer: "return=minimal")
+    }
+
     // MARK: - videos
 
     struct VideoRow: Codable {

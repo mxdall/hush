@@ -36,6 +36,9 @@ final class Session: ObservableObject {
     @Published var notificationsOn = UserDefaults.standard.bool(forKey: "hush.notifications")
     @Published var videoSound = UserDefaults.standard.bool(forKey: "hush.videoSound")
     @Published var chatThemes: [String: String] = [:]
+    @Published var groups: [Group] = []
+    @Published var groupMembers: [String: [String]] = [:]
+    @Published var groupMessages: [GroupMessage] = []
 
     private var extraProfiles: [String: Profile] = [:]
 
@@ -783,6 +786,116 @@ final class Session: ObservableObject {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: - groups
+
+    func loadGroups() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let rows = try await API.shared.groups(token: t)
+            let members = try await API.shared.groupMembers(token: t)
+            var map: [String: [String]] = [:]
+            for row in members {
+                map[row.group_id, default: []].append(row.user_id)
+            }
+            groupMembers = map
+            groups = rows.compactMap { row in
+                guard let name = row.name else { return nil }
+                guard map[row.id]?.contains(uid) ?? false else { return nil }
+                return Group(id: row.id, name: name, emoji: row.emoji ?? "👥", created_by: row.created_by, created_at: row.created_at)
+            }
+        } catch {
+            // keep whatever we had
+        }
+    }
+
+    func createGroup(name: String, members: [String]) async -> String? {
+        guard let uid = me?.id, !Session.demoMode else { return nil }
+        do {
+            let t = try await token()
+            let id = UUID().uuidString.lowercased()
+            try await API.shared.createGroup(id: id, name: name, createdBy: uid, members: members, token: t)
+            await loadGroups()
+            return id
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    func openGroup(_ id: String) async {
+        guard !Session.demoMode else { return }
+        groupMessages = []
+        await loadGroupMessages(id)
+    }
+
+    func loadGroupMessages(_ id: String) async {
+        guard !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let rows = try await API.shared.groupMessages(groupId: id, token: t)
+            groupMessages = rows.reversed().map { row in
+                GroupMessage(
+                    id: row.id,
+                    group_id: row.group_id,
+                    sender: row.sender,
+                    body: row.body,
+                    created_at: row.created_at,
+                    attachment_url: row.attachment_url,
+                    attachment_type: row.attachment_type,
+                    reply_to: row.reply_to
+                )
+            }
+        } catch {
+            // keep what we have
+        }
+    }
+
+    func pollGroup(_ id: String) async {
+        while !Task.isCancelled {
+            await loadGroupMessages(id)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+        }
+    }
+
+    func sendGroup(_ text: String, to id: String) async {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty, let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            if let row = try await API.shared.sendGroupMessage(groupId: id, sender: uid, body: body, token: t) {
+                groupMessages.append(GroupMessage(
+                    id: row.id,
+                    group_id: row.group_id,
+                    sender: row.sender,
+                    body: row.body,
+                    created_at: row.created_at,
+                    attachment_url: row.attachment_url,
+                    attachment_type: row.attachment_type,
+                    reply_to: row.reply_to
+                ))
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func leaveGroup(_ id: String) async {
+        guard !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            try await API.shared.leaveGroup(groupId: id, token: t)
+            groups.removeAll { $0.id == id }
+            await loadGroups()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func groupName(_ id: String) -> String {
+        groups.first(where: { $0.id == id })?.name ?? "Group"
     }
 
     // MARK: - voice notes

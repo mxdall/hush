@@ -77,6 +77,32 @@ struct AttachmentMeta: Codable, Hashable {
     var duration: Int? = nil
 }
 
+struct Group: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var emoji: String
+    var created_by: String?
+    var created_at: String?
+}
+
+struct GroupMessage: Identifiable, Hashable {
+    let id: String
+    let group_id: String
+    var sender: String?
+    var body: String?
+    var created_at: String?
+    var attachment_url: String?
+    var attachment_type: String?
+    var reply_to: String?
+
+    var text: String {
+        if let body, !body.isEmpty { return body }
+        if attachment_type == "image" { return "Photo" }
+        if attachment_type != nil { return "Attachment" }
+        return ""
+    }
+}
+
 struct VideoItem: Identifiable, Hashable {
     let id: String
     var owner: String

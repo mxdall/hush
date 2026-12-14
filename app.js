@@ -577,12 +577,25 @@ async function loadMe() {
   let { data, error } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) throw error;
   if (!data) {
-    const uname = normalizeUsername(user.user_metadata?.username || 'user' + user.id.slice(0, 6));
-    const ins = await db.from('profiles')
-      .insert({ id: user.id, username: uname, display_name: user.user_metadata?.display_name || uname })
-      .select().single();
-    if (ins.error) throw ins.error;
-    data = ins.data;
+    /* someone signing in with Google may already have a Hush account under the
+       same email: adopt that account instead of quietly making a second one */
+    let adopted = null;
+    try {
+      const ad = await db.rpc('adopt_account_by_email');
+      const rows = Array.isArray(ad.data) ? ad.data : (ad.data ? [ad.data] : []);
+      adopted = rows[0] || null;
+    } catch (e) { adopted = null; }
+    if (adopted && adopted.id) {
+      data = adopted;
+    } else {
+      const uname = normalizeUsername(user.user_metadata?.username || 'user' + user.id.slice(0, 6));
+      const realEmail = user.email && !/@hush\.local$/i.test(user.email) ? user.email.toLowerCase() : null;
+      const ins = await db.from('profiles')
+        .insert({ id: user.id, username: uname, display_name: user.user_metadata?.display_name || uname, email: realEmail })
+        .select().single();
+      if (ins.error) throw ins.error;
+      data = ins.data;
+    }
   }
   S.me = data;
   S.profiles.set(data.id, data);

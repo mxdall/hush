@@ -440,7 +440,7 @@ struct Bubble: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let quoted {
+            if let quoted = quoted {
                 quote(quoted)
             }
             if hasMedia {

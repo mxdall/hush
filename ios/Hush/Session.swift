@@ -502,7 +502,7 @@ final class Session: ObservableObject {
 
     func profileFor(_ id: String?) -> Profile {
         guard let id, !id.isEmpty else { return Profile(id: "unknown") }
-        if let me, me.id == id { return me }
+        if let me = me, me.id == id { return me }
         if let f = friends.first(where: { $0.id == id }) { return f.profile }
         if let p = extraProfiles[id] { return p }
         if let p = searchHits.first(where: { $0.id == id }) { return p }

@@ -380,3 +380,6 @@ h1,h2,p{margin:0}
 .banner-swatch.style-forest{background-image:linear-gradient(120deg,#1d4d33,#2f8f5b 55%,#a8d36b)}
 .banner-swatch.style-candy{background-image:linear-gradient(120deg,#ff5fa2,#c86bff 55%,#6b9bff)}
 .banner-swatch.style-mono{background-image:linear-gradient(120deg,#2a2a33,#4a4a58 55%,#1a1a20)}
+
+.row-acts{display:flex;flex-direction:column;gap:4px;flex:0 0 auto}
+.row-acts .mini{font-size:11px;padding:5px 9px}

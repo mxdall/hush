@@ -35,6 +35,8 @@ const S = {
   shareVideoId: null,
   identities: [],
   notice: null,
+  presence: new Map(),
+  showLastSeen: true,
   groups: [],
   groupMembers: new Map(),
   groupMessages: [],
@@ -817,6 +819,51 @@ function renderProfile() {
   $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '');
 }
 
+function fmtLastSeen(ts) {
+  const t = new Date(ts).getTime();
+  if (!t) return '';
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return 'Last seen just now';
+  if (m < 60) return 'Last seen ' + m + 'm ago';
+  const h = Math.floor(m / 60);
+  if (h < 24) return 'Last seen ' + h + 'h ago';
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'Last seen yesterday' : 'Last seen ' + d + 'd ago';
+}
+
+function lastSeenLine(uid) {
+  const p = S.presence.get(uid);
+  if (!p || !p.last_seen) return '';
+  return fmtLastSeen(p.last_seen);
+}
+
+async function loadPresence() {
+  if (!S.me) return;
+  const ids = [...S.profiles.keys()];
+  const out = new Map();
+  try {
+    const { data } = await db.from('presence').select('*').in('user_id', ids.length ? ids : [S.me.id]);
+    (data || []).forEach((r) => out.set(r.user_id, r));
+  } catch (err) { console.warn('hush: presence', err); }
+  S.presence = out;
+  const mine = out.get(S.me.id);
+  if (mine) S.showLastSeen = !!mine.visible;
+}
+
+async function beatPresence() {
+  if (!S.me) return;
+  try {
+    await db.from('presence').upsert({ user_id: S.me.id, last_seen: new Date().toISOString(), visible: S.showLastSeen }, { onConflict: 'user_id' });
+  } catch (err) { console.warn('hush: beat', err); }
+}
+
+async function setLastSeen(on) {
+  S.showLastSeen = !!on;
+  await beatPresence();
+  renderSettings();
+  toast(on ? 'Others can see when you were last online' : 'Last seen is off');
+}
+
 function hasGoogleIdentity() {
   return (S.identities || []).some((i) => i.provider === 'google');
 }
@@ -866,6 +913,10 @@ function settingsHTML() {
          </button>`).join('')}</div>
     </div>
     <div class="status-block">
+      <p class="status-label">Privacy</p>
+      <button class="settings-row" id="set-lastseen"><span>Show last seen</span><b id="set-lastseen-val">${S.showLastSeen ? 'On' : 'Off'}</b></button>
+    </div>
+    <div class="status-block">
       <p class="status-label">Videos</p>
       <button class="settings-row" id="set-sound">
         <span>Play videos with sound</span><b id="set-sound-val">${soundOn() ? 'On' : 'Off'}</b>
@@ -909,6 +960,7 @@ function openSettings() {
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
       if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
+      if (e.target.closest('#set-lastseen')) { setLastSeen(!S.showLastSeen); return; }
       if (e.target.closest('#own-wave')) { sendShout('wave', 'THE OWNER IS HERE'); return; }
       if (e.target.closest('#own-notice')) { openShoutSheet(); return; }
       if (e.target.closest('#own-notice-clear')) { clearNotice(); return; }
@@ -1033,7 +1085,9 @@ function renderThread() {
   $('#thread-name').innerHTML = nameWithBadge(peer);
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
-  $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';
+  const seen = pst === 'online' ? '' : lastSeenLine(peer.id);
+  $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>'
+    + (seen ? ' · <span class="thread-seen">' + esc(seen) + '</span>' : '');
 
   const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const st = { lastDay: '', lastSender: '', lastTime: 0 };
@@ -2307,12 +2361,16 @@ function groupAvatarHTML(g, cls) {
 async function loadGroups() {
   if (!S.me) return;
   const gs = await db.from('groups').select('*').order('created_at', { ascending: true });
-  S.groups = gs.error ? [] : (gs.data || []);
   const mem = await db.from('group_members').select('*');
   S.groupMembers = new Map();
   (mem.data || []).forEach((m) => {
     if (!S.groupMembers.has(m.group_id)) S.groupMembers.set(m.group_id, new Set());
     S.groupMembers.get(m.group_id).add(m.user_id);
+  });
+  /* only groups you are actually in: leaving one must remove it from your list */
+  S.groups = gs.error ? [] : (gs.data || []).filter((g) => {
+    const set = S.groupMembers.get(g.id);
+    return !!(set && set.has(S.me.id));
   });
   const ids = new Set();
   (mem.data || []).forEach((m) => ids.add(m.user_id));
@@ -2493,7 +2551,7 @@ async function addToGroup(uid) {
 async function leaveGroup() {
   const gid = S.activeGroup;
   if (!gid || !S.me) return;
-  const { error } = await db.from('group_members').delete().eq('group_id', gid).eq('user_id', S.me.id);
+  const { error } = await db.rpc('leave_group', { gid: gid });
   if (error) { toast('Could not leave the group.'); return; }
   const info = document.getElementById('group-info');
   if (info) info.hidden = true;
@@ -3337,6 +3395,13 @@ async function afterAuth() {
   await loadMe();
   await loadIdentities();
   await loadShouts();
+  await loadPresence();
+  beatPresence();
+  if (!window.__hushPresenceTimer) {
+    window.__hushPresenceTimer = setInterval(() => { if (!document.hidden) { beatPresence(); loadPresence(); } }, 45000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) beatPresence(); });
+    window.addEventListener('pagehide', () => { beatPresence(); });
+  }
   if (!window.__hushShoutTimer) {
     window.__hushShoutTimer = setInterval(() => { if (!document.hidden) loadShouts(); }, 20000);
   }

@@ -346,6 +346,7 @@ function renderMe() {
   if (S.me) {
     if (!S.myStatus) S.myStatus = S.me.presence || 'online';
     if (!S.presenceChannel) joinPresence();
+    if (!S.callWatch) watchIncomingCalls();
   }
   const btn = $('#me-avatar');
   btn.innerHTML = S.me && S.me.avatar_url
@@ -553,6 +554,7 @@ function renderThread() {
   $('#thread-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   $('#thread-av').style.setProperty('--accent', peer.accent || '#ffb86b');
   $('#thread-name').textContent = nameOf(peer);
+  ensureCallButtons();
   const pst = statusOf(S.activePeer);
   $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>';
 
@@ -1101,6 +1103,248 @@ function setTab(tab) {
 function autosize(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(132, el.scrollHeight) + 'px';
+}
+
+/* ---------------- calling (WebRTC over Supabase broadcast) ---------------- */
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+const Call = { id: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false };
+
+function ensureCallButtons() {
+  const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
+  if (!bar || document.getElementById('call-audio')) return;
+  const wrap = document.createElement('span');
+  wrap.className = 'thread-calls';
+  wrap.innerHTML = `<button class="icon-btn" id="call-audio" aria-label="Voice call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5c.7 0 1.3.4 1.6 1l1 2.1c.3.7.1 1.5-.5 2l-.9.7c.9 1.9 2.4 3.4 4.3 4.3l.7-.9c.5-.6 1.3-.8 2-.5l2.1 1c.6.3 1 .9 1 1.6v2c0 1-.8 1.8-1.8 1.7C9.7 18.7 5.3 14.3 4.9 6.3c0-1 .8-1.8 1.7-1.8z"/></svg></button>
+    <button class="icon-btn" id="call-video" aria-label="Video call"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11.2l4.4-2.6c.6-.4 1.6 0 1.6.8v5.2c0 .8-1 1.2-1.6.8L15 12.8z"/></svg></button>`;
+  bar.appendChild(wrap);
+  document.getElementById('call-audio').onclick = () => startCall('audio');
+  document.getElementById('call-video').onclick = () => startCall('video');
+}
+
+function callOverlay() {
+  let el = document.getElementById('call-overlay');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'call-overlay';
+  el.className = 'call-overlay';
+  el.hidden = true;
+  el.innerHTML = `
+    <video id="call-remote" class="call-remote" autoplay playsinline></video>
+    <video id="call-local" class="call-local" autoplay playsinline muted></video>
+    <div class="call-head">
+      <span class="call-avatar" id="call-av">🙂</span>
+      <span class="call-meta"><b id="call-who">Call</b><i id="call-state">Connecting…</i></span>
+    </div>
+    <div class="call-incoming" id="call-incoming" hidden>
+      <button class="call-round is-end" id="call-decline" aria-label="Decline">✕</button>
+      <button class="call-round is-accept" id="call-accept" aria-label="Accept">✓</button>
+    </div>
+    <div class="call-bar" id="call-bar">
+      <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
+      <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
+      <button class="call-round is-end" id="call-end" aria-label="Hang up">✕</button>
+    </div>`;
+  document.body.appendChild(el);
+  el.querySelector('#call-end').onclick = () => endCall(true, 'ended');
+  el.querySelector('#call-decline').onclick = () => endCall(true, 'declined');
+  el.querySelector('#call-accept').onclick = () => acceptCall();
+  el.querySelector('#call-mute').onclick = toggleMute;
+  el.querySelector('#call-cam').onclick = toggleCam;
+  return el;
+}
+
+function setCallState(t) { const el = document.getElementById('call-state'); if (el) el.textContent = t; }
+
+function showCallUI(state) {
+  const el = callOverlay();
+  const peer = S.profiles.get(Call.peer) || {};
+  el.hidden = false;
+  el.classList.toggle('is-video', Call.kind === 'video');
+  el.querySelector('#call-who').textContent = nameOf(peer) + (Call.kind === 'video' ? ' · video' : '');
+  el.querySelector('#call-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
+  el.querySelector('#call-incoming').hidden = true;
+  el.querySelector('#call-bar').hidden = false;
+  setCallState(state || '');
+}
+
+function joinCallChannel(id) {
+  const ch = db.channel('hush-call-' + id, { config: { broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'accept' }, () => { if (Call.role === 'caller') sendOffer(); });
+  ch.on('broadcast', { event: 'offer' }, ({ payload }) => { if (Call.role === 'callee') handleOffer(payload); });
+  ch.on('broadcast', { event: 'answer' }, ({ payload }) => handleAnswer(payload));
+  ch.on('broadcast', { event: 'ice' }, ({ payload }) => handleIce(payload));
+  ch.on('broadcast', { event: 'end' }, () => endCall(false, 'ended'));
+  ch.subscribe();
+  Call.ch = ch;
+}
+
+function makePC() {
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  pc.onicecandidate = (e) => {
+    if (e.candidate && Call.ch) Call.ch.send({ type: 'broadcast', event: 'ice', payload: e.candidate.toJSON() });
+  };
+  pc.ontrack = (e) => {
+    const r = document.getElementById('call-remote');
+    if (r && e.streams && e.streams[0]) r.srcObject = e.streams[0];
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected') setCallState(Call.kind === 'video' ? 'Connected' : 'Connected');
+    if (['failed', 'disconnected'].includes(pc.connectionState)) setCallState('Reconnecting…');
+    if (pc.connectionState === 'closed') setCallState('Call ended');
+  };
+  return pc;
+}
+
+async function getLocalMedia() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('unsupported');
+  return navigator.mediaDevices.getUserMedia({ audio: true, video: Call.kind === 'video' });
+}
+
+async function attachLocal() {
+  const stream = await getLocalMedia().catch(() => null);
+  if (!stream) {
+    toast('Microphone' + (Call.kind === 'video' ? ' or camera' : '') + ' blocked. Allow access in your browser and try again.');
+    endCall(true, 'failed');
+    return null;
+  }
+  Call.local = stream;
+  const lv = document.getElementById('call-local');
+  if (lv) { lv.srcObject = stream; lv.hidden = Call.kind !== 'video'; }
+  return stream;
+}
+
+async function startCall(kind) {
+  if (!S.activePeer || !S.me) return;
+  if (Call.live) { toast('Already in a call.'); return; }
+  Call.kind = kind;
+  Call.role = 'caller';
+  Call.peer = S.activePeer;
+  Call.id = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now());
+  Call.live = true;
+  const { error } = await db.from('calls').insert({ id: Call.id, caller: S.me.id, callee: Call.peer, kind, status: 'ringing' });
+  if (error) { Call.live = false; toast('Could not start the call.'); return; }
+  showCallUI('Calling…');
+  joinCallChannel(Call.id);
+}
+
+async function sendOffer() {
+  const stream = await attachLocal();
+  if (!stream) return;
+  Call.pc = makePC();
+  stream.getTracks().forEach((t) => Call.pc.addTrack(t, stream));
+  const offer = await Call.pc.createOffer();
+  await Call.pc.setLocalDescription(offer);
+  Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
+  setCallState('Ringing…');
+}
+
+async function handleOffer(payload) {
+  if (!payload || !payload.sdp) return;
+  const stream = await attachLocal();
+  if (!stream) return;
+  Call.pc = makePC();
+  stream.getTracks().forEach((t) => Call.pc.addTrack(t, stream));
+  await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+  Call.remoteDesc = true;
+  while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
+  const answer = await Call.pc.createAnswer();
+  await Call.pc.setLocalDescription(answer);
+  Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: answer.type, sdp: answer.sdp } });
+  setCallState('Connected');
+}
+
+async function handleAnswer(payload) {
+  if (!Call.pc || !payload || !payload.sdp) return;
+  try {
+    await Call.pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
+    Call.remoteDesc = true;
+    while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
+    setCallState('Connected');
+  } catch { setCallState('Call failed'); }
+}
+
+async function handleIce(payload) {
+  if (!payload) return;
+  if (!Call.pc || !Call.remoteDesc) { Call.iceQ.push(payload); return; }
+  try { await Call.pc.addIceCandidate(payload); } catch {}
+}
+
+function showIncoming(c) {
+  if (Call.live) return;
+  Call.id = c.id; Call.role = 'callee'; Call.kind = c.kind || 'audio'; Call.peer = c.caller; Call.live = true;
+  const el = callOverlay();
+  const peer = S.profiles.get(Call.peer) || {};
+  el.hidden = false;
+  el.classList.toggle('is-video', Call.kind === 'video');
+  el.querySelector('#call-who').textContent = nameOf(peer) + (Call.kind === 'video' ? ' · video call' : ' · voice call');
+  el.querySelector('#call-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
+  el.querySelector('#call-incoming').hidden = false;
+  el.querySelector('#call-bar').hidden = true;
+  setCallState('Incoming call');
+  joinCallChannel(Call.id);
+  if (!S.profiles.get(Call.peer)) {
+    db.from('profiles').select('*').eq('id', Call.peer).maybeSingle().then(({ data }) => {
+      if (!data) return;
+      S.profiles.set(data.id, data);
+      const who = document.getElementById('call-who');
+      if (who) who.textContent = nameOf(data) + (Call.kind === 'video' ? ' · video call' : ' · voice call');
+      const av = document.getElementById('call-av');
+      if (av) av.innerHTML = data.avatar_url ? `<img src="${esc(data.avatar_url)}" alt="">` : esc(data.avatar_emoji || '🙂');
+    }).catch(() => {});
+  }
+}
+
+async function acceptCall() {
+  const el = callOverlay();
+  el.querySelector('#call-incoming').hidden = true;
+  el.querySelector('#call-bar').hidden = false;
+  setCallState('Connecting…');
+  if (Call.ch) Call.ch.send({ type: 'broadcast', event: 'accept', payload: { from: S.me.id } });
+  await db.from('calls').update({ status: 'accepted' }).eq('id', Call.id);
+}
+
+function toggleMute() {
+  if (!Call.local) return;
+  const t = Call.local.getAudioTracks()[0];
+  if (!t) return;
+  t.enabled = !t.enabled;
+  const b = document.getElementById('call-mute');
+  if (b) b.classList.toggle('is-off', !t.enabled);
+}
+
+function toggleCam() {
+  if (!Call.local) return;
+  const t = Call.local.getVideoTracks()[0];
+  if (!t) return;
+  t.enabled = !t.enabled;
+  const b = document.getElementById('call-cam');
+  if (b) b.classList.toggle('is-off', !t.enabled);
+}
+
+function endCall(notify, status) {
+  try { if (notify && Call.ch) Call.ch.send({ type: 'broadcast', event: 'end', payload: {} }); } catch {}
+  if (Call.id && S.me) db.from('calls').update({ status: status || 'ended' }).eq('id', Call.id).then(() => {}).catch(() => {});
+  if (Call.pc) { try { Call.pc.close(); } catch {} }
+  if (Call.local) { Call.local.getTracks().forEach((t) => { try { t.stop(); } catch {} }); }
+  if (Call.ch) { try { db.removeChannel(Call.ch); } catch {} }
+  const el = document.getElementById('call-overlay');
+  if (el) el.hidden = true;
+  const r = document.getElementById('call-remote'); if (r) r.srcObject = null;
+  const l = document.getElementById('call-local'); if (l) l.srcObject = null;
+  Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null;
+}
+
+function watchIncomingCalls() {
+  S.callWatch = db.channel('hush-calls')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, (p) => {
+      const c = p.new;
+      if (!c || c.callee !== S.me.id || c.status !== 'ringing') return;
+      showIncoming(c);
+    })
+    .subscribe();
 }
 
 /* ---------------- events ---------------- */

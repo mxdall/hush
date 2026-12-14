@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Hush" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="stylesheet" href="style.css?v=78" />
+  <link rel="apple-touch-icon" href="https://qgdicbumwnqahjxunlma.supabase.co/storage/v1/object/public/media/a1344dd3-fc27-459c-badc-247d966e0d5c/icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css?v=79" />
 </head>
 <body>
 
@@ -99,6 +99,9 @@
       <header class="topbar">
         <h1 class="topbar-title">Hush</h1>
         <span class="topbar-right">
+          <button class="icon-btn" id="search-btn" aria-label="Search messages">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          </button>
           <button class="icon-btn" id="new-group-btn" aria-label="New group">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M17 8v6M14 11h6"/></svg>
           </button>
@@ -204,6 +207,15 @@
 </div>
 
 <!-- ============ thread ============ -->
+<div id="search-panel" class="overlay search-panel" hidden>
+  <header class="thread-bar">
+    <button class="icon-btn" id="search-close" aria-label="Close search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <input id="search-input" class="search-input" type="search" placeholder="Search messages" autocomplete="off" />
+  </header>
+  <div class="thread-scroll" id="search-results"></div>
+</div>
 <div id="thread" class="overlay thread" hidden>
   <header class="thread-bar">
     <button class="icon-btn" id="thread-back" aria-label="Back">
@@ -352,6 +364,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=78"></script>
+<script type="module" src="app.js?v=79"></script>
 </body>
 </html>

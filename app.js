@@ -6,6 +6,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const SUPABASE_URL = 'https://qgdicbumwnqahjxunlma.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx';
 const EMAIL_DOMAIN = 'hush.local';
+const VAPID_PUBLIC = 'BHifVEkQOXLG4Dmfl5NyUeW8SW0u7oBpc3xDCWm3NUsGlkPKxKVkdtZboBtdEm51IqGHJ1qleawIZ3GwH8vL2NY';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
@@ -864,6 +865,88 @@ async function setLastSeen(on) {
   toast(on ? 'Others can see when you were last online' : 'Last seen is off');
 }
 
+function urlB64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function pushSupported() {
+  return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+}
+
+async function pushState() {
+  if (!pushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'blocked';
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/hush/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub && Notification.permission === 'granted') return 'on';
+  } catch {}
+  return Notification.permission === 'granted' ? 'ready' : 'off';
+}
+
+function hidePushBanner() {
+  const b = document.getElementById('push-banner');
+  if (b) b.hidden = true;
+}
+
+async function refreshPushBanner() {
+  const b = document.getElementById('push-banner');
+  if (!b || !S.me) return;
+  const st = await pushState();
+  S.pushState = st;
+  const dismissed = (() => { try { return localStorage.getItem('hush.pushOff') === '1'; } catch { return false; } })();
+  b.hidden = (st === 'on') || dismissed || st === 'unsupported' || st === 'blocked';
+}
+
+async function enablePush() {
+  if (!pushSupported()) { toast('This browser cannot show notifications.'); return; }
+  let perm = Notification.permission;
+  if (perm !== 'granted') perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    toast('Notifications are blocked. Allow them in your phone settings for Hush.');
+    renderSettings();
+    await refreshPushBanner();
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' });
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const { error } = await db.from('push_subs').upsert({
+      endpoint: j.endpoint, user_id: S.me.id, p256dh: j.keys.p256dh, auth: j.keys.auth
+    }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    try { localStorage.removeItem('hush.pushOff'); } catch {}
+    hidePushBanner();
+    renderSettings();
+    toast('Notifications on');
+  } catch (err) {
+    console.warn('hush: push on', err);
+    toast('Could not turn on notifications.');
+  }
+}
+
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/hush/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub) {
+      await db.from('push_subs').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    try { localStorage.setItem('hush.pushOff', '1'); } catch {}
+    renderSettings();
+    toast('Notifications off');
+  } catch (err) { toast('Could not turn that off.'); }
+}
+
 function hasGoogleIdentity() {
   return (S.identities || []).some((i) => i.provider === 'google');
 }
@@ -913,6 +996,11 @@ function settingsHTML() {
          </button>`).join('')}</div>
     </div>
     <div class="status-block">
+      <p class="status-label">Notifications</p>
+      <button class="settings-row" id="set-push"><span>Message notifications</span><b id="set-push-val">${
+        S.pushState === 'on' ? 'On' : S.pushState === 'blocked' ? 'Blocked' : S.pushState === 'unsupported' ? 'Not supported' : 'Off'}</b></button>
+    </div>
+    <div class="status-block">
       <p class="status-label">Privacy</p>
       <button class="settings-row" id="set-lastseen"><span>Show last seen</span><b id="set-lastseen-val">${S.showLastSeen ? 'On' : 'Off'}</b></button>
     </div>
@@ -960,6 +1048,7 @@ function openSettings() {
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
       if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
+      if (e.target.closest('#set-push')) { if (S.pushState === 'on') disablePush(); else enablePush(); return; }
       if (e.target.closest('#set-lastseen')) { setLastSeen(!S.showLastSeen); return; }
       if (e.target.closest('#own-wave')) { sendShout('wave', 'THE OWNER IS HERE'); return; }
       if (e.target.closest('#own-notice')) { openShoutSheet(); return; }
@@ -3266,6 +3355,10 @@ function wire() {
     /* clear after the read starts: clearing first can invalidate the picked file */
     setTimeout(() => { e.target.value = ''; }, 0);
   });
+  const pushBtn = $('#push-enable');
+  if (pushBtn) pushBtn.addEventListener('click', () => enablePush());
+  const pushX = $('#push-dismiss');
+  if (pushX) pushX.addEventListener('click', () => { try { localStorage.setItem('hush.pushOff', '1'); } catch {} hidePushBanner(); });
   const soBtn = $('#signout-btn');
   if (soBtn) soBtn.addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
@@ -3397,6 +3490,10 @@ async function afterAuth() {
   await loadShouts();
   await loadPresence();
   beatPresence();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' }).catch(() => {});
+  }
+  refreshPushBanner();
   if (!window.__hushPresenceTimer) {
     window.__hushPresenceTimer = setInterval(() => { if (!document.hidden) { beatPresence(); loadPresence(); } }, 45000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) beatPresence(); });

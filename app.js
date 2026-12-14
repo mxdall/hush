@@ -1422,6 +1422,7 @@ function callOverlay() {
     <div class="call-bar" id="call-bar">
       <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
       <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
+      <button class="call-round" id="call-flip" aria-label="Flip camera" hidden>🔄</button>
       <button class="call-round is-end" id="call-end" aria-label="Hang up">✕</button>
     </div>`;
   document.body.appendChild(el);
@@ -1431,6 +1432,7 @@ function callOverlay() {
   el.querySelector('#call-sound').onclick = () => { unlockRemoteAudio(); };
   el.querySelector('#call-retry').onclick = () => { retryCall(); };
   el.querySelector('#call-mute').onclick = toggleMute;
+  el.querySelector('#call-flip').onclick = flipCamera;
   el.querySelector('#call-cam').onclick = () => {
     const hasVideo = Call.local && Call.local.getVideoTracks().length > 0;
     if (!hasVideo) addCamera(); else toggleCam();
@@ -1728,12 +1730,32 @@ async function addCamera() {
   if (lv) { lv.srcObject = Call.local; lv.hidden = false; }
   const ov = document.getElementById('call-overlay');
   if (ov) ov.classList.add('is-video');
+  const flip = document.getElementById('call-flip');
+  if (flip) flip.hidden = false;
   setCallState('Turning camera on…');
   try {
     const offer = await Call.pc.createOffer();
     await Call.pc.setLocalDescription(offer);
     Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
   } catch { setCallState('Could not switch to video'); }
+}
+
+let facing = 'user';
+async function flipCamera() {
+  if (!Call.pc || !Call.local) return;
+  const sender = Call.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+  const old = Call.local.getVideoTracks()[0];
+  if (!sender || !old) { toast('Turn the camera on first.'); return; }
+  facing = facing === 'user' ? 'environment' : 'user';
+  const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }).catch(() => null);
+  if (!s) { facing = facing === 'user' ? 'environment' : 'user'; toast('Could not flip the camera.'); return; }
+  const nt = s.getVideoTracks()[0];
+  try { await sender.replaceTrack(nt); } catch { toast('Could not flip the camera.'); return; }
+  Call.local.removeTrack(old);
+  old.stop();
+  Call.local.addTrack(nt);
+  const lv = document.getElementById('call-local');
+  if (lv) { lv.srcObject = Call.local; lv.play().catch(() => {}); }
 }
 
 function toggleCam() {

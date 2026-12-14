@@ -2881,6 +2881,24 @@ function renderPostedVideos() {
   };
 }
 
+function audChipHTML(value, current, label) {
+  return '<button class="aud-chip' + (value === (current || 'everyone') ? ' is-on' : '') + '" data-vv-aud="' + value + '">' + label + '</button>';
+}
+
+async function setVideoAudience(id, aud) {
+  if (!S.me) return;
+  const { error } = await db.from('videos').update({ audience: aud }).eq('id', id).eq('owner', S.me.id);
+  if (error) { console.warn('hush: audience', error); toast('Could not change that.'); return; }
+  const mine = (S.myVideos || []).find((x) => x.id === id);
+  if (mine) mine.audience = aud;
+  const feedCopy = (S.videos || []).find((x) => x.id === id);
+  if (feedCopy) feedCopy.audience = aud;
+  renderPostedVideos();
+  renderVideos();
+  toast(aud === 'everyone' ? 'Everyone on Hush can see it now'
+    : aud === 'friends' ? 'Only your friends can see it now' : 'Only you can see it now');
+}
+
 function openVideoViewer(id) {
   const v = (S.myVideos || []).find((x) => x.id === id) || (S.videos || []).find((x) => x.id === id);
   if (!v) return;
@@ -2899,14 +2917,26 @@ function openVideoViewer(id) {
     + '<div class="scroll">'
     + '<div class="post-preview"><video src="' + esc(v.video_url) + '" playsinline controls autoplay loop></video></div>'
     + (v.caption ? '<p class="vv-cap">' + esc(v.caption) + '</p>' : '')
-    + '<p class="hint-block">' + (v.audience === 'only_me' ? 'Only you can see this one.'
-        : v.audience === 'friends' ? 'Only your friends can see this one.' : 'Everyone on Hush can see this one.') + '</p>'
+    + '<p class="post-label">Who can see this</p>'
+    + '<div class="post-aud-row" id="vv-aud">'
+    + audChipHTML('everyone', v.audience, 'Everyone')
+    + audChipHTML('friends', v.audience, 'Friends')
+    + audChipHTML('only_me', v.audience, 'Only me')
+    + '</div>'
+    + '<p class="hint-block">Change it any time. It takes effect straight away.</p>'
     + '</div>';
   el.hidden = false;
   el.querySelector('#vv-close').onclick = () => {
     const vid = el.querySelector('video'); if (vid) vid.pause();
     el.hidden = true;
   };
+  el.querySelectorAll('[data-vv-aud]').forEach((b) => {
+    b.onclick = async () => {
+      const aud = b.getAttribute('data-vv-aud');
+      el.querySelectorAll('[data-vv-aud]').forEach((x) => x.classList.toggle('is-on', x === b));
+      await setVideoAudience(id, aud);
+    };
+  });
   el.querySelector('#vv-del').onclick = () => {
     const vid = el.querySelector('video'); if (vid) vid.pause();
     el.hidden = true;

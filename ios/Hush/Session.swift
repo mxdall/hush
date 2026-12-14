@@ -27,12 +27,23 @@ final class Session: ObservableObject {
     private var expiresAt = Date(timeIntervalSince1970: 0)
     private var didBoot = false
     private var openPeer: String?
+    private let realtime = Realtime()
+    private var refreshTask: Task<Void, Never>?
+
+    /// Screenshot harness: launches with sample data so the UI can be captured
+    /// without a network round trip.
+    static let demoMode = ProcessInfo.processInfo.arguments.contains("-hushDemo") || ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
+    static let demoChat = ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
 
     // MARK: - boot
 
     func boot() async {
         if didBoot { return }
         didBoot = true
+        if Session.demoMode {
+            seedDemo()
+            return
+        }
         guard let savedRefresh = Keychain.get("refresh"), Keychain.get("user") != nil else {
             phase = .signedOut
             return
@@ -46,10 +57,42 @@ final class Session: ObservableObject {
             }
             await loadAll()
             phase = .signedIn
+            startRealtime()
         } catch {
             Keychain.remove("refresh")
             Keychain.remove("user")
             phase = .signedOut
+        }
+    }
+
+    // MARK: - realtime
+
+    private func startRealtime() {
+        Task {
+            do {
+                let t = try await token()
+                realtime.onInsert = { [weak self] in
+                    Task { @MainActor in
+                        self?.scheduleRefresh()
+                    }
+                }
+                realtime.start(token: t)
+            } catch {
+                // the poll keeps the app correct without the socket
+            }
+        }
+    }
+
+    private func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            guard let self else { return }
+            await self.loadAll()
+            if let peer = self.openPeer {
+                await self.loadChat(peer)
+            }
         }
     }
 
@@ -86,6 +129,7 @@ final class Session: ObservableObject {
             await loadAll()
             busy = false
             phase = .signedIn
+            startRealtime()
         } catch let e as APIError {
             busy = false
             error = e.isAlreadyRegistered ? "Wrong username or password." : e.message
@@ -96,7 +140,8 @@ final class Session: ObservableObject {
     }
 
     func signOut() {
-        Keychain.remove("refresh")
+        refreshTask?.cancel()
+        realtime.stop()        Keychain.remove("refresh")
         Keychain.remove("user")
         accessToken = nil
         refreshToken = nil
@@ -110,8 +155,42 @@ final class Session: ObservableObject {
         phase = .signedOut
     }
 
-    private func adopt(_ resp: AuthResponse) throws {
-        guard let at = resp.access_token, let rt = resp.refresh_token, let user = resp.user else {
+    private func seedDemo() {
+        let meProfile = Profile(id: "demo-me", username: "mxdal", display_name: "Omaar", avatar_emoji: "🌙", accent: "#ffb86b")
+        let qa = Profile(id: "demo-qa", username: "qaone", display_name: "QA One", avatar_emoji: "🎧", accent: "#6f7cff")
+        let sam = Profile(id: "demo-sam", username: "sam.r", display_name: "Sam", avatar_emoji: "🕊️", accent: "#7ee787")
+        let lee = Profile(id: "demo-lee", username: "lee.x", display_name: "Lee", avatar_emoji: "🪐", accent: "#c084fc")
+
+        me = meProfile
+        friends = [
+            Friend(id: qa.id, profile: qa),
+            Friend(id: sam.id, profile: sam),
+            Friend(id: lee.id, profile: lee)
+        ]
+
+        let thread = [
+            demoMessage("a1", from: qa.id, to: meProfile.id, body: "you around?", minutes: 26),
+            demoMessage("a2", from: meProfile.id, to: qa.id, body: "yeah, just got in", minutes: 24),
+            demoMessage("a3", from: qa.id, to: meProfile.id, body: "call me when you can, the mic thing is fixed in the new build", minutes: 21),
+            demoMessage("a4", from: meProfile.id, to: qa.id, body: "testing it now", minutes: 12)
+        ]
+        chatMessages = thread
+
+        var last: [String: Message] = [:]
+        last[qa.id] = thread[thread.count - 1]
+        last[sam.id] = demoMessage("b1", from: sam.id, to: meProfile.id, body: "sent you the file", minutes: 55)
+        last[lee.id] = demoMessage("c1", from: meProfile.id, to: lee.id, body: "tomorrow works", minutes: 180)
+        lastByPeer = last
+
+        phase = .signedIn
+    }
+
+    private func demoMessage(_ id: String, from: String, to: String, body: String, minutes: Int) -> Message {
+        let date = Date().addingTimeInterval(-Double(minutes) * 60)
+        return Message(id: id, sender: from, recipient: to, body: body, created_at: ISO8601DateFormatter().string(from: date))
+    }
+
+    private func adopt(_ resp: AuthResponse) throws {        guard let at = resp.access_token, let rt = resp.refresh_token, let user = resp.user else {
             throw APIError(message: "Sign-in did not return a session.")
         }
         accessToken = at
@@ -136,7 +215,7 @@ final class Session: ObservableObject {
     // MARK: - chats
 
     func loadAll() async {
-        guard let uid = me?.id else { return }
+        guard let uid = me?.id, !Session.demoMode else { return }
         do {
             let t = try await token()
             let friendships = try await API.shared.friendships(uid: uid, token: t)
@@ -164,7 +243,12 @@ final class Session: ObservableObject {
             for id in ids {
                 if let p = byId[id] { rows.append(Friend(id: id, profile: p)) }
             }
-            rows.sort { $0.profile.name.lowercased() < $1.profile.name.lowercased() }
+            rows.sort { first, second in
+                let a = last[first.id]?.created_at ?? ""
+                let b = last[second.id]?.created_at ?? ""
+                if a != b { return a > b }
+                return first.profile.name.lowercased() < second.profile.name.lowercased()
+            }
 
             friends = rows
             lastByPeer = last
@@ -193,14 +277,25 @@ final class Session: ObservableObject {
     }
 
     func loadChat(_ peer: String) async {
-        guard let uid = me?.id else { return }
+        guard let uid = me?.id, !Session.demoMode else { return }
         do {
             let t = try await token()
             let list = try await API.shared.thread(me: uid, peer: peer, token: t)
-            if openPeer == peer { chatMessages = list }
+            if openPeer == peer, changed(list) {
+                chatMessages = list
+            }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Only reassign when the newest message or the count actually moved, so a
+    /// poll that returns the same thread does not re-render the whole list.
+    private func changed(_ list: [Message]) -> Bool {
+        if list.count != chatMessages.count { return true }
+        if list.last?.id != chatMessages.last?.id { return true }
+        if list.first?.id != chatMessages.first?.id { return true }
+        return false
     }
 
     func pollChat(_ peer: String) async {
@@ -211,9 +306,14 @@ final class Session: ObservableObject {
     }
 
     func send(_ text: String, to peer: String) async {
-        guard let uid = me?.id else { return }
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if body.isEmpty { return }
+        if Session.demoMode {
+            let sample = Message(id: UUID().uuidString, sender: me?.id, recipient: peer, body: body, created_at: ISO8601DateFormatter().string(from: Date()))
+            chatMessages.append(sample)
+            return
+        }
+        guard let uid = me?.id else { return }
         do {
             let t = try await token()
             let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, token: t)

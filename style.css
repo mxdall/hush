@@ -202,6 +202,8 @@ h1,h2,p{margin:0}
 .thread-scroll{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:16px 14px 8px}
 .bubbles{display:flex;flex-direction:column;gap:3px}
 .bubble{max-width:80%;padding:9px 14px;border-radius:19px;font-size:15px;line-height:1.45;word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;transition:opacity .2s ease}
+.bubble,.bubble *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rx-copy{font-size:19px;color:var(--muted)}
 .bubble.is-new{animation:revealMask .22s ease}
 @keyframes revealMask{from{opacity:0;clip-path:inset(0 0 88% 0 round 19px);transform:translateY(3px)}to{opacity:1;clip-path:inset(0 0 0 0 round 19px);transform:none}}
 .bubble.is-sending{opacity:.55}

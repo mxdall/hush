@@ -1244,6 +1244,12 @@ function rxMap(mid) {
 function applyReactionChips(root) {
   if (!S.me) return;
   const scope = root || document;
+  /* a bubble's id changes when a just-sent message is confirmed, so the strip
+     inside it follows the bubble rather than keeping a stale key */
+  scope.querySelectorAll('.bubble[data-mid]').forEach((b) => {
+    const s = b.querySelector('[data-rx]');
+    if (s && s.getAttribute('data-rx') !== b.dataset.mid) s.setAttribute('data-rx', b.dataset.mid);
+  });
   scope.querySelectorAll('[data-rx]').forEach((el) => {
     const mid = el.getAttribute('data-rx');
     const map = S.reactions.get(mid);
@@ -1301,14 +1307,21 @@ function openReactionPicker(bubbleEl, mid) {
   const el = document.createElement('div');
   el.className = 'rx-picker';
   el.id = 'rx-picker';
-  el.innerHTML = RX_EMOJI.map((e) => '<button type="button" class="rx-pick" data-pick="' + esc(e) + '">' + esc(e) + '</button>').join('');
+  el.innerHTML = RX_EMOJI.map((e) => '<button type="button" class="rx-pick" data-pick="' + esc(e) + '">' + esc(e) + '</button>').join('')
+    + '<button type="button" class="rx-pick rx-copy" data-copy="1" aria-label="Copy text">\u2398</button>';
   document.body.appendChild(el);
   const w = el.offsetWidth || 296;
   const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
   const top = r.top > 90 ? r.top - 56 : r.bottom + 8;
   el.style.left = left + 'px';
   el.style.top = top + 'px';
-  el.addEventListener('click', (ev) => {
+  el.addEventListener('click', async (ev) => {
+    if (ev.target.closest('[data-copy]')) {
+      const text = (bubbleEl.querySelector('.bubble-text') || {}).textContent || '';
+      closeReactionPicker();
+      try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast('Could not copy.'); }
+      return;
+    }
     const b = ev.target.closest('[data-pick]');
     if (!b) return;
     toggleReaction(mid, b.getAttribute('data-pick'));
@@ -3796,6 +3809,9 @@ function wire() {
   /* tap quotes a message, double tap hearts it, press and hold picks an emoji */
   let rxTap = { mid: null, at: 0, timer: null };
   let rxPress = null;
+  $('#bubble-list').addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.bubble')) e.preventDefault();
+  });
   $('#bubble-list').addEventListener('pointerdown', (e) => {
     if (e.target.closest('.rx-chip')) return;
     const b = e.target.closest('.bubble');

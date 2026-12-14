@@ -26,6 +26,7 @@ const S = {
   friendships: [],
   messages: [],
   activePeer: null,
+  replyTo: null,
   channel: null,
   seen: loadSeen(),
   authMode: 'in',
@@ -378,10 +379,30 @@ function renderProfile() {
 }
 
 /* ---------------- render: thread ---------------- */
+function setReplyTo(mid) {
+  const m = S.messages.find((x) => x.id === mid);
+  if (!m) return;
+  S.replyTo = mid;
+  const who = m.sender === S.me.id ? 'You' : nameOf(S.profiles.get(m.sender) || {});
+  const snippet = m.attachment_type === 'image' ? 'Photo'
+    : m.attachment_type === 'video' ? 'Video'
+    : m.attachment_type === 'audio' ? 'Voice note'
+    : (m.body || '').replace(/\s+/g, ' ').slice(0, 60);
+  $('#reply-quote').innerHTML = `<b>${esc(who)}</b> ${esc(snippet)}`;
+  $('#reply-bar').hidden = false;
+  $('#composer-input').focus();
+}
+function clearReply() {
+  S.replyTo = null;
+  $('#reply-bar').hidden = true;
+  $('#reply-quote').textContent = '';
+}
+
 function openThread(peerId) {
   S.activePeer = peerId;
   markSeen(peerId);
   hidePeerTyping();
+  clearReply();
   renderThread();
   $('#thread').hidden = false;
   renderChats();
@@ -402,6 +423,7 @@ function stopTypingPoll() {
 function closeThread() {
   hidePeerTyping();
   stopTypingPoll();
+  clearReply();
   S.activePeer = null;
   $('#thread').hidden = true;
   renderChats();
@@ -433,8 +455,10 @@ function renderThread() {
     const mine = m.sender === S.me.id;
     const gap = lastSender !== m.sender || (t - lastTime) > 5 * 60 * 1000;
     const media = mediaHTML(m);
+    const quoted = quotedHTML(m);
     const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
-    out.push(`<li class="bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}" data-mid="${esc(m.id)}">${media}${text}</li>`);
+    const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}`;
+    out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}</li>`);
     lastSender = m.sender; lastTime = t;
   });
   if (!msgs.length) {
@@ -536,10 +560,12 @@ async function sendAttachment(url, type, caption, meta) {
     body: caption || null,
     attachment_url: url,
     attachment_type: type,
-    attachment_meta: meta || null
+    attachment_meta: meta || null,
+    reply_to: S.replyTo || null
   }).select().single();
   if (error) { console.warn('hush: attach insert', error); toast('Message did not send.'); return; }
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+  clearReply();
   renderThread();
   renderChats();
 }
@@ -597,6 +623,18 @@ function stopRecording(send) {
   try { rec.stop(); } catch { done(); }
 }
 
+function quotedHTML(m) {
+  if (!m.reply_to) return '';
+  const q = S.messages.find((x) => x.id === m.reply_to);
+  if (!q) return '';
+  const who = q.sender === S.me.id ? 'You' : nameOf(S.profiles.get(q.sender) || {});
+  const snippet = q.attachment_type === 'image' ? 'Photo'
+    : q.attachment_type === 'video' ? 'Video'
+    : q.attachment_type === 'audio' ? 'Voice note'
+    : (q.body || '').replace(/\s+/g, ' ').slice(0, 70);
+  return `<span class="quoted"><span class="quoted-who">${esc(who)}</span><span class="quoted-text">${esc(snippet)}</span></span>`;
+}
+
 function mediaHTML(m) {
   if (!m.attachment_url) return '';
   const u = esc(m.attachment_url);
@@ -616,12 +654,13 @@ async function sendMessage() {
   const peer = S.activePeer;
   input.value = '';
   autosize(input);
+  clearReply();
 
   const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString() };
   S.messages.push(temp);
   renderThread();
 
-  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body }).select().single();
+  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: S.replyTo || null }).select().single();
   S.messages = S.messages.filter((m) => m.id !== temp.id);
   if (error) {
     renderThread();
@@ -969,6 +1008,12 @@ function wire() {
     }
   });
 
+  $('#bubble-list').addEventListener('click', (e) => {
+    const b = e.target.closest('.bubble');
+    if (!b || !b.dataset.mid) return;
+    setReplyTo(b.dataset.mid);
+  });
+  $('#reply-cancel').addEventListener('click', clearReply);
   $('#thread-back').addEventListener('click', closeThread);
   $('#thread-peer').addEventListener('click', () => { if (S.activePeer) openPeek(S.activePeer); });
   $('#peek-close').addEventListener('click', () => { $('#peek').hidden = true; });

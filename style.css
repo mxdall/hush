@@ -315,8 +315,8 @@ h1,h2,p{margin:0}
 .thread-status.is-offline{color:var(--muted-2)}
 .status-block{margin-top:16px}
 .status-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-2);margin:0 0 8px}
-.status-picker{display:flex;flex-wrap:wrap;gap:8px}
-.status-chip{display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:14px;font-size:13.5px;
+.status-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.status-chip{display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;padding:9px 13px;border-radius:14px;font-size:13.5px;
   background:var(--panel);border:1px solid var(--line);color:var(--text)}
 .status-chip .dot{width:8px;height:8px;border-width:0}
 .status-chip.is-on{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 18%,var(--panel))}

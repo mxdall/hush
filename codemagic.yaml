@@ -88,6 +88,18 @@ workflows:
             URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@$f" -F "expires=72h" https://0x0.st)
             echo "PREVIEW_URL $f $URL"
           done
+      - name: Commit previews so the agent can read them
+        ignore_failure: true
+        script: |
+          set +e
+          cd "$CM_BUILD_DIR"
+          ls -la ios/preview || exit 0
+          git config user.name "hush-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -f ios/preview
+          git commit -m "ci: simulator previews [skip ci]"
+          git push
+          echo "previews pushed: $(git log --oneline -1)"
     artifacts:
       - ios/out/*.ipa
       - ios/build.log

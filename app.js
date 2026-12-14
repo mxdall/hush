@@ -1230,6 +1230,8 @@ function startIceTimeout() {
     updateIceLine('failed');
     const retry = document.getElementById('call-retry');
     if (retry) retry.hidden = false;
+    const snd = document.getElementById('call-sound');
+    if (snd) snd.hidden = true;
   }, 12000);
 }
 
@@ -1312,6 +1314,8 @@ function makePC() {
       setCallState('Could not connect');
       const retry = document.getElementById('call-retry');
       if (retry) retry.hidden = false;
+      const snd = document.getElementById('call-sound');
+      if (snd) snd.hidden = true;
     }
   };
   pc.onconnectionstatechange = () => {

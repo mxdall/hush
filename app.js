@@ -1630,7 +1630,12 @@ function showCallUI(state) {
 function joinCallChannel(id) {
   const ch = db.channel('hush-call-' + id, { config: { broadcast: { self: false } } });
   ch.on('broadcast', { event: 'accept' }, () => { if (Call.role === 'caller') sendOffer(); });
-  ch.on('broadcast', { event: 'offer' }, ({ payload }) => { if (Call.role === 'callee') handleOffer(payload); });
+  ch.on('broadcast', { event: 'offer' }, ({ payload }) => {
+    /* a live connection means this is a renegotiation (a camera switched on),
+       and either side can start it — not only the person who was called */
+    if (Call.pc) handleOffer(payload);
+    else if (Call.role === 'callee') handleOffer(payload);
+  });
   ch.on('broadcast', { event: 'answer' }, ({ payload }) => handleAnswer(payload));
   ch.on('broadcast', { event: 'ice' }, ({ payload }) => handleIce(payload));
   ch.on('broadcast', { event: 'end' }, () => endCall(false, 'ended'));
@@ -1656,9 +1661,10 @@ function makePC() {
     Call.remote = stream;
     if (e.track && e.track.kind === 'video') {
       const ov = document.getElementById('call-overlay');
-      if (ov) ov.classList.add('is-video');
+      if (ov) { ov.classList.add('is-video'); ov.classList.remove('is-mini'); }
       const rv = document.getElementById('call-remote');
-      if (rv) { rv.srcObject = stream; rv.play().catch(() => {}); }
+      if (rv) { rv.srcObject = stream; rv.muted = false; rv.play().catch(() => {}); }
+      setCallState('Connected');
     }
     const r = document.getElementById('call-remote');
     const a = document.getElementById('call-audio-el');

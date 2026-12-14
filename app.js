@@ -33,6 +33,7 @@ const S = {
   myVideos: [],
   videoStats: new Map(),
   shareVideoId: null,
+  identities: [],
   groups: [],
   groupMembers: new Map(),
   groupMessages: [],
@@ -802,6 +803,38 @@ function renderProfile() {
   $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '');
 }
 
+function hasGoogleIdentity() {
+  return (S.identities || []).some((i) => i.provider === 'google');
+}
+
+async function loadIdentities() {
+  try {
+    if (!db.auth.getUserIdentities) { S.identities = []; return; }
+    const { data } = await db.auth.getUserIdentities();
+    S.identities = (data && data.identities) || [];
+  } catch { S.identities = []; }
+}
+
+/* connect Google to the account you are already signed in to, so Google
+   sign-in lands in this account instead of making a second one */
+async function linkGoogle() {
+  if (hasGoogleIdentity()) { toast('Google is already connected to this account.'); return; }
+  if (!db.auth.linkIdentity) { toast('This browser cannot link Google.'); return; }
+  try {
+    const { error } = await db.auth.linkIdentity({
+      provider: 'google',
+      options: { redirectTo: location.origin + location.pathname + '?from=oauth' }
+    });
+    if (error) throw error;
+  } catch (err) {
+    console.warn('hush: link google', err);
+    const m = (err && err.message) || '';
+    toast(/already|exists|linked/i.test(m)
+      ? 'That Google account is already tied to another Hush account.'
+      : 'Could not connect Google.');
+  }
+}
+
 function settingsHTML() {
   const cur = S.myStatus || 'online';
   const themeCur = S.appTheme || (S.me && S.me.app_theme) || 'midnight';
@@ -823,6 +856,10 @@ function settingsHTML() {
       <button class="settings-row" id="set-sound">
         <span>Play videos with sound</span><b id="set-sound-val">${soundOn() ? 'On' : 'Off'}</b>
       </button>
+    </div>
+    <div class="status-block">
+      <p class="status-label">Sign-in</p>
+      <button class="settings-row" id="set-link-google"><span>${hasGoogleIdentity() ? 'Google connected' : 'Connect Google'}</span><b>${hasGoogleIdentity() ? 'On' : 'Link'}</b></button>
     </div>
     <div class="status-block">
       <p class="status-label">Account</p>
@@ -849,6 +886,7 @@ function openSettings() {
       if (th) { setAppTheme(th.dataset.themePick); return; }
       if (e.target.closest('#set-signout')) { el.hidden = true; signOut(); return; }
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
+      if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
     });
   }
   el.hidden = false;
@@ -3077,6 +3115,7 @@ async function consumeOAuthHash() {
 
 async function afterAuth() {
   await loadMe();
+  await loadIdentities();
   showApp();
   setTab('chats');
   await refreshAll();

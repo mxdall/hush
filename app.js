@@ -46,7 +46,11 @@ function nameOf(p) {
 }
 
 /* nickname for a friend, stored per account so it follows him to another device */
-const CHAT_BGS = [['', 'Default'], ['dusk', 'Dusk'], ['mint', 'Mint'], ['sand', 'Sand'], ['rose', 'Rose'], ['midnight', 'Midnight']];
+const CHAT_BGS = [
+  ['', 'Default'], ['dusk', 'Dusk'], ['mint', 'Mint'], ['sand', 'Sand'], ['rose', 'Rose'], ['midnight', 'Midnight'],
+  ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['forest', 'Forest'], ['candy', 'Candy'], ['mono', 'Mono'],
+  ['stripes', 'Stripes'], ['dots', 'Dots'], ['grid', 'Grid'], ['waves', 'Waves'], ['mesh', 'Mesh'], ['confetti', 'Confetti'],
+];
 
 async function loadChatThemes() {
   if (!S.me) return;
@@ -58,7 +62,31 @@ function applyChatTheme() {
   const sc = $('#thread-scroll');
   if (!sc) return;
   const theme = (S.chatThemes && S.activePeer && S.chatThemes.get(S.activePeer)) || '';
-  sc.className = 'thread-scroll' + (theme ? ' chatbg-' + theme : '');
+  sc.style.backgroundImage = '';
+  if (theme.indexOf('img:') === 0) {
+    sc.className = 'thread-scroll chatbg-photo';
+    sc.style.backgroundImage = "url('" + theme.slice(4) + "')";
+  } else {
+    sc.className = 'thread-scroll' + (theme ? ' chatbg-' + theme : '');
+  }
+}
+
+async function handleBgFile(file) {
+  if (!file) return;
+  if (file.type && !/^image\//.test(file.type)) { toast('Pick an image.'); return; }
+  toast('Uploading background…');
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let payload = new Blob([bytes], { type: file.type || 'image/jpeg' });
+    try { payload = await compressImage(payload, 1200); } catch (err) {}
+    if (payload.size > 4.5 * 1024 * 1024) { toast('That image is too big. Try a smaller one.'); return; }
+    const ext = (payload.type || '').includes('png') ? 'png' : 'jpg';
+    const url = await uploadMedia(S.me.id + '/bg-' + Date.now() + '.' + ext, payload);
+    await setChatTheme('img:' + url);
+  } catch (err) {
+    console.warn('hush: bg upload failed', err);
+    toast('Upload failed. Try again.');
+  }
 }
 
 function openBgSheet() {
@@ -73,11 +101,15 @@ function openBgSheet() {
     el.innerHTML = `<div class="nick-card">
       <p class="nick-title">Chat background</p>
       <div class="bg-row" id="bg-row"></div>
+      <button class="btn btn-ghost btn-block" id="bg-photo" style="margin-top:12px">Use your own photo</button>
+      <input type="file" id="bg-file" accept="image/*" hidden>
       <div class="nick-actions"><button class="btn btn-ghost btn-sm" id="bg-close">Done</button></div>
     </div>`;
     document.body.appendChild(el);
     el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
     el.querySelector('#bg-close').onclick = () => { el.hidden = true; };
+    el.querySelector('#bg-photo').onclick = () => { const f = document.getElementById('bg-file'); f.value = ''; f.click(); };
+    el.querySelector('#bg-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) handleBgFile(f); });
     el.querySelector('#bg-row').addEventListener('click', (e) => {
       const b = e.target.closest('[data-bg]');
       if (b) setChatTheme(b.dataset.bg);
@@ -1595,6 +1627,12 @@ async function attachLocal() {
   Call.local = stream;
   const lv = document.getElementById('call-local');
   if (lv) { lv.srcObject = stream; lv.hidden = Call.kind !== 'video'; }
+  if (stream.getVideoTracks().length) {
+    const ov = document.getElementById('call-overlay');
+    if (ov) ov.classList.add('is-video');
+    const flip = document.getElementById('call-flip');
+    if (flip) flip.hidden = false;
+  }
   return stream;
 }
 

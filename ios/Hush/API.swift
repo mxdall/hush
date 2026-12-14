@@ -132,9 +132,12 @@ final class API {
     }
 
     func thread(me: String, peer: String, token: String) async throws -> [Message] {
-        let q = "select=*&or=(and(sender.eq.\(me),recipient.eq.\(peer)),and(sender.eq.\(peer),recipient.eq.\(me)))&order=created_at.asc&limit=200"
+        // newest first, then flipped: LIMIT runs after ORDER BY, so asking for
+        // ascending order with a limit returns the OLDEST messages in the thread.
+        let q = "select=*&or=(and(sender.eq.\(me),recipient.eq.\(peer)),and(sender.eq.\(peer),recipient.eq.\(me)))&order=created_at.desc&limit=80"
         let data = try await call("rest/v1/messages", q, token: token)
-        return try decode([Message].self, data)
+        let rows = try decode([Message].self, data)
+        return Array(rows.reversed())
     }
 
     func sendMessage(me: String, peer: String, body: String, token: String) async throws -> Message {

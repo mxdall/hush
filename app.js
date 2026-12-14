@@ -462,7 +462,9 @@ async function oauthStart(provider) {
   try {
     const { error } = await db.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: location.origin + location.pathname }
+      /* cache-busting query: GitHub Pages caches the HTML, and a stale page
+         would drop the tokens Google sends back in the URL hash */
+      options: { redirectTo: location.origin + location.pathname + '?from=oauth' }
     });
     if (error) throw error;
     markLastUsed(provider);

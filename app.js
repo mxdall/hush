@@ -296,9 +296,7 @@ function renderChats() {
   });
 
   list.innerHTML = rows.map(({ id, p, last, unread }) => {
-    const preview = last
-      ? `${last.sender === S.me.id ? 'You: ' : ''}${esc(last.body.replace(/\s+/g, ' ').slice(0, 90))}`
-      : 'Say something';
+    const preview = last ? previewFor(last) : 'Say something';
     return `<li>
       <button class="row" data-open-thread="${esc(id)}">
         ${avatarHTML(p, 'av-52')}
@@ -315,6 +313,14 @@ function renderChats() {
   }).join('');
 
   $('#chats-empty').hidden = rows.length > 0;
+}
+
+function previewFor(m) {
+  const who = m.sender === S.me.id ? 'You: ' : '';
+  if (m.attachment_type === 'image') return who + '\ud83d\udcf7 Photo';
+  if (m.attachment_type === 'video') return who + '\ud83c\udfac Video';
+  if (m.attachment_type === 'audio') return who + '\ud83c\udfa4 Voice note';
+  return who + esc((m.body || '').replace(/\s+/g, ' ').slice(0, 90));
 }
 
 function renderFriends() {
@@ -426,7 +432,9 @@ function renderThread() {
     }
     const mine = m.sender === S.me.id;
     const gap = lastSender !== m.sender || (t - lastTime) > 5 * 60 * 1000;
-    out.push(`<li class="bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}" data-mid="${esc(m.id)}">${esc(m.body)}</li>`);
+    const media = mediaHTML(m);
+    const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
+    out.push(`<li class="bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}" data-mid="${esc(m.id)}">${media}${text}</li>`);
     lastSender = m.sender; lastTime = t;
   });
   if (!msgs.length) {
@@ -471,6 +479,134 @@ async function checkPeerTyping() {
     .eq('peer_id', S.me.id).eq('user_id', S.activePeer).limit(1);
   const row = data && data[0];
   if (row && Date.now() - new Date(row.updated_at).getTime() < 6000) showPeerTyping();
+}
+
+/* ---------------- media messages ---------------- */
+let recorder = null, recChunks = [], recStart = 0, recTimer = null, recStream = null;
+
+function openSheet() { $('#sheet').hidden = false; }
+function closeSheet() { $('#sheet').hidden = true; }
+
+function pickMedia() {
+  closeSheet();
+  const inp = $('#media-input');
+  inp.value = '';
+  inp.click();
+}
+
+function extFor(type) {
+  const t = type || '';
+  if (t.includes('png')) return 'png';
+  if (t.includes('mp4')) return 'mp4';
+  if (t.includes('quicktime')) return 'mov';
+  if (t.includes('webm')) return 'webm';
+  if (t.includes('mpeg')) return 'mp3';
+  return 'jpg';
+}
+
+async function onMediaPicked(file) {
+  if (!file) return;
+  const isVideo = /^video\//.test(file.type);
+  const maxBytes = (isVideo ? 24 : 12) * 1024 * 1024;
+  if (file.size > maxBytes) { toast('That file is too big.'); return; }
+  toast(isVideo ? 'Sending video\u2026' : 'Sending photo\u2026');
+  try {
+    let payload;
+    if (isVideo) {
+      payload = new Blob([await file.arrayBuffer()], { type: file.type || 'video/mp4' });
+    } else {
+      const raw = new Blob([await file.arrayBuffer()], { type: file.type || 'image/jpeg' });
+      try { payload = await compressImage(raw, 1600); } catch { payload = raw; }
+    }
+    const path = `${S.me.id}/msg-${Date.now()}.${extFor(payload.type || file.type)}`;
+    const url = await uploadMedia(path, payload);
+    await sendAttachment(url, isVideo ? 'video' : 'image', null, isVideo ? { name: file.name || '' } : null);
+  } catch (err) {
+    console.warn('hush: media failed', err);
+    toast('Could not send that. Try again.');
+  }
+}
+
+async function sendAttachment(url, type, caption, meta) {
+  const peer = S.activePeer;
+  if (!peer || !S.me) return;
+  const { data, error } = await db.from('messages').insert({
+    sender: S.me.id,
+    recipient: peer,
+    body: caption || null,
+    attachment_url: url,
+    attachment_type: type,
+    attachment_meta: meta || null
+  }).select().single();
+  if (error) { console.warn('hush: attach insert', error); toast('Message did not send.'); return; }
+  if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+  renderThread();
+  renderChats();
+}
+
+async function startRecording() {
+  closeSheet();
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Voice notes are not supported in this browser.'); return; }
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    toast('Microphone permission is needed for voice notes.');
+    return;
+  }
+  const mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+    : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+  recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+  recChunks = [];
+  recStart = Date.now();
+  recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+  recorder.start();
+  $('#recbar').hidden = false;
+  $('#rec-time').textContent = '0:00';
+  clearInterval(recTimer);
+  recTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - recStart) / 1000);
+    $('#rec-time').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }, 250);
+}
+
+function stopRecording(send) {
+  if (!recorder) return;
+  const dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
+  const rec = recorder;
+  recorder = null;
+  clearInterval(recTimer);
+  $('#recbar').hidden = true;
+  const done = async () => {
+    if (recStream) { recStream.getTracks().forEach((t) => t.stop()); recStream = null; }
+    if (!send) { recChunks = []; return; }
+    const type = rec.mimeType || 'audio/webm';
+    const blob = new Blob(recChunks, { type });
+    recChunks = [];
+    if (!blob.size) { toast('Nothing recorded.'); return; }
+    toast('Sending voice note\u2026');
+    try {
+      const path = `${S.me.id}/voice-${Date.now()}.${type.includes('mp4') ? 'm4a' : 'webm'}`;
+      const url = await uploadMedia(path, blob);
+      await sendAttachment(url, 'audio', null, { duration: dur });
+    } catch (err) {
+      console.warn('hush: voice failed', err);
+      toast('Could not send that voice note.');
+    }
+  };
+  rec.onstop = done;
+  try { rec.stop(); } catch { done(); }
+}
+
+function mediaHTML(m) {
+  if (!m.attachment_url) return '';
+  const u = esc(m.attachment_url);
+  if (m.attachment_type === 'image') return `<img class="bubble-img" src="${u}" alt="" loading="lazy">`;
+  if (m.attachment_type === 'video') return `<video class="bubble-video" src="${u}" controls playsinline preload="metadata"></video>`;
+  if (m.attachment_type === 'audio') {
+    const d = m.attachment_meta && m.attachment_meta.duration;
+    return `<span class="voice"><audio class="bubble-audio" src="${u}" controls preload="metadata"></audio>${d ? `<span class="voice-dur">${esc(d)}s</span>` : ''}</span>`;
+  }
+  return '';
 }
 
 async function sendMessage() {
@@ -841,6 +977,19 @@ function wire() {
   $('#composer-input').addEventListener('input', (e) => { autosize(e.target); pingTyping(); });
 
   $('#friend-search').addEventListener('input', onSearchInput);
+
+  $('#attach-btn').addEventListener('click', openSheet);
+  $('#opt-cancel').addEventListener('click', closeSheet);
+  $('#opt-media').addEventListener('click', pickMedia);
+  $('#opt-voice').addEventListener('click', startRecording);
+  $('#rec-stop').addEventListener('click', () => stopRecording(true));
+  $('#rec-cancel').addEventListener('click', () => stopRecording(false));
+  $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
+  $('#media-input').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) onMediaPicked(f);
+  });
 
   $('#editor-cancel').addEventListener('click', () => { $('#editor').hidden = true; });
   $('#editor-save').addEventListener('click', saveEditor);

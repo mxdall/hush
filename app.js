@@ -640,7 +640,12 @@ function unreadCount(peerId) {
   const since = S.seen[peerId] || 0;
   return S.messages.filter((m) => m.sender === peerId && m.recipient === S.me.id && new Date(m.created_at).getTime() > since).length;
 }
-function markSeen(peerId) { S.seen[peerId] = Date.now(); saveSeen(); }
+function markSeen(peerId) {
+  S.seen[peerId] = Date.now(); saveSeen();
+  if (S.me && peerId) {
+    db.rpc('mark_messages_seen', { peer: peerId }).then(() => {}).catch(() => {});
+  }
+}
 
 /* ---------------- render: shell ---------------- */
 function renderAll() {
@@ -1136,7 +1141,11 @@ function oneBubble(m, st, opts) {
   const mine = m.sender === S.me.id;
   const gap = st.lastSender !== m.sender || (t - st.lastTime) > 5 * 60 * 1000;
   if (opts && opts.who && !mine && gap) {
-    out.push('<li class="bubble-who">' + esc(nameOf(S.profiles.get(m.sender) || {})) + '</li>');
+    const who = S.profiles.get(m.sender) || {};
+    const wav = who.avatar_url
+      ? '<img src="' + esc(who.avatar_url) + '" alt="">'
+      : '<span class="who-emoji">' + esc(who.avatar_emoji || '\ud83d\ude42') + '</span>';
+    out.push('<li class="bubble-who"><span class="who-av" style="--accent:' + esc(who.accent || '#ffb86b') + '">' + wav + '</span><span class="who-name">' + esc(nameOf(who)) + '</span></li>');
   }
   const media = mediaHTML(m);
   const quoted = quotedHTML(m);
@@ -1187,10 +1196,22 @@ function renderThread() {
     out.push(`<li class="day-sep">${esc(d)}</li>`);
     st.lastDay = d;
   }
+  const lastMine = msgs.filter((m) => m.sender === S.me.id).slice(-1)[0];
+  if (lastMine && lastMine.seen_at) out.push('<li class="seen-tag">Seen</li>');
   $('#bubble-list').innerHTML = out.join('');
   S.sep = st;
   applyChatTheme();
   pinBottom();
+}
+
+function updateSeenTag() {
+  const list = $('#bubble-list');
+  if (!list || !S.me || S.activeGroup) return;
+  const old = list.querySelector('.seen-tag');
+  if (old) old.remove();
+  const msgs = threadWith(S.activePeer) || [];
+  const lastMine = msgs.filter((m) => m.sender === S.me.id).slice(-1)[0];
+  if (lastMine && lastMine.seen_at) list.insertAdjacentHTML('beforeend', '<li class="seen-tag">Seen</li>');
 }
 
 /* Append one message without rebuilding the thread (keeps media, avoids lag/jump). */
@@ -1209,6 +1230,7 @@ function appendMessage(m) {
     made.classList.add('is-new');
     if (sending) made.classList.add('is-sending');
   }
+  updateSeenTag();
   pinBottom();
   return made;
 }
@@ -1525,6 +1547,13 @@ function subscribe() {
         }
       }
       renderChats();
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (payload) => {
+      const m = payload.new;
+      if (!m || !S.me) return;
+      const row = S.messages.find((x) => x.id === m.id);
+      if (row) Object.assign(row, m);
+      if (m.sender === S.me.id && S.activePeer === m.recipient && !$('#thread').hidden) updateSeenTag();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (payload) => {
       const m = payload.new;
@@ -1977,6 +2006,7 @@ function callOverlay() {
       <button class="call-round" id="call-mute" aria-label="Mute">🎙</button>
       <button class="call-round" id="call-cam" aria-label="Camera">📷</button>
       <button class="call-round" id="call-flip" aria-label="Flip camera" hidden>🔄</button>
+      <button class="call-round" id="call-screen" aria-label="Share screen" hidden>🖥</button>
       <button class="call-round" id="call-min" aria-label="Minimise call">▾</button>
       <button class="call-round is-end" id="call-end" aria-label="Hang up">✕</button>
     </div>`;
@@ -1991,11 +2021,50 @@ function callOverlay() {
   el.addEventListener('pointerdown', () => { const rv = document.getElementById('call-remote'); if (rv) rv.play().catch(() => {}); });
   el.addEventListener('pointerdown', startMiniDrag);
   el.querySelector('#call-flip').onclick = flipCamera;
+  const scrBtn = el.querySelector('#call-screen');
+  if (scrBtn) {
+    scrBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    scrBtn.onclick = shareScreen;
+  }
   el.querySelector('#call-cam').onclick = () => {
     const hasVideo = Call.local && Call.local.getVideoTracks().length > 0;
     if (!hasVideo) addCamera(); else toggleCam();
   };
   return el;
+}
+
+async function shareScreen() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast('Screen sharing is not supported on this device.'); return; }
+  if (Call.sharing) { stopScreenShare(); return; }
+  let s;
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: true }); } catch (e) { return; }
+  const track = s.getVideoTracks()[0];
+  if (!track) return;
+  Call.sharing = s;
+  const sender = Call.pc ? Call.pc.getSenders().find((x) => x.track && x.track.kind === 'video') : null;
+  try {
+    if (sender) await sender.replaceTrack(track);
+    else if (Call.pc) Call.pc.addTrack(track, s);
+  } catch (e) { toast('Could not start screen sharing.'); return; }
+  const lv = document.getElementById('call-local');
+  if (lv) { lv.srcObject = s; lv.classList.add('is-screen'); }
+  track.addEventListener('ended', () => stopScreenShare());
+  const btn = document.getElementById('call-screen');
+  if (btn) btn.classList.add('is-on');
+  toast('Sharing your screen');
+}
+
+function stopScreenShare() {
+  const s = Call.sharing;
+  Call.sharing = null;
+  if (s) s.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+  const camTrack = Call.local ? Call.local.getVideoTracks()[0] : null;
+  const sender = Call.pc ? Call.pc.getSenders().find((x) => x.track && x.track.kind === 'video') : null;
+  if (sender && camTrack) sender.replaceTrack(camTrack).catch(() => {});
+  const lv = document.getElementById('call-local');
+  if (lv && Call.local) { lv.srcObject = Call.local; lv.classList.remove('is-screen'); }
+  const btn = document.getElementById('call-screen');
+  if (btn) btn.classList.remove('is-on');
 }
 
 function toggleMiniCall(mini) {

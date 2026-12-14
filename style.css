@@ -122,7 +122,8 @@ h1,h2,p{margin:0}
   border-top:1px solid var(--line);background:var(--chrome);backdrop-filter:blur(18px);
 }
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted-2);font-size:10.5px;font-weight:600;letter-spacing:.02em}
-.tab svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tab svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:filter .2s ease}
+.tab.is-swap svg{animation:iconBlur .26s ease}
 .tab.is-on{color:var(--text)}
 
 /* ---------- rows ---------- */
@@ -193,8 +194,10 @@ h1,h2,p{margin:0}
 .thread-handle{font-size:12px;color:var(--muted-2)}
 .thread-scroll{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:16px 14px 8px}
 .bubbles{display:flex;flex-direction:column;gap:3px}
-.bubble{max-width:80%;padding:9px 14px;border-radius:19px;font-size:15px;line-height:1.45;word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;animation:pop .2s ease}
-@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+.bubble{max-width:80%;padding:9px 14px;border-radius:19px;font-size:15px;line-height:1.45;word-wrap:break-word;overflow-wrap:anywhere;white-space:pre-wrap;transition:opacity .2s ease}
+.bubble.is-new{animation:revealMask .22s ease}
+@keyframes revealMask{from{opacity:0;clip-path:inset(0 0 88% 0 round 19px);transform:translateY(3px)}to{opacity:1;clip-path:inset(0 0 0 0 round 19px);transform:none}}
+.bubble.is-sending{opacity:.55}
 .bubble.them{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line);border-bottom-left-radius:7px}
 .bubble.me{align-self:flex-end;background:color-mix(in srgb,var(--accent) 30%,#17171d);border:1px solid color-mix(in srgb,var(--accent) 44%,transparent);border-bottom-right-radius:7px}
 .bubble.gap{margin-top:9px}
@@ -205,9 +208,19 @@ h1,h2,p{margin:0}
   background:var(--panel);border:1px solid var(--line);font-size:16px;line-height:1.35;outline:none;
 }
 .composer textarea:focus{border-color:rgba(255,255,255,.24)}
-.send-btn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
-  background:color-mix(in srgb,var(--accent) 34%,#17171d);border:1px solid color-mix(in srgb,var(--accent) 52%,transparent)}
-.send-btn svg{width:19px;height:19px;fill:currentColor;stroke:none;transform:translateX(1px)}
+.send-btn{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+  background:color-mix(in srgb,var(--accent) 34%,#17171d);border:1px solid color-mix(in srgb,var(--accent) 52%,transparent);
+  transition:transform .12s ease,background .18s ease}
+.send-btn:active{transform:scale(.9)}
+.send-btn svg{width:19px;height:19px;fill:currentColor;stroke:none;transform:translateX(1px);transition:opacity .16s ease,filter .16s ease}
+.send-btn::after{content:'';position:absolute;inset:0;margin:auto;width:19px;height:19px;background:currentColor;opacity:0;filter:blur(3px);
+  transition:opacity .16s ease,filter .16s ease;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4.5 4.5L19 7'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4.5 4.5L19 7'/%3E%3C/svg%3E") center/contain no-repeat}
+.send-btn.is-ok::after{opacity:1;filter:blur(0)}
+.send-btn.is-ok svg{opacity:0;filter:blur(3px)}
+.send-btn.is-ok{animation:sendPulse .52s ease}
+@keyframes sendPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}60%{box-shadow:0 0 0 11px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .send-btn:disabled{opacity:.4}
 
 /* ---------- editor ---------- */
@@ -254,7 +267,7 @@ h1,h2,p{margin:0}
 .time-sep{padding:12px 0 6px;font-size:10.5px;color:var(--muted-2);letter-spacing:.08em}
 
 /* ---------- attachments, sheet, recorder ---------- */
-.attach-btn{flex:0 0 auto;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+.attach-btn{flex:0 0 auto;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
   background:var(--panel);border:1px solid var(--line);color:var(--muted)}
 .attach-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 .bubble.has-media{padding:5px}
@@ -341,7 +354,9 @@ h1,h2,p{margin:0}
 .call-meta i{font-style:normal;font-size:13px;color:var(--muted-2)}
 .call-bar,.call-incoming{position:relative;z-index:2;display:flex;gap:18px;align-items:center;justify-content:center}
 .call-bar[hidden],.call-incoming[hidden]{display:none}
-.call-round{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:#fff}
+.call-round{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:#fff;transition:opacity .2s ease,background .2s ease}
+.call-round.is-swap{animation:iconBlur .26s ease}
+@keyframes iconBlur{0%{filter:blur(0);opacity:1}45%{filter:blur(3.5px);opacity:.45}100%{filter:blur(0);opacity:1}}
 .call-round.is-end{background:#ff4d4d;border-color:#ff4d4d}
 .call-round.is-accept{background:#43d98a;border-color:#43d98a;color:#06210f}
 .call-round.is-off{opacity:.45}
@@ -495,3 +510,7 @@ h1,h2,p{margin:0}
 .gi-members{display:flex;flex-direction:column;gap:2px;max-height:38vh;overflow:auto;margin:8px 0 2px}
 .gi-row{display:flex;align-items:center;gap:10px;padding:7px 4px;font-size:14.5px;width:100%;text-align:left;border-radius:12px}
 .gi-add b{margin-left:auto;font-size:12.5px;color:var(--accent);font-weight:700}
+
+/* ---- motion: the thread grows out of the row that was tapped ---- */
+.overlay.thread{animation:threadIn .26s cubic-bezier(.22,.7,.3,1)}
+@keyframes threadIn{from{opacity:0;transform:scale(.955)}to{opacity:1;transform:none}}

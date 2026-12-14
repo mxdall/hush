@@ -380,9 +380,22 @@ function openThread(peerId) {
   $('#thread').hidden = false;
   renderChats();
   checkPeerTyping();
+  startTypingPoll();
+}
+let typingPoll = null;
+function startTypingPoll() {
+  stopTypingPoll();
+  typingPoll = setInterval(() => {
+    if (document.hidden || !S.activePeer) return;
+    checkPeerTyping();
+  }, 4000);
+}
+function stopTypingPoll() {
+  if (typingPoll) { clearInterval(typingPoll); typingPoll = null; }
 }
 function closeThread() {
   hidePeerTyping();
+  stopTypingPoll();
   S.activePeer = null;
   $('#thread').hidden = true;
   renderChats();
@@ -396,7 +409,7 @@ function renderThread() {
   $('#thread-name').textContent = nameOf(peer);
   $('#thread-handle').textContent = '@' + peer.username;
 
-  const msgs = threadWith(S.activePeer);
+  const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const out = [];
   let lastDay = '', lastSender = '', lastTime = 0;
   const GAP = 10 * 60 * 1000;

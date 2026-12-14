@@ -1660,6 +1660,7 @@ function makePC() {
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     Call.remote = stream;
+    Call.connected = true;
     console.log('hush ontrack', e.track && e.track.kind, e.streams && e.streams.length);
     if (e.track && e.track.kind === 'video') {
       const ov = document.getElementById('call-overlay');
@@ -1687,7 +1688,7 @@ function makePC() {
   };
   pc.oniceconnectionstatechange = () => {
     const st = pc.iceConnectionState;
-    if (st === 'connected' || st === 'completed') { setCallIce(''); return; }
+    if (st === 'connected' || st === 'completed') { Call.connected = true; setCallIce(''); if (Call.live) setCallState('Connected'); return; }
     updateIceLine(st);
     if (st === 'failed') {
       setCallState('Could not connect');

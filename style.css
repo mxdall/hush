@@ -392,3 +392,14 @@ h1,h2,p{margin:0}
 .nick-title b{font-weight:600}
 .nick-card input{width:100%;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:16px}
 .nick-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+
+/* ---- in-app message banner ---- */
+.msg-banner{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:65;display:flex;align-items:center;gap:10px;
+  padding:11px 14px;border-radius:16px;background:rgba(24,24,30,.96);border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 12px 30px rgba(0,0,0,.45);backdrop-filter:blur(14px);text-align:left;color:var(--text);
+  animation:bannerIn .22s ease}
+.msg-banner[hidden]{display:none}
+@keyframes bannerIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.msg-banner .mb-main{display:flex;flex-direction:column;min-width:0}
+.msg-banner b{font-size:14px;font-weight:600}
+.msg-banner i{font-style:normal;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

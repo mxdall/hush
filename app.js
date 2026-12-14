@@ -2526,8 +2526,11 @@ function wireFeed() {
     entries.forEach((e) => {
       const v = e.target.querySelector('video');
       if (!v) return;
-      if (e.isIntersecting && e.intersectionRatio >= 0.6) { v.play().catch(() => {}); }
-      else v.pause();
+      if (e.isIntersecting && e.intersectionRatio >= 0.6) {
+        /* try with sound; if the browser blocks unmuted autoplay (iOS does until a
+           gesture) fall back to silent playback so the video still runs */
+        v.play().catch(() => { v.muted = true; applyFeedSound(); v.play().catch(() => {}); });
+      } else v.pause();
     });
   }, { root: feed, threshold: [0, 0.6, 1] });
   feed.querySelectorAll('.video-slide').forEach((sl) => feedObserver.observe(sl));

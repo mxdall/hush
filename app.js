@@ -2412,7 +2412,12 @@ function wire() {
   const vpost = $('#video-post');
   if (vpost) vpost.addEventListener('click', () => { const i = $('#video-input'); i.value = ''; i.click(); });
   const vin = $('#video-input');
-  if (vin) vin.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) postVideo(f); });
+  if (vin) vin.addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) postVideo(f);
+    /* clear after the read starts: clearing first can invalidate the picked file */
+    setTimeout(() => { e.target.value = ''; }, 0);
+  });
   $('#signout-btn').addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 

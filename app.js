@@ -652,15 +652,15 @@ async function sendMessage() {
   const body = input.value.trim();
   if (!body || !S.activePeer || !S.me) return;
   const peer = S.activePeer;
+  const replyTo = S.replyTo;
   input.value = '';
   autosize(input);
-  clearReply();
 
   const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString() };
   S.messages.push(temp);
   renderThread();
 
-  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: S.replyTo || null }).select().single();
+  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: replyTo || null }).select().single();
   S.messages = S.messages.filter((m) => m.id !== temp.id);
   if (error) {
     renderThread();
@@ -668,6 +668,7 @@ async function sendMessage() {
     return;
   }
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+  if (replyTo) clearReply();
   renderThread();
   renderChats();
 }

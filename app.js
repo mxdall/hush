@@ -46,6 +46,64 @@ function nameOf(p) {
 }
 
 /* nickname for a friend, stored per account so it follows him to another device */
+const CHAT_BGS = [['', 'Default'], ['dusk', 'Dusk'], ['mint', 'Mint'], ['sand', 'Sand'], ['rose', 'Rose'], ['midnight', 'Midnight']];
+
+async function loadChatThemes() {
+  if (!S.me) return;
+  const { data } = await db.from('chat_themes').select('peer,theme').eq('owner', S.me.id);
+  S.chatThemes = new Map((data || []).map((t) => [t.peer, t.theme]));
+}
+
+function applyChatTheme() {
+  const sc = $('#thread-scroll');
+  if (!sc) return;
+  const theme = (S.chatThemes && S.activePeer && S.chatThemes.get(S.activePeer)) || '';
+  sc.className = 'thread-scroll' + (theme ? ' chatbg-' + theme : '');
+}
+
+function openBgSheet() {
+  const uid = S.activePeer;
+  if (!uid) return;
+  let el = document.getElementById('bg-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'bg-sheet';
+    el.className = 'overlay nick';
+    el.hidden = true;
+    el.innerHTML = `<div class="nick-card">
+      <p class="nick-title">Chat background</p>
+      <div class="bg-row" id="bg-row"></div>
+      <div class="nick-actions"><button class="btn btn-ghost btn-sm" id="bg-close">Done</button></div>
+    </div>`;
+    document.body.appendChild(el);
+    el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
+    el.querySelector('#bg-close').onclick = () => { el.hidden = true; };
+    el.querySelector('#bg-row').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bg]');
+      if (b) setChatTheme(b.dataset.bg);
+    });
+  }
+  const cur = (S.chatThemes && S.chatThemes.get(uid)) || '';
+  document.getElementById('bg-row').innerHTML = CHAT_BGS.map(([k, label]) =>
+    `<button class="bg-pick ${k === cur ? 'is-on' : ''}" data-bg="${k}"><span class="bg-swatch ${k ? 'chatbg-' + k : ''}"></span><span>${label}</span></button>`
+  ).join('');
+  el.hidden = false;
+}
+
+async function setChatTheme(theme) {
+  const uid = S.activePeer;
+  if (!uid || !S.me) return;
+  const { error } = theme
+    ? await db.from('chat_themes').upsert({ owner: S.me.id, peer: uid, theme }, { onConflict: 'owner,peer' })
+    : await db.from('chat_themes').delete().eq('owner', S.me.id).eq('peer', uid);
+  if (error) { toast('Could not change the background.'); return; }
+  if (!S.chatThemes) S.chatThemes = new Map();
+  if (theme) S.chatThemes.set(uid, theme); else S.chatThemes.delete(uid);
+  applyChatTheme();
+  openBgSheet();
+  toast(theme ? 'Background set' : 'Background cleared');
+}
+
 async function loadNicknames() {
   if (!S.me) return;
   const { data } = await db.from('nicknames').select('peer,nickname').eq('owner', S.me.id);
@@ -385,7 +443,7 @@ async function loadBlocks() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes()]);
   renderAll();
 }
 
@@ -658,6 +716,7 @@ function renderThread() {
   }
   $('#bubble-list').innerHTML = out.join('');
   S.sep = st;
+  applyChatTheme();
   pinBottom();
 }
 
@@ -1258,7 +1317,8 @@ function openPeek(id) {
   const isFriend = friendIds().has(id);
   const extra = isFriend
     ? `<button class="btn btn-primary btn-block" style="margin-top:18px" data-open-thread="${esc(id)}">Message</button>
-       <button class="btn btn-ghost btn-block" style="margin-top:8px" data-nickname="${esc(id)}">Set nickname</button>`
+       <button class="btn btn-ghost btn-block" style="margin-top:8px" data-nickname="${esc(id)}">Set nickname</button>
+       <button class="btn btn-ghost btn-block" style="margin-top:8px" data-chatbg="${esc(id)}">Chat background</button>`
     : '';
   $('#peek-body').innerHTML = profileCardHTML(p, { extra });
   $('#peek').hidden = false;
@@ -1733,7 +1793,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1744,6 +1804,7 @@ function wire() {
     else if (t.dataset.remove) removeFriend(t.dataset.remove, t);
     else if (t.dataset.block) blockUser(t.dataset.block);
     else if (t.dataset.nickname) { $('#peek').hidden = true; openNicknameSheet(t.dataset.nickname); }
+    else if (t.dataset.chatbg) { $('#peek').hidden = true; S.activePeer = t.dataset.chatbg; openBgSheet(); }
     else if (t.dataset.unblock) unblockUser(t.dataset.unblock);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);

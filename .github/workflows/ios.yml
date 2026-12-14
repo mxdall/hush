@@ -1,0 +1,89 @@
+name: ios
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Generate Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+          xcodebuild -list -project Hush.xcodeproj
+
+      - name: Build
+        run: |
+          cd ios
+          set -o pipefail
+          xcodebuild -project Hush.xcodeproj -target Hush -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -80
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          cd ios
+          APP=$(find build -maxdepth 4 -name "Hush.app" -type d | head -1)
+          echo "found app: $APP"
+          test -n "$APP"
+          rm -rf out
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/Hush.app
+          cd out
+          zip -qry Hush.ipa Payload
+          ls -lh Hush.ipa
+          unzip -l Hush.ipa | head -15
+
+      - name: Publish build log on failure
+        if: failure()
+        run: |
+          set +e
+          cd "$GITHUB_WORKSPACE"
+          cp ios/build.log ios/last-build.log 2>/dev/null
+          ls -la ios/last-build.log || true
+          git config user.name "hush-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add ios/last-build.log
+          git commit -m "ci: last build log [skip ci]"
+          git push
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hush-ipa
+          path: ios/out/Hush.ipa
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-build-${{ github.run_number }}
+          name: Hush iOS build ${{ github.run_number }}
+          body: "Unsigned Hush.ipa. Sideload and sign with your own Apple ID."
+          files: ios/out/Hush.ipa
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

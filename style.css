@@ -320,3 +320,26 @@ h1,h2,p{margin:0}
   background:var(--panel);border:1px solid var(--line);color:var(--text)}
 .status-chip .dot{width:8px;height:8px;border-width:0}
 .status-chip.is-on{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
+
+/* ---- calling ---- */
+.thread-calls{display:inline-flex;gap:6px;margin-left:auto}
+.icon-btn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--text)}
+.icon-btn svg{width:17px;height:17px;fill:currentColor}
+.call-overlay{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 90% at 50% 0%,#1b1b24,#08080b 70%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 22px)}
+.call-overlay[hidden]{display:none}
+.call-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;transition:opacity .25s}
+.call-overlay.is-video .call-remote{opacity:1}
+.call-local{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 78px);width:104px;height:150px;object-fit:cover;border-radius:16px;background:#111;border:1px solid rgba(255,255,255,.14);transform:scaleX(-1)}
+.call-local[hidden]{display:none}
+.call-head{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:26px;text-align:center}
+.call-avatar{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;font-size:42px;overflow:hidden;background:color-mix(in srgb,var(--accent) 28%,#15151b);border:1px solid rgba(255,255,255,.12)}
+.call-avatar img{width:100%;height:100%;object-fit:cover}
+.call-meta{display:flex;flex-direction:column;gap:4px}
+.call-meta b{font-size:19px;font-weight:600}
+.call-meta i{font-style:normal;font-size:13px;color:var(--muted-2)}
+.call-bar,.call-incoming{position:relative;z-index:2;display:flex;gap:18px;align-items:center;justify-content:center}
+.call-bar[hidden],.call-incoming[hidden]{display:none}
+.call-round{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:#fff}
+.call-round.is-end{background:#ff4d4d;border-color:#ff4d4d}
+.call-round.is-accept{background:#43d98a;border-color:#43d98a;color:#06210f}
+.call-round.is-off{opacity:.45}

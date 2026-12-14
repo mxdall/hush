@@ -1167,6 +1167,7 @@ function showCallUI(state) {
   el.querySelector('#call-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   el.querySelector('#call-incoming').hidden = true;
   el.querySelector('#call-bar').hidden = false;
+  el.querySelector('#call-local').hidden = Call.kind !== 'video';
   setCallState(state || '');
 }
 
@@ -1283,6 +1284,7 @@ function showIncoming(c) {
   el.querySelector('#call-av').innerHTML = peer.avatar_url ? `<img src="${esc(peer.avatar_url)}" alt="">` : esc(peer.avatar_emoji || '🙂');
   el.querySelector('#call-incoming').hidden = false;
   el.querySelector('#call-bar').hidden = true;
+  el.querySelector('#call-local').hidden = Call.kind !== 'video';
   setCallState('Incoming call');
   joinCallChannel(Call.id);
   if (!S.profiles.get(Call.peer)) {

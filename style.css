@@ -343,3 +343,7 @@ h1,h2,p{margin:0}
 .call-round.is-end{background:#ff4d4d;border-color:#ff4d4d}
 .call-round.is-accept{background:#43d98a;border-color:#43d98a;color:#06210f}
 .call-round.is-off{opacity:.45}
+
+.call-ice{font-size:11px;color:var(--muted-2);opacity:.8;font-style:normal}
+.call-sound{position:relative;z-index:2;margin:0 auto;padding:10px 16px;border-radius:14px;background:color-mix(in srgb,var(--accent) 30%,#141419);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--text);font-size:14px}
+.call-sound[hidden]{display:none}

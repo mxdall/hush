@@ -881,6 +881,36 @@ async function sendMessage() {
   }
 }
 
+/* ---------------- in-app message banner ---------------- */
+let notifTimer = null;
+function showMessageBanner(m) {
+  if (!m || !S.me) return;
+  const from = m.sender === S.me.id ? m.recipient : m.sender;
+  const p = S.profiles.get(from) || { id: from, username: 'someone' };
+  let el = document.getElementById('msg-banner');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'msg-banner';
+    el.className = 'msg-banner';
+    el.hidden = true;
+    el.addEventListener('click', () => {
+      const uid = el.dataset.from;
+      el.hidden = true;
+      if (uid) openThread(uid);
+    });
+    document.body.appendChild(el);
+  }
+  const preview = m.attachment_type === 'image' ? '📷 Photo'
+    : m.attachment_type === 'video' ? '🎥 Video'
+    : m.attachment_type === 'audio' ? '🎤 Voice note'
+    : (m.body || '').replace(/\s+/g, ' ').slice(0, 70);
+  el.dataset.from = from;
+  el.innerHTML = `${avatarHTML(p, 'av-34')}<span class="mb-main"><b>${esc(nameOf(p))}</b><i>${esc(preview)}</i></span>`;
+  el.hidden = false;
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => { if (el) el.hidden = true; }, 5000);
+}
+
 /* ---------------- realtime ---------------- */
 function subscribe() {
   if (S.channel) { try { db.removeChannel(S.channel); } catch {} }
@@ -893,6 +923,9 @@ function subscribe() {
       if (isNew) S.messages.push(m);
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
         if (m.sender === S.activePeer) { markSeen(S.activePeer); hidePeerTyping(); }
+        if (isNew && m.sender !== S.me.id && (S.activePeer !== m.sender || $('#thread').hidden)) {
+          showMessageBanner(m);
+        }
         if (isNew) {
           const list = $('#bubble-list');
           const tmp = m.sender === S.me.id && list

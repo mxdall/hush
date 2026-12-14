@@ -433,7 +433,7 @@ function renderFriends() {
     </li>`;
   }).join('');
 
-  $('#friend-list').innerHTML = friends.map(({ p }) => `<li>
+  $('#friend-list').innerHTML = friends.map(({ f, p }) => `<li class="row-wrap">
       <button class="row" data-open-thread="${esc(p.id)}">
         ${avatarHTML(p, 'av-46', true)}
         <span class="row-main">
@@ -441,6 +441,7 @@ function renderFriends() {
           <span class="row-sub">@${esc(p.username)}</span>
         </span>
       </button>
+      <button class="mini is-muted" data-remove="${esc(f.id)}">Remove</button>
     </li>`).join('');
 
   $('#friends-empty').hidden = friends.length > 0 || incoming.length > 0 || outgoing.length > 0;
@@ -880,6 +881,24 @@ async function addFriend(id) {
   await loadFriendships();
   renderFriends();
   runSearch(normalizeUsername($('#friend-search').value));
+}
+
+async function removeFriend(fid, btn) {
+  if (btn && btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1';
+    const label = btn.textContent;
+    btn.textContent = 'Tap again';
+    setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ''; btn.textContent = label; } }, 4000);
+    return;
+  }
+  const row = S.friendships.find((f) => f.id === fid);
+  const other = row ? otherId(row) : null;
+  const { error } = await db.from('friendships').delete().eq('id', fid);
+  if (error) { toast('Could not remove them.'); return; }
+  if (other && S.activePeer === other) closeThread();
+  await loadFriendships();
+  renderAll();
+  toast('Removed');
 }
 
 async function acceptRequest(fid) {
@@ -1520,7 +1539,7 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-goto],[data-emoji],[data-swatch]');
+    const t = e.target.closest('[data-open-thread],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch]');
     if (!t) return;
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
@@ -1528,6 +1547,7 @@ function wire() {
     } else if (t.dataset.add) addFriend(t.dataset.add);
     else if (t.dataset.accept) acceptRequest(t.dataset.accept);
     else if (t.dataset.decline) removeFriendship(t.dataset.decline, 'Request declined');
+    else if (t.dataset.remove) removeFriend(t.dataset.remove, t);
     else if (t.dataset.cancel) removeFriendship(t.dataset.cancel, 'Request cancelled');
     else if (t.dataset.goto) setTab(t.dataset.goto);
     else if (t.dataset.emoji) {

@@ -529,3 +529,23 @@ h1,h2,p{margin:0}
   box-shadow:0 8px 22px rgba(0,0,0,.4);transition:transform .12s ease}
 .video-post:active{transform:scale(.9)}
 .video-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#8d8d99;font-size:14.5px;line-height:1.7;pointer-events:none}
+
+/* ---- sign in: three ways, nothing else ---- */
+.auth-art{display:flex;justify-content:center;margin-bottom:18px}
+.auth-mark{width:76px;height:76px;filter:drop-shadow(0 8px 24px rgba(255,184,107,.22))}
+.auth-brand{margin:0;text-align:center;font-size:34px;font-weight:700;letter-spacing:-.045em;line-height:1}
+.auth-inner .auth-sub{text-align:center;margin:10px 0 30px}
+.auth-actions{display:flex;flex-direction:column;gap:10px}
+.oauth-btn{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;border-radius:15px;
+  font-size:15.5px;font-weight:600;letter-spacing:-.01em;transition:transform .12s ease,background .18s ease,opacity .18s ease}
+.oauth-btn:active{transform:scale(.985)}
+.oauth-btn svg{width:19px;height:19px;flex:0 0 auto}
+.oauth-apple{background:#000;color:#fff;border:1px solid rgba(255,255,255,.22)}
+.oauth-apple svg{fill:#fff}
+.oauth-google{background:#fff;color:#111;border:1px solid rgba(0,0,0,.1)}
+.oauth-email{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.last-used{position:absolute;top:-7px;right:12px;background:var(--accent);color:#2a1704;font-size:10px;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.auth-form{margin-top:20px;animation:slideUp .22s cubic-bezier(.22,.7,.3,1)}
+.auth-back{margin-top:2px;align-self:center;font-size:13px;font-weight:600;color:var(--muted);padding:10px 8px}
+.auth-back:active{opacity:.7}

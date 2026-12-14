@@ -30,6 +30,9 @@ const S = {
   channel: null,
   seen: loadSeen(),
   videos: [],
+  myVideos: [],
+  videoStats: new Map(),
+  shareVideoId: null,
   groups: [],
   groupMembers: new Map(),
   groupMessages: [],
@@ -1669,7 +1672,7 @@ function setTab(tab) {
   $$('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.tab === tab));
   ['chats', 'friends', 'videos', 'profile'].forEach((v) => { const el = $('#view-' + v); if (el) el.hidden = v !== tab; });
   if (tab === 'friends') { loadFriendships().then(renderFriends).catch(() => {}); }
-  if (tab === 'profile') renderProfile();
+  if (tab === 'profile') { renderProfile(); loadMyVideos().then(renderPostedVideos).catch(() => {}); }
   if (tab === 'videos') loadVideos().then(renderVideos).catch(() => {});
   else pauseFeedVideos();
 }
@@ -2483,6 +2486,144 @@ async function loadVideos() {
     const res = await db.from('profiles').select('*').in('id', ids);
     if (!res.error) (res.data || []).forEach((p) => S.profiles.set(p.id, p));
   }
+  await loadVideoStats();
+}
+
+/* ---- likes, saves and shares ---- */
+function vstat(id) {
+  let s = S.videoStats.get(id);
+  if (!s) { s = { likes: 0, saves: 0, shares: 0, liked: false, saved: false }; S.videoStats.set(id, s); }
+  return s;
+}
+
+async function loadVideoStats() {
+  const out = new Map();
+  const ids = (S.videos || []).map((v) => v.id);
+  ids.forEach((id) => out.set(id, { likes: 0, saves: 0, shares: 0, liked: false, saved: false }));
+  S.videoStats = out;
+  if (!ids.length || !S.me) return;
+  const [lk, sv, sh] = await Promise.all([
+    db.from('video_likes').select('video_id,user_id').in('video_id', ids),
+    db.from('video_saves').select('video_id,user_id').in('video_id', ids),
+    db.from('video_shares').select('video_id').in('video_id', ids)
+  ]);
+  (lk.data || []).forEach((r) => { const s = out.get(r.video_id); if (!s) return; s.likes++; if (r.user_id === S.me.id) s.liked = true; });
+  (sv.data || []).forEach((r) => { const s = out.get(r.video_id); if (!s) return; s.saves++; if (r.user_id === S.me.id) s.saved = true; });
+  (sh.data || []).forEach((r) => { const s = out.get(r.video_id); if (s) s.shares++; });
+}
+
+function railHTML(id) {
+  const s = vstat(id);
+  return '<div class="video-rail" data-rail="' + esc(id) + '">'
+    + '<button class="rail-btn' + (s.liked ? ' is-on' : '') + '" data-like="' + esc(id) + '" aria-label="Like">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.6-7-9.4A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7 3c0 4.8-7 9.4-7 9.4z"/></svg>'
+    + '<span>' + (s.likes || '') + '</span></button>'
+    + '<button class="rail-btn' + (s.saved ? ' is-on' : '') + '" data-save="' + esc(id) + '" aria-label="Save">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.6L7 20z"/></svg>'
+    + '<span>' + (s.saves || '') + '</span></button>'
+    + '<button class="rail-btn" data-share="' + esc(id) + '" aria-label="Share">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-7-6 16-3-6-7-3z"/></svg>'
+    + '<span>' + (s.shares || '') + '</span></button>'
+    + '</div>';
+}
+
+function paintRail(id) {
+  const rail = document.querySelector('[data-rail="' + id + '"]');
+  if (!rail) return;
+  const s = vstat(id);
+  const like = rail.querySelector('[data-like]');
+  const save = rail.querySelector('[data-save]');
+  const share = rail.querySelector('[data-share]');
+  if (like) { like.classList.toggle('is-on', s.liked); like.querySelector('span').textContent = s.likes || ''; }
+  if (save) { save.classList.toggle('is-on', s.saved); save.querySelector('span').textContent = s.saves || ''; }
+  if (share) share.querySelector('span').textContent = s.shares || '';
+}
+
+async function toggleVideoLike(id) {
+  const s = vstat(id);
+  const on = !s.liked;
+  s.liked = on; s.likes = Math.max(0, s.likes + (on ? 1 : -1));
+  paintRail(id);
+  const q = on
+    ? db.from('video_likes').insert({ video_id: id, user_id: S.me.id })
+    : db.from('video_likes').delete().eq('video_id', id).eq('user_id', S.me.id);
+  const { error } = await q;
+  if (error) {
+    console.warn('hush: like', error);
+    s.liked = !on; s.likes = Math.max(0, s.likes + (on ? -1 : 1));
+    paintRail(id);
+    toast('Could not do that.');
+    return;
+  }
+  if (on && navigator.vibrate) { try { navigator.vibrate(8); } catch {} }
+}
+
+async function toggleVideoSave(id) {
+  const s = vstat(id);
+  const on = !s.saved;
+  s.saved = on; s.saves = Math.max(0, s.saves + (on ? 1 : -1));
+  paintRail(id);
+  const q = on
+    ? db.from('video_saves').insert({ video_id: id, user_id: S.me.id })
+    : db.from('video_saves').delete().eq('video_id', id).eq('user_id', S.me.id);
+  const { error } = await q;
+  if (error) {
+    console.warn('hush: save', error);
+    s.saved = !on; s.saves = Math.max(0, s.saves + (on ? -1 : 1));
+    paintRail(id);
+    toast('Could not do that.');
+    return;
+  }
+  toast(on ? 'Saved' : 'Removed from saved');
+}
+
+/* ---- share a video into a chat ---- */
+function openShare(videoId) {
+  let el = document.getElementById('share-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'share-sheet';
+    el.className = 'overlay thread settings-sheet';
+    el.hidden = true;
+    el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="share-close" aria-label="Close">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+      + '<span class="sheet-title">Send to</span></header><div class="scroll" id="share-body"></div>';
+    document.body.appendChild(el);
+    el.querySelector('#share-close').onclick = () => { el.hidden = true; };
+  }
+  S.shareVideoId = videoId;
+  const body = el.querySelector('#share-body');
+  const friends = friendRows().map((f) => S.profiles.get(otherId(f))).filter(Boolean);
+  body.innerHTML = friends.length
+    ? '<ul class="rows">' + friends.map((p) => '<li class="row"><button class="row-main share-to" data-share-to="' + esc(p.id) + '">'
+        + avatarHTML(p, 'av-46') + '<span class="row-text"><span class="row-name">' + esc(nameOf(p)) + '</span>'
+        + '<span class="row-sub">@' + esc(p.username || '') + '</span></span></button></li>').join('') + '</ul>'
+    : '<p class="hint-block">Add a friend first and the video can go straight into a chat.</p>';
+  body.querySelectorAll('[data-share-to]').forEach((b) => {
+    b.onclick = () => shareVideoTo(videoId, b.getAttribute('data-share-to'));
+  });
+  el.hidden = false;
+}
+
+async function shareVideoTo(videoId, friendId) {
+  const v = (S.videos || []).find((x) => x.id === videoId);
+  if (!v || !S.me) return;
+  const owner = S.profiles.get(v.owner);
+  const { error } = await db.from('messages').insert({
+    sender: S.me.id,
+    recipient: friendId,
+    body: v.caption || null,
+    attachment_url: v.video_url,
+    attachment_type: 'video',
+    attachment_meta: { shared_video: videoId, from: owner ? owner.username : '' }
+  });
+  if (error) { console.warn('hush: share', error); toast('Could not share that.'); return; }
+  await db.from('video_shares').insert({ video_id: videoId, user_id: S.me.id });
+  const s = vstat(videoId); s.shares += 1; paintRail(videoId);
+  const el = document.getElementById('share-sheet');
+  if (el) el.hidden = true;
+  const p = S.profiles.get(friendId);
+  toast('Sent to ' + (p ? nameOf(p) : 'your friend'));
 }
 
 function pauseFeedVideos() {
@@ -2498,11 +2639,15 @@ function renderVideos() {
   if (empty) empty.hidden = list.length > 0;
   feed.innerHTML = list.map((v) => {
     const p = S.profiles.get(v.owner) || { id: v.owner, username: 'someone' };
+    const aud = (v.audience && v.audience !== 'everyone' && S.me && v.owner === S.me.id)
+      ? '<span class="video-aud">' + (v.audience === 'only_me' ? 'Only me' : 'Friends') + '</span>' : '';
     return '<div class="video-slide" data-vid="' + esc(v.id) + '">'
       + '<video src="' + esc(v.video_url) + '" playsinline webkit-playsinline loop' + (soundOn() ? '' : ' muted') + ' preload="metadata"'
       + (v.poster_url ? ' poster="' + esc(v.poster_url) + '"' : '') + '></video>'
+      + aud
       + '<div class="video-meta"><b>@' + esc(p.username) + '</b>'
       + (v.caption ? '<span>' + esc(v.caption) + '</span>' : '') + '</div>'
+      + railHTML(v.id)
       + '<button class="video-sound" data-sound="' + esc(v.id) + '" aria-label="Sound">\ud83d\udd07</button>'
       + '</div>';
   }).join('');
@@ -2557,34 +2702,203 @@ function wireFeed() {
       if (!v.muted) v.play().catch(() => {});
     };
   });
+  feed.querySelectorAll('[data-like]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); toggleVideoLike(b.getAttribute('data-like')); };
+  });
+  feed.querySelectorAll('[data-save]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); toggleVideoSave(b.getAttribute('data-save')); };
+  });
+  feed.querySelectorAll('[data-share]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); openShare(b.getAttribute('data-share')); };
+  });
   feed.querySelectorAll('video').forEach((v) => {
+    let lastTap = 0;
     v.onclick = () => {
-      /* the first tap is what gives sound; after that a tap pauses */
-      if (v.muted && soundOn()) { unlockFeedSound(); return; }
-      if (v.paused) v.play().catch(() => {}); else v.pause();
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        /* double tap likes it, like every other video app */
+        lastTap = 0;
+        const sl = v.closest('.video-slide');
+        if (sl) toggleVideoLike(sl.getAttribute('data-vid'));
+        return;
+      }
+      lastTap = now;
+      setTimeout(() => {
+        if (lastTap !== now) return;
+        if (v.muted && soundOn()) { unlockFeedSound(); return; }
+        if (v.paused) v.play().catch(() => {}); else v.pause();
+      }, 260);
     };
   });
   feed.onpointerdown = () => unlockFeedSound();
 }
 
-async function postVideo(file) {
+/* ---- posting: caption and who gets to see it ---- */
+let postDraft = null;
+
+function closePostSheet() {
+  const el = document.getElementById('post-sheet');
+  if (el) el.hidden = true;
+  if (postDraft && postDraft.url) { try { URL.revokeObjectURL(postDraft.url); } catch {} }
+  postDraft = null;
+}
+
+function openPostSheet(file) {
   if (!file || !S.me) return;
   if (!/^video\//.test(file.type)) { toast('Pick a video file.'); return; }
   if (file.size > 40 * 1024 * 1024) { toast('That video is over 40MB.'); return; }
-  toast('Posting video\u2026');
+  closePostSheet();
+  postDraft = { file, caption: '', audience: 'everyone', url: URL.createObjectURL(file) };
+  let el = document.getElementById('post-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'post-sheet';
+    el.className = 'overlay thread post-sheet';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<header class="thread-bar">'
+    + '<button class="icon-btn" id="post-cancel" aria-label="Cancel">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+    + '<span class="sheet-title">New post</span>'
+    + '<button class="mini is-primary" id="post-go">Post</button></header>'
+    + '<div class="scroll">'
+    + '<div class="post-preview"><video src="' + postDraft.url + '" muted playsinline loop autoplay></video></div>'
+    + '<textarea id="post-caption" maxlength="150" rows="2" placeholder="Write a caption\u2026"></textarea>'
+    + '<p class="post-label">Who can see this</p>'
+    + '<div class="post-aud-row" id="post-aud-row">'
+    + '<button class="aud-chip is-on" data-aud="everyone">Everyone</button>'
+    + '<button class="aud-chip" data-aud="friends">Friends</button>'
+    + '<button class="aud-chip" data-aud="only_me">Only me</button>'
+    + '</div>'
+    + '<p class="hint-block">Everyone on Hush, just your friends, or nobody but you.</p>'
+    + '</div>';
+  el.hidden = false;
+  el.querySelector('#post-cancel').onclick = closePostSheet;
+  el.querySelectorAll('[data-aud]').forEach((b) => {
+    b.onclick = () => {
+      postDraft.audience = b.getAttribute('data-aud');
+      el.querySelectorAll('[data-aud]').forEach((x) => x.classList.toggle('is-on', x === b));
+    };
+  });
+  const cap = el.querySelector('#post-caption');
+  cap.oninput = () => { postDraft.caption = cap.value.slice(0, 150); };
+  el.querySelector('#post-go').onclick = () => submitPost(el);
+}
+
+async function submitPost(el) {
+  if (!postDraft || !S.me) return;
+  const go = el.querySelector('#post-go');
+  const capEl = el.querySelector('#post-caption');
+  const caption = (capEl ? capEl.value : postDraft.caption || '').trim().slice(0, 150);
+  const audience = postDraft.audience || 'everyone';
+  const file = postDraft.file;
+  go.disabled = true; go.textContent = 'Posting';
   try {
     const blob = new Blob([await file.arrayBuffer()], { type: file.type || 'video/mp4' });
     const path = S.me.id + '/reel-' + Date.now() + '.' + extFor(blob.type || file.type);
     const url = await uploadMedia(path, blob);
-    const { error } = await db.from('videos').insert({ owner: S.me.id, video_url: url });
-    if (error) { console.warn('hush: video post', error); toast('Could not post that.'); return; }
+    const { error } = await db.from('videos').insert({ owner: S.me.id, video_url: url, caption: caption || null, audience });
+    if (error) { console.warn('hush: video post', error); toast('Could not post that.'); go.disabled = false; go.textContent = 'Post'; return; }
+    closePostSheet();
     await loadVideos();
+    await loadMyVideos();
     renderVideos();
-    toast('Posted');
+    renderPostedVideos();
+    toast(audience === 'everyone' ? 'Posted' : audience === 'friends' ? 'Posted for friends' : 'Posted, only you can see it');
   } catch (err) {
     console.warn('hush: video failed', err);
     toast('Could not post that.');
+    go.disabled = false; go.textContent = 'Post';
   }
+}
+
+/* ---- your own posts, on the You tab ---- */
+async function loadMyVideos() {
+  if (!S.me) { S.myVideos = []; return; }
+  const { data } = await db.from('videos').select('*').eq('owner', S.me.id).order('created_at', { ascending: false });
+  S.myVideos = data || [];
+}
+
+function renderPostedVideos() {
+  const grid = $('#posted-grid');
+  if (!grid) return;
+  const list = S.myVideos || [];
+  const empty = $('#posted-empty');
+  if (empty) empty.hidden = list.length > 0;
+  grid.innerHTML = list.map((v) => '<div class="posted-tile" data-open-video="' + esc(v.id) + '">'
+    + '<video src="' + esc(v.video_url) + '" muted playsinline preload="metadata"></video>'
+    + (v.audience && v.audience !== 'everyone'
+        ? '<span class="posted-aud">' + (v.audience === 'only_me' ? 'Only me' : 'Friends') + '</span>' : '')
+    + '<button class="posted-x" data-del-video="' + esc(v.id) + '" aria-label="Remove video">\u2715</button>'
+    + '</div>').join('')
+    + '<button class="posted-tile posted-add" id="posted-tile-add" aria-label="Add a video"><span>+</span></button>';
+  grid.onclick = (e) => {
+    const del = e.target.closest('[data-del-video]');
+    if (del) { e.stopPropagation(); deleteVideo(del.getAttribute('data-del-video')); return; }
+    if (e.target.closest('#posted-tile-add')) { const i = $('#posted-input'); i.value = ''; i.click(); return; }
+    const tile = e.target.closest('[data-open-video]');
+    if (tile) openVideoViewer(tile.getAttribute('data-open-video'));
+  };
+}
+
+function openVideoViewer(id) {
+  const v = (S.myVideos || []).find((x) => x.id === id) || (S.videos || []).find((x) => x.id === id);
+  if (!v) return;
+  let el = document.getElementById('video-viewer');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'video-viewer';
+    el.className = 'overlay thread post-sheet';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<header class="thread-bar">'
+    + '<button class="icon-btn" id="vv-close" aria-label="Close">'
+    + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+    + '<span class="sheet-title">Your post</span>'
+    + '<button class="mini" id="vv-del">Remove</button></header>'
+    + '<div class="scroll">'
+    + '<div class="post-preview"><video src="' + esc(v.video_url) + '" playsinline controls autoplay loop></video></div>'
+    + (v.caption ? '<p class="vv-cap">' + esc(v.caption) + '</p>' : '')
+    + '<p class="hint-block">' + (v.audience === 'only_me' ? 'Only you can see this one.'
+        : v.audience === 'friends' ? 'Only your friends can see this one.' : 'Everyone on Hush can see this one.') + '</p>'
+    + '</div>';
+  el.hidden = false;
+  el.querySelector('#vv-close').onclick = () => {
+    const vid = el.querySelector('video'); if (vid) vid.pause();
+    el.hidden = true;
+  };
+  el.querySelector('#vv-del').onclick = () => {
+    const vid = el.querySelector('video'); if (vid) vid.pause();
+    el.hidden = true;
+    deleteVideo(id);
+  };
+}
+
+async function deleteVideo(id) {
+  const v = (S.myVideos || []).find((x) => x.id === id);
+  if (!v || !S.me) return;
+  const { error } = await db.from('videos').delete().eq('id', id).eq('owner', S.me.id);
+  if (error) { console.warn('hush: delete video', error); toast('Could not remove that.'); return; }
+  /* free the file in storage too, best effort */
+  try {
+    const marker = '/object/media/';
+    const at = v.video_url.indexOf(marker);
+    if (at > -1) {
+      const path = v.video_url.slice(at + marker.length).split('?')[0];
+      const { data: { session } } = await db.auth.getSession();
+      if (session) {
+        await fetch(SUPABASE_URL + '/storage/v1/object/media/' + path, {
+          method: 'DELETE',
+          headers: { authorization: 'Bearer ' + session.access_token, apikey: SUPABASE_KEY }
+        });
+      }
+    }
+  } catch {}
+  S.myVideos = (S.myVideos || []).filter((x) => x.id !== id);
+  S.videos = (S.videos || []).filter((x) => x.id !== id);
+  renderPostedVideos();
+  renderVideos();
+  toast('Removed');
 }
 
 /* the thread should look like it grew out of the row that was tapped */
@@ -2623,14 +2937,19 @@ function wire() {
   if (gear) gear.addEventListener('click', openSettings);
   const vpost = $('#video-post');
   if (vpost) vpost.addEventListener('click', () => { const i = $('#video-input'); i.value = ''; i.click(); });
+  const padd = $('#posted-add');
+  if (padd) padd.addEventListener('click', () => { const i = $('#posted-input'); i.value = ''; i.click(); });
+  const pin = $('#posted-input');
+  if (pin) pin.addEventListener('change', () => { const f = pin.files && pin.files[0]; if (f) openPostSheet(f); });
   const vin = $('#video-input');
   if (vin) vin.addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];
-    if (f) postVideo(f);
+    if (f) openPostSheet(f);
     /* clear after the read starts: clearing first can invalidate the picked file */
     setTimeout(() => { e.target.value = ''; }, 0);
   });
-  $('#signout-btn').addEventListener('click', signOut);
+  const soBtn = $('#signout-btn');
+  if (soBtn) soBtn.addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
@@ -2742,6 +3061,18 @@ function lockZoom() {
 }
 
 /* ---------------- boot ---------------- */
+/* Google and Apple sign-in come back with the session in the URL hash */
+async function consumeOAuthHash() {
+  const h = location.hash || '';
+  if (h.indexOf('access_token=') === -1) return;
+  const p = new URLSearchParams(h.replace(/^#/, ''));
+  const access_token = p.get('access_token');
+  const refresh_token = p.get('refresh_token') || '';
+  if (!access_token) return;
+  try { await db.auth.setSession({ access_token, refresh_token }); } catch (err) { console.warn('hush: oauth session', err); }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
+
 async function afterAuth() {
   await loadMe();
   showApp();
@@ -2755,6 +3086,7 @@ async function init() {
   lockZoom();
   setAuthMode('in');
   try {
+    await consumeOAuthHash();
     const { data: { session } } = await db.auth.getSession();
     if (session) await afterAuth();
     else showAuth();

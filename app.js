@@ -921,11 +921,11 @@ function subscribe() {
       if (m.sender !== S.me.id && m.recipient !== S.me.id) return;
       const isNew = !S.messages.some((x) => x.id === m.id);
       if (isNew) S.messages.push(m);
+      if (isNew && m.sender !== S.me.id && (S.activePeer !== m.sender || $('#thread').hidden)) {
+        showMessageBanner(m);
+      }
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
         if (m.sender === S.activePeer) { markSeen(S.activePeer); hidePeerTyping(); }
-        if (isNew && m.sender !== S.me.id && (S.activePeer !== m.sender || $('#thread').hidden)) {
-          showMessageBanner(m);
-        }
         if (isNew) {
           const list = $('#bubble-list');
           const tmp = m.sender === S.me.id && list

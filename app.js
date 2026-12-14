@@ -1107,11 +1107,13 @@ function autosize(el) {
 
 /* ---------------- calling (WebRTC over Supabase broadcast) ---------------- */
 const ICE_SERVERS = [
+  { urls: 'stun:freeturn.net:3478' },
+  { urls: 'turn:freeturn.net:3478', username: 'free', credential: 'free' },
+  { urls: 'turns:freeturn.tel:5349', username: 'free', credential: 'free' },
+  { urls: 'turns:freeturn.net:5349', username: 'free', credential: 'free' },
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
 ];
 let ringCtx = null, ringTimer = null;
 function ensureAudio() {

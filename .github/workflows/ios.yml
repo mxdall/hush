@@ -45,7 +45,7 @@ jobs:
 
       - name: Screenshot the app at phone size
         run: |
-          set -euo pipefail
+          set -x
           DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
           echo "device: $DEVICE"
           xcrun simctl boot "$DEVICE" || true
@@ -55,24 +55,23 @@ jobs:
           test -n "$APP"
           xcrun simctl install "$DEVICE" "$APP"
           mkdir -p ios/preview
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo
-          sleep 8
-          xcrun simctl io "$DEVICE" screenshot ios/preview/chats.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
-          sleep 8
-          xcrun simctl io "$DEVICE" screenshot ios/preview/chat.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=friends
-          sleep 6
-          xcrun simctl io "$DEVICE" screenshot ios/preview/friends.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=you
-          sleep 6
-          xcrun simctl io "$DEVICE" screenshot ios/preview/you.png
+          shoot () {
+            NAME="$1"; shift
+            xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
+            sleep 1
+            xcrun simctl launch --console-pty "$DEVICE" com.mxdall.hush "$@" > "/tmp/app-$NAME.log" 2>&1 &
+            sleep 12
+            xcrun simctl io "$DEVICE" screenshot "ios/preview/$NAME.png"
+            echo "----- console output for $NAME -----"
+            tail -40 "/tmp/app-$NAME.log" 2>/dev/null || true
+            echo "----- crash reports -----"
+            ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
+            xcrun simctl spawn "$DEVICE" log show --style compact --last 40s --predicate 'process == "Hush"' 2>/dev/null | tail -40 || true
+          }
+          shoot chats -hushDemo
+          shoot chat -hushDemoChat
+          shoot friends -hushDemo -hushTab=friends
+          shoot you -hushDemo -hushTab=you
           ls -lh ios/preview
 
       - name: Commit previews

@@ -75,24 +75,21 @@ workflows:
           echo "sim app: $APP"
           xcrun simctl install "$DEVICE" "$APP"
           mkdir -p preview
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo
-          sleep 8
-          xcrun simctl io "$DEVICE" screenshot preview/chats.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemoChat
-          sleep 8
-          xcrun simctl io "$DEVICE" screenshot preview/chat.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=friends
-          sleep 6
-          xcrun simctl io "$DEVICE" screenshot preview/friends.png
-          xcrun simctl terminate "$DEVICE" com.mxdall.hush || true
-          sleep 1
-          xcrun simctl launch "$DEVICE" com.mxdall.hush -hushDemo -hushTab=you
-          sleep 6
-          xcrun simctl io "$DEVICE" screenshot preview/you.png
+          shoot () {
+            NAME="$1"; shift
+            xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
+            sleep 1
+            xcrun simctl launch --console-pty "$DEVICE" com.mxdall.hush "$@" > "/tmp/app-$NAME.log" 2>&1 &
+            sleep 12
+            xcrun simctl io "$DEVICE" screenshot "preview/$NAME.png"
+            echo "----- console output for $NAME -----"
+            tail -40 "/tmp/app-$NAME.log" 2>/dev/null || true
+            xcrun simctl spawn "$DEVICE" log show --style compact --last 40s --predicate 'process == "Hush"' 2>/dev/null | tail -40 || true
+          }
+          shoot chats -hushDemo
+          shoot chat -hushDemoChat
+          shoot friends -hushDemo -hushTab=friends
+          shoot you -hushDemo -hushTab=you
           ls -lh preview
           for f in preview/*.png; do
             URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@$f" -F "expires=72h" https://0x0.st)

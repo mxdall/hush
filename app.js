@@ -430,8 +430,32 @@ function paintLastUsed() {
   });
 }
 
+let oauthProviders = null;
+
+async function loadAuthProviders() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_KEY } });
+    const j = await r.json();
+    oauthProviders = j.external || {};
+  } catch { oauthProviders = {}; }
+  ['apple', 'google'].forEach((k) => {
+    const b = document.getElementById('auth-' + k);
+    if (b) b.classList.toggle('is-unavailable', !oauthProviders[k]);
+  });
+}
+
 async function oauthStart(provider) {
   const label = provider === 'apple' ? 'Apple' : 'Google';
+  /* never navigate to a provider that is not switched on: that lands on an error page */
+  if (oauthProviders === null) await loadAuthProviders();
+  if (!oauthProviders || !oauthProviders[provider]) {
+    authError(label + ' sign-in is not switched on yet. Use email for now.');
+    const f = $('#auth-form');
+    if (f) f.hidden = false;
+    const a = $('#auth-actions');
+    if (a) a.hidden = false;
+    return;
+  }
   try {
     const { error } = await db.auth.signInWithOAuth({
       provider,
@@ -2479,6 +2503,7 @@ function wire() {
   if (aGoogle) aGoogle.addEventListener('click', () => oauthStart('google'));
   const aEmail = $('#auth-email');
   if (aEmail) aEmail.addEventListener('click', openEmailForm);
+  loadAuthProviders();
   const aBack = $('#auth-back');
   if (aBack) aBack.addEventListener('click', closeEmailForm);
   $('#auth-username').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s/g, ''); });

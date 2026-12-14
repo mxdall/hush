@@ -419,3 +419,30 @@ h1,h2,p{margin:0}
 .bg-swatch.chatbg-sand{background:linear-gradient(180deg,#1c1811,#12100b)}
 .bg-swatch.chatbg-rose{background:linear-gradient(180deg,#1d1017,#120b0f)}
 .bg-swatch.chatbg-midnight{background:linear-gradient(180deg,#08080c,#000)}
+
+.bg-row{grid-template-columns:repeat(3,1fr)}
+.bg-swatch.chatbg-aurora{background:linear-gradient(140deg,#3b2a6b,#1f6f8b 55%,#2fa37f)}
+.bg-swatch.chatbg-sunset{background:linear-gradient(140deg,#7a2f3f,#b5643a 55%,#d9a05b)}
+.bg-swatch.chatbg-ocean{background:linear-gradient(140deg,#0b2d4d,#1a6a86 55%,#2f9e9a)}
+.bg-swatch.chatbg-forest{background:linear-gradient(140deg,#173b28,#2a6b45 55%,#5f9c52)}
+.bg-swatch.chatbg-candy{background:linear-gradient(140deg,#5c2a52,#a04b8f 55%,#6f6bd1)}
+.bg-swatch.chatbg-mono{background:linear-gradient(140deg,#1b1b21,#3a3a45 55%,#15151a)}
+.bg-swatch.chatbg-stripes{background-image:repeating-linear-gradient(135deg,#1a1a22 0 10px,#22222c 10px 20px)}
+.bg-swatch.chatbg-dots{background-image:radial-gradient(#2c2c38 1.6px,transparent 1.7px);background-size:12px 12px;background-color:#12121a}
+.bg-swatch.chatbg-grid{background-image:linear-gradient(#22222c 1px,transparent 1px),linear-gradient(90deg,#22222c 1px,transparent 1px);background-size:16px 16px;background-color:#101017}
+.bg-swatch.chatbg-waves{background-image:repeating-radial-gradient(circle at 50% 120%,#1a2a33 0 18px,#14202a 18px 36px)}
+.bg-swatch.chatbg-mesh{background-image:radial-gradient(at 20% 20%,#3a2a5e 0,transparent 55%),radial-gradient(at 80% 30%,#1f4f6b 0,transparent 55%),radial-gradient(at 50% 85%,#2b5c46 0,transparent 55%);background-color:#0d0d14}
+.bg-swatch.chatbg-confetti{background-image:radial-gradient(#ff6b8b 1.5px,transparent 1.6px),radial-gradient(#6b8bff 1.5px,transparent 1.6px),radial-gradient(#ffd166 1.5px,transparent 1.6px);background-size:26px 26px,26px 26px,26px 26px;background-position:0 0,9px 13px,17px 5px;background-color:#101017}
+.thread-scroll.chatbg-aurora{background:linear-gradient(180deg,#120f22,#0a0a12)}
+.thread-scroll.chatbg-sunset{background:linear-gradient(180deg,#1d1210,#100b0a)}
+.thread-scroll.chatbg-ocean{background:linear-gradient(180deg,#08131d,#060b10)}
+.thread-scroll.chatbg-forest{background:linear-gradient(180deg,#0a1710,#070d09)}
+.thread-scroll.chatbg-candy{background:linear-gradient(180deg,#170f16,#0f0a0e)}
+.thread-scroll.chatbg-mono{background:linear-gradient(180deg,#141419,#0a0a0d)}
+.thread-scroll.chatbg-stripes{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 12px,transparent 12px 24px)}
+.thread-scroll.chatbg-dots{background-image:radial-gradient(rgba(255,255,255,.07) 1.6px,transparent 1.7px);background-size:14px 14px}
+.thread-scroll.chatbg-grid{background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:18px 18px}
+.thread-scroll.chatbg-waves{background-image:repeating-radial-gradient(circle at 50% 130%,rgba(255,255,255,.05) 0 22px,transparent 22px 44px)}
+.thread-scroll.chatbg-mesh{background-image:radial-gradient(at 18% 12%,rgba(90,60,160,.35) 0,transparent 55%),radial-gradient(at 82% 26%,rgba(40,110,150,.32) 0,transparent 55%),radial-gradient(at 50% 88%,rgba(50,120,95,.28) 0,transparent 55%)}
+.thread-scroll.chatbg-confetti{background-image:radial-gradient(rgba(255,107,139,.22) 1.6px,transparent 1.7px),radial-gradient(rgba(107,139,255,.22) 1.6px,transparent 1.7px),radial-gradient(rgba(255,209,102,.2) 1.6px,transparent 1.7px);background-size:30px 30px,30px 30px,30px 30px;background-position:0 0,10px 15px,20px 6px}
+.thread-scroll.chatbg-photo{background-size:cover;background-position:center;background-repeat:no-repeat}

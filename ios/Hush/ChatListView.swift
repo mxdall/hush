@@ -3,65 +3,153 @@ import SwiftUI
 struct ChatListView: View {
     @EnvironmentObject var session: Session
 
-    var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    if session.friends.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(session.friends) { friend in
-                            NavigationLink {
-                                ChatView(peer: friend)
-                            } label: {
-                                FriendRow(friend: friend, last: session.lastByPeer[friend.id])
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 28)
+    @State private var tab: Tab = .chats
+    @State private var searchOn = false
+    @State private var query = ""
+    @State private var groupsNotice = false
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case chats = "Chats"
+        case videos = "Videos"
+        case friends = "Friends"
+        case you = "You"
+
+        var id: String { rawValue }
+
+        var icon: String {
+            switch self {
+            case .chats: return "bubble.left"
+            case .videos: return "play.rectangle"
+            case .friends: return "person.2"
+            case .you: return "person"
             }
-            .refreshable {
-                await session.loadAll()
-            }
-        }
-        .background(HushTheme.bg.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .task {
-            await session.pollChatList()
         }
     }
 
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+
+            if tab == .chats {
+                chatScroll
+            } else {
+                placeholder
+            }
+
+            tabBar
+        }
+        .background(HushTheme.bg.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .alert("Groups are not in this build yet", isPresented: $groupsNotice) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    // MARK: - top bar
+
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Text("Hush")
-                .font(.system(size: 26, weight: .bold))
-                .tracking(-0.8)
-                .foregroundColor(HushTheme.text)
-            Spacer(minLength: 0)
-            Menu {
-                if let me = session.me {
-                    Text(me.handle)
-                }
-                Button("Sign out", role: .destructive) {
-                    session.signOut()
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .bold))
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Text("Hush")
+                    .font(.system(size: 26, weight: .bold))
+                    .tracking(-0.8)
                     .foregroundColor(HushTheme.text)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(HushTheme.panel))
-                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+
+                Spacer(minLength: 0)
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) { searchOn.toggle() }
+                } label: {
+                    iconLabel("magnifyingglass")
+                }
+
+                Button {
+                    groupsNotice = true
+                } label: {
+                    iconLabel("person.badge.plus")
+                }
+
+                Menu {
+                    if let me = session.me {
+                        Text(me.handle)
+                    }
+                    Button("Sign out", role: .destructive) {
+                        session.signOut()
+                    }
+                } label: {
+                    iconLabel("gearshape")
+                }
+
+                AvatarView(profile: session.me ?? Profile(id: "me"), size: 36)
+                    .overlay(Circle().stroke(HushTheme.line2, lineWidth: 1))
+            }
+
+            if searchOn {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(HushTheme.muted2)
+                    TextField("Search", text: $query)
+                        .font(.system(size: 15))
+                        .foregroundColor(HushTheme.text)
+                        .autocorrectionDisabled(true)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
             }
         }
         .padding(.horizontal, 18)
         .padding(.top, 14)
         .padding(.bottom, 12)
+    }
+
+    private func iconLabel(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundColor(HushTheme.text)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(HushTheme.panel))
+            .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+    }
+
+    // MARK: - chats
+
+    private var chatScroll: some View {
+        ScrollView {
+            LazyVStack(spacing: 4) {
+                if visibleFriends.isEmpty {
+                    emptyState
+                } else {
+                    ForEach(visibleFriends) { friend in
+                        NavigationLink {
+                            ChatView(peer: friend)
+                        } label: {
+                            FriendRow(friend: friend, last: session.lastByPeer[friend.id])
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+        }
+        .refreshable {
+            await session.loadAll()
+        }
+        .task {
+            await session.pollChatList()
+        }
+    }
+
+    private var visibleFriends: [Friend] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if needle.isEmpty { return session.friends }
+        return session.friends.filter {
+            $0.profile.name.lowercased().contains(needle) || $0.profile.handle.lowercased().contains(needle)
+        }
     }
 
     private var emptyState: some View {
@@ -76,6 +164,46 @@ struct ChatListView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 9)
         .padding(.top, 36)
+    }
+
+    private var placeholder: some View {
+        VStack(spacing: 8) {
+            Text(tab.rawValue)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+            Text("Not in this build yet.")
+                .font(.system(size: 13.5))
+                .foregroundColor(HushTheme.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - tab bar
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(Tab.allCases) { item in
+                Button {
+                    withAnimation(.easeOut(duration: 0.12)) { tab = item }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 20, weight: .regular))
+                        Text(item.rawValue)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .tracking(0.2)
+                    }
+                    .foregroundColor(tab == item ? HushTheme.text : HushTheme.muted2)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 64)
+                    .contentShape(Rectangle())
+                }
+            }
+        }
+        .background(HushTheme.chrome)
+        .overlay(alignment: .top) {
+            Rectangle().fill(HushTheme.line).frame(height: 1)
+        }
     }
 }
 

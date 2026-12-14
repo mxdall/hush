@@ -485,6 +485,8 @@ function renderThread() {
 function appendMessage(m) {
   const list = $('#bubble-list');
   if (!list || !S.sep || !S.me) { renderThread(); return null; }
+  const existing = list.querySelector('[data-mid="' + m.id + '"]');
+  if (existing) return existing;
   const only = list.children.length === 1 && list.firstElementChild.classList.contains('day-sep') ? list.firstElementChild : null;
   const html = oneBubble(m, S.sep);
   if (only) only.remove();
@@ -693,7 +695,10 @@ async function sendMessage() {
   }
   S.messages = S.messages.filter((m) => m.id !== temp.id);
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
-  if (node) node.dataset.mid = data.id;
+  if (node) {
+    const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
+    if (dup && dup !== node) node.remove(); else node.dataset.mid = data.id;
+  }
 }
 
 /* ---------------- realtime ---------------- */
@@ -708,7 +713,16 @@ function subscribe() {
       if (isNew) S.messages.push(m);
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
         if (m.sender === S.activePeer) { markSeen(S.activePeer); hidePeerTyping(); }
-        if (isNew) appendMessage(m);
+        if (isNew) {
+          const list = $('#bubble-list');
+          const tmp = m.sender === S.me.id && list
+            ? [...list.querySelectorAll('[data-mid^="tmp-"]')].find((n) => ((n.querySelector('.bubble-text') || {}).textContent || '') === (m.body || ''))
+            : null;
+          if (tmp) {
+            tmp.dataset.mid = m.id;
+            S.messages = S.messages.filter((x) => !String(x.id).startsWith('tmp-'));
+          } else appendMessage(m);
+        }
       }
       renderChats();
     })

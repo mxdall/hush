@@ -2044,8 +2044,9 @@ function unreadGroupCount(gid) {
 }
 function markGroupSeen(gid) { S.seen['g:' + gid] = Date.now(); saveSeen(); }
 function groupName(g) { return (g && g.name) || 'Group'; }
+const GROUP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16.5 6.2a3 3 0 0 1 0 5.6"/><path d="M17.5 14.4c1.9.6 3.2 2.3 3.2 4.6"/></svg>';
 function groupAvatarHTML(g, cls) {
-  return '<span class="av group-av ' + (cls || 'av-52') + '">' + esc((g && g.emoji) || '\ud83d\udc65') + '</span>';
+  return '<span class="av group-av ' + (cls || 'av-52') + '">' + GROUP_SVG + '</span>';
 }
 
 async function loadGroups() {
@@ -2135,7 +2136,7 @@ function renderGroupThread() {
   const g = groupById(S.activeGroup);
   if (!g) { closeThread(); return; }
   const members = membersOf(g.id);
-  $('#thread-av').innerHTML = esc(g.emoji || '\ud83d\udc65');
+  $('#thread-av').innerHTML = GROUP_SVG;
   $('#thread-av').style.setProperty('--accent', '#6f7cff');
   $('#thread-name').textContent = groupName(g);
   $('#thread-handle').textContent = members.length + (members.length === 1 ? ' member' : ' members');

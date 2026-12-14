@@ -3744,6 +3744,8 @@ function wire() {
   const soBtn = $('#signout-btn');
   if (soBtn) soBtn.addEventListener('click', signOut);
   $('#edit-profile-btn').addEventListener('click', openEditor);
+  const invBtn = $('#invite-btn');
+  if (invBtn) invBtn.addEventListener('click', shareInvite);
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
@@ -3902,6 +3904,34 @@ async function consumeOAuthHash() {
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
 
+/* An invite link is ?invite=<username>. The visitor lands straight in a chat
+   that already works instead of waiting for the other side to accept. */
+async function consumeInvite() {
+  let name = '';
+  try { name = localStorage.getItem('hushInvite') || ''; } catch {}
+  if (!name || !S.me) return;
+  try { localStorage.removeItem('hushInvite'); } catch {}
+  const { data, error } = await db.rpc('accept_invite', { inviter_username: name });
+  if (error) { console.warn('hush: invite', error); return; }
+  if (!data || data.error) { toast('That invite link has expired.'); return; }
+  if (data.self) { toast('That is your own link.'); return; }
+  await refreshAll();
+  if (data.peer) {
+    openThread(data.peer);
+    toast('You are connected with @' + data.username);
+  }
+}
+
+async function shareInvite() {
+  if (!S.me) return;
+  const link = location.origin + '/hush/?invite=' + encodeURIComponent(S.me.username);
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Hush', text: 'Message me on Hush', url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(link); toast('Invite link copied'); }
+  catch (e) { toast(link); }
+}
+
 async function afterAuth() {
   fitShell();
   await loadMe();
@@ -3927,9 +3957,14 @@ async function afterAuth() {
   await loadPresence();
   if (S.activePeer) renderThread();
   subscribe();
+  consumeInvite().catch(() => {});
 }
 
 async function init() {
+  try {
+    const inv = String(new URLSearchParams(location.search).get('invite') || '').toLowerCase().replace(/[^a-z0-9._]/g, '');
+    if (inv) localStorage.setItem('hushInvite', inv);
+  } catch {}
   wire();
   lockZoom();
   setAuthMode('in');

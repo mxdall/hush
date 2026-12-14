@@ -61,6 +61,9 @@ function fmtListTime(iso) {
   if (days < 7) return d.toLocaleDateString([], { weekday: 'short' });
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
+function fmtClock(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
 function fmtDay(iso) {
   const d = new Date(iso), now = new Date();
   if (d.toDateString() === now.toDateString()) return 'Today';
@@ -396,14 +399,19 @@ function renderThread() {
   const msgs = threadWith(S.activePeer);
   const out = [];
   let lastDay = '', lastSender = '', lastTime = 0;
+  const GAP = 10 * 60 * 1000;
   msgs.forEach((m) => {
+    const t = new Date(m.created_at).getTime();
     const day = fmtDay(m.created_at);
     if (day !== lastDay) {
       out.push(`<li class="day-sep">${esc(day)}</li>`);
       lastDay = day; lastSender = ''; lastTime = 0;
     }
+    if (!lastTime || (t - lastTime) > GAP) {
+      out.push(`<li class="day-sep time-sep">${esc(fmtClock(m.created_at))}</li>`);
+      lastSender = '';
+    }
     const mine = m.sender === S.me.id;
-    const t = new Date(m.created_at).getTime();
     const gap = lastSender !== m.sender || (t - lastTime) > 5 * 60 * 1000;
     out.push(`<li class="bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}" data-mid="${esc(m.id)}">${esc(m.body)}</li>`);
     lastSender = m.sender; lastTime = t;
@@ -850,6 +858,19 @@ function wire() {
   });
 }
 
+/* keep the app from zooming under a double tap or a pinch */
+function lockZoom() {
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+  let lastTouch = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouch <= 320) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+}
+
 /* ---------------- boot ---------------- */
 async function afterAuth() {
   await loadMe();
@@ -861,6 +882,7 @@ async function afterAuth() {
 
 async function init() {
   wire();
+  lockZoom();
   setAuthMode('in');
   try {
     const { data: { session } } = await db.auth.getSession();

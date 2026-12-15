@@ -107,6 +107,7 @@ jobs:
 
   gestures:
     runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -127,6 +128,10 @@ jobs:
           cd ios
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
             -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:HushUITests/GestureTests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 300 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | grep -E "Test Case|error:|failed|passed|TEST" | tail -40
 

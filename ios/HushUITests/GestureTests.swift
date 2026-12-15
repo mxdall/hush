@@ -17,8 +17,10 @@ final class GestureTests: XCTestCase {
         return label.label
     }
 
+    /* "you around?" appears once. The longer demo line also shows inside the
+       reply quote, so the query matched twice. */
     private func bubble(_ app: XCUIApplication) -> XCUIElement {
-        let element = app.staticTexts["call me when you can, the mic thing is fixed in the new build"]
+        let element = app.staticTexts["you around?"].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 40), "the demo thread never loaded")
         return element
     }

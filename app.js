@@ -861,7 +861,7 @@ function renderChats() {
     return { kind: 'group', id: g.id, g, last, unread: unreadGroupCount(g.id), muted: isMuted(g.id), archived: isArchived(g.id), at: last ? new Date(last.created_at).getTime() : 0 };
   });
   const archivedCount = dm.concat(grp).filter((r) => r.archived).length;
-  const rows = dm.filter((r) => S.showArchived || !r.archived).concat(grp).sort((a, b) => {
+  const rows = dm.concat(grp).filter((r) => S.showArchived || !r.archived).sort((a, b) => {
     if (a.at !== b.at) return b.at - a.at;
     const an = a.kind === 'group' ? groupName(a.g) : nameOf(a.p);
     const bn = b.kind === 'group' ? groupName(b.g) : nameOf(b.p);

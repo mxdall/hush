@@ -9,6 +9,12 @@ Build settings from command line:
     SDKROOT = iphoneos18.5
     SYMROOT = /Users/runner/work/hush/hush/ios/build
 
+Resolve Package Graph
+
+
+Resolved source packages:
+  WebRTC: https://github.com/stasel/WebRTC @ 159.0.0
+
 note: Using codesigning identity override: 
 ComputePackagePrebuildTargetDependencyGraph
 
@@ -22,16 +28,18 @@ CreateBuildOperation
 
 ComputeTargetDependencyGraph
 note: Building targets in dependency order
-note: Target dependency graph (1 target)
-    Target 'Hush' in project 'Hush' (no dependencies)
+note: Target dependency graph (2 targets)
+    Target 'Hush' in project 'Hush'
+        ➜ Explicit dependency on target 'WebRTC' in project 'WebRTC'
+    Target 'WebRTC' in project 'WebRTC' (no dependencies)
 
 GatherProvisioningInputs
 
 CreateBuildDescription
 
-ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x c -c /dev/null
-
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x c -c /dev/null
 
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/actool --version --output-format xml1
 
@@ -39,8 +47,8 @@ ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/X
 
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
 
-Build description signature: 47dbf23d0440ca732b46e0b7377a51c5
-Build description path: /Users/runner/work/hush/hush/ios/obj/XCBuildData/47dbf23d0440ca732b46e0b7377a51c5.xcbuilddata
+Build description signature: a83fa4aa1eff97ddbb7c48d0cf5442a0
+Build description path: /Users/runner/work/hush/hush/ios/obj/XCBuildData/a83fa4aa1eff97ddbb7c48d0cf5442a0.xcbuilddata
 CreateBuildDirectory /Users/runner/work/hush/hush/ios/obj
     cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
     builtin-create-build-directory /Users/runner/work/hush/hush/ios/obj
@@ -53,17 +61,25 @@ CreateBuildDirectory /Users/runner/work/hush/hush/ios/build
     cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
     builtin-create-build-directory /Users/runner/work/hush/hush/ios/build
 
-CreateBuildDirectory /Users/runner/work/hush/hush/ios/obj/EagerLinkingTBDs/Release-iphoneos
-    cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
-    builtin-create-build-directory /Users/runner/work/hush/hush/ios/obj/EagerLinkingTBDs/Release-iphoneos
-
 WriteAuxiliaryFile /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush-5277a54348a66fd6ce81e5139a46f677-VFS-iphoneos/all-product-headers.yaml
     cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
     write-file /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush-5277a54348a66fd6ce81e5139a46f677-VFS-iphoneos/all-product-headers.yaml
 
+CreateBuildDirectory /Users/runner/work/hush/hush/ios/obj/EagerLinkingTBDs/Release-iphoneos
+    cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
+    builtin-create-build-directory /Users/runner/work/hush/hush/ios/obj/EagerLinkingTBDs/Release-iphoneos
+
 CreateBuildDirectory /Users/runner/work/hush/hush/ios/build/Release-iphoneos
     cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
     builtin-create-build-directory /Users/runner/work/hush/hush/ios/build/Release-iphoneos
+
+CreateBuildDirectory /Users/runner/work/hush/hush/ios/build/Release-iphoneos/PackageFrameworks
+    cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
+    builtin-create-build-directory /Users/runner/work/hush/hush/ios/build/Release-iphoneos/PackageFrameworks
+
+ProcessXCFramework /Users/runner/Library/Developer/Xcode/DerivedData/Hush-dylfafawdpffqngoktcpswtpoytu/SourcePackages/artifacts/webrtc/WebRTC/WebRTC.xcframework /Users/runner/work/hush/hush/ios/build/Release-iphoneos/WebRTC.framework ios
+    cd /Users/runner/work/hush/hush/ios/Hush.xcodeproj
+    builtin-process-xcframework --xcframework /Users/runner/Library/Developer/Xcode/DerivedData/Hush-dylfafawdpffqngoktcpswtpoytu/SourcePackages/artifacts/webrtc/WebRTC/WebRTC.xcframework --platform ios --target-path /Users/runner/work/hush/hush/ios/build/Release-iphoneos
 
 WriteAuxiliaryFile /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush.SwiftFileList (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
@@ -117,17 +133,21 @@ WriteAuxiliaryFile /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphon
     cd /Users/runner/work/hush/hush/ios
     write-file /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-all-non-framework-target-headers.hmap
 
+MkDir /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks (in target 'Hush' from project 'Hush')
+    cd /Users/runner/work/hush/hush/ios
+    /bin/mkdir -p /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks
+
 MkDir /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
     /bin/mkdir -p /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app
 
-MkDir /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/unthinned (in target 'Hush' from project 'Hush')
-    cd /Users/runner/work/hush/hush/ios
-    /bin/mkdir -p /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/unthinned
-
 MkDir /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
     /bin/mkdir -p /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned
+
+MkDir /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/unthinned (in target 'Hush' from project 'Hush')
+    cd /Users/runner/work/hush/hush/ios
+    /bin/mkdir -p /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/unthinned
 
 GenerateAssetSymbols /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
@@ -138,9 +158,20 @@ GenerateAssetSymbols /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets (in t
 /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift
 
 
+Copy /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks/WebRTC.framework /Users/runner/Library/Developer/Xcode/DerivedData/Hush-dylfafawdpffqngoktcpswtpoytu/SourcePackages/artifacts/webrtc/WebRTC/WebRTC.xcframework/ios-arm64/WebRTC.framework (in target 'Hush' from project 'Hush')
+    cd /Users/runner/work/hush/hush/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -bitcode-strip all -bitcode-strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip -resolve-src-symlinks -remove-static-executable /Users/runner/Library/Developer/Xcode/DerivedData/Hush-dylfafawdpffqngoktcpswtpoytu/SourcePackages/artifacts/webrtc/WebRTC/WebRTC.xcframework/ios-arm64/WebRTC.framework /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks
+/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip /Users/runner/Library/Developer/Xcode/DerivedData/Hush-dylfafawdpffqngoktcpswtpoytu/SourcePackages/artifacts/webrtc/WebRTC/WebRTC.xcframework/ios-arm64/WebRTC.framework/WebRTC -r -o /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks/WebRTC.framework/WebRTC
+
 CompileAssetCatalogVariant thinned /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
     /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/actool /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets --compile /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --minimum-deployment-target 16.0 --platform iphoneos
+/* com.apple.actool.compilation-results */
+/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned/Assets.car
+
 
 SwiftDriver Hush normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
@@ -150,42 +181,100 @@ SwiftDriver\ Compilation Hush normal arm64 com.apple.xcode.tools.swift.compiler 
     cd /Users/runner/work/hush/hush/ios
     builtin-Swift-Compilation -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Hush -O -whole-module-optimization -enforce-exclusivity\=checked @/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -target arm64-apple-ios16.0 -g -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/hush/hush/ios/build/Release-iphoneos -F /Users/runner/work/hush/hush/ios/build/Release-iphoneos -c -num-threads 4 -Xcc -ivfsstatcache -Xcc /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/com.apple.DeveloperTools/16.4-16F6/Xcode/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -output-file-map /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush.swiftmodule -validate-clang-modules-once -clang-build-session-file /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/org.llvm.clang/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-generated-files.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-own-target-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-project-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/build/Release-iphoneos/include -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush-Swift.h -working-directory /Users/runner/work/hush/hush/ios -no-emit-module-separately-wmo
 
-SwiftCompile normal arm64 Compiling\ API.swift,\ AvatarView.swift,\ BackgroundKeeper.swift,\ ChatListView.swift,\ ChatView.swift,\ FriendsView.swift,\ Groups.swift,\ HushApp.swift,\ Keychain.swift,\ Media.swift,\ Models.swift,\ Notifier.swift,\ ProfileView.swift,\ Realtime.swift,\ Session.swift,\ SettingsView.swift,\ SignInView.swift,\ Theme.swift,\ VideosView.swift,\ Voice.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Hush' from project 'Hush')
-Failed frontend command:
-/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift -supplementary-output-file-map /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/supplementaryOutputs-1 -target arm64-apple-ios16.0 -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -I /Users/runner/work/hush/hush/ios/build/Release-iphoneos -F /Users/runner/work/hush/hush/ios/build/Release-iphoneos -no-color-diagnostics -g -debug-info-format\=dwarf -dwarf-version\=4 -swift-version 5 -enforce-exclusivity\=checked -O -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/org.llvm.clang/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/hush/hush/ios -resource-dir /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift -file-compilation-dir /Users/runner/work/hush/hush/ios -Xcc -ivfsstatcache -Xcc /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/com.apple.DeveloperTools/16.4-16F6/Xcode/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-generated-files.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-own-target-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-project-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/build/Release-iphoneos/include -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources -module-name Hush -frontend-parseable-output -disable-clang-spi -target-sdk-version 18.5 -target-sdk-name iphoneos18.5 -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/local/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -in-process-plugin-server-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/local/lib/swift/host/plugins -enable-default-cmo -num-threads 4 -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/API.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/AvatarView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/BackgroundKeeper.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatListView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/FriendsView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Groups.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/HushApp.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Keychain.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Media.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Models.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Notifier.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ProfileView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Realtime.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Session.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SettingsView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SignInView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Theme.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/VideosView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Voice.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GeneratedAssetSymbols.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/API.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/AvatarView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/BackgroundKeeper.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatListView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/FriendsView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Groups.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/HushApp.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Keychain.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Media.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Models.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Notifier.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ProfileView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Realtime.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Session.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SettingsView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SignInView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Theme.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/VideosView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Voice.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GeneratedAssetSymbols.o
-
+SwiftCompile normal arm64 Compiling\ API.swift,\ AvatarView.swift,\ BackgroundKeeper.swift,\ Call.swift,\ ChatActions.swift,\ ChatListView.swift,\ ChatView.swift,\ FriendsView.swift,\ GoogleAuth.swift,\ GroupCall.swift,\ Groups.swift,\ HushApp.swift,\ Keychain.swift,\ Media.swift,\ Models.swift,\ Notifier.swift,\ OfflineStore.swift,\ ProfileView.swift,\ Realtime.swift,\ Session.swift,\ SettingsView.swift,\ SignInView.swift,\ Theme.swift,\ VideosView.swift,\ Voice.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/Call.swift /Users/runner/work/hush/hush/ios/Hush/ChatActions.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/GoogleAuth.swift /Users/runner/work/hush/hush/ios/Hush/GroupCall.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/OfflineStore.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Hush' from project 'Hush')
 CompileSwift normal arm64 (in target 'Hush' from project 'Hush')
     cd /Users/runner/work/hush/hush/ios
     
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:694:23: error: missing arguments for parameters 'name', 'emoji' in call
-                Group {
-                      ^
-/Users/runner/work/hush/hush/ios/Hush/Models.swift:80:8: note: 'init(id:name:emoji:created_by:created_at:)' declared here
+/Users/runner/work/hush/hush/ios/Hush/Call.swift:470:20: warning: consider using asynchronous alternative function
+                pc.setLocalDescription(sdp) { setError in
+                   ^
+WebRTC.RTCPeerConnection.setLocalDescription:2:11: note: 'setLocalDescription' declared here
+open func setLocalDescription(_ sdp: RTCSessionDescription) async throws}
+          ^
+/Users/runner/work/hush/hush/ios/Hush/Call.swift:525:24: warning: consider using asynchronous alternative function
+                    pc.answer(for: constraints) { sdp, _ in
+                       ^
+WebRTC.RTCPeerConnection.answer:2:11: note: 'answer(for:)' declared here
+open func answer(for constraints: RTCMediaConstraints) async throws -> RTCSessionDescription}
+          ^
+/Users/runner/work/hush/hush/ios/Hush/Call.swift:528:32: warning: consider using asynchronous alternative function
+                            pc.setLocalDescription(sdp) { _ in
+                               ^
+WebRTC.RTCPeerConnection.setLocalDescription:2:11: note: 'setLocalDescription' declared here
+open func setLocalDescription(_ sdp: RTCSessionDescription) async throws}
+          ^
+/Users/runner/work/hush/hush/ios/Hush/Call.swift:672:20: warning: consider using asynchronous alternative function
+                pc.setLocalDescription(sdp) { setError in
+                   ^
+WebRTC.RTCPeerConnection.setLocalDescription:2:11: note: 'setLocalDescription' declared here
+open func setLocalDescription(_ sdp: RTCSessionDescription) async throws}
+          ^
+/Users/runner/work/hush/hush/ios/Hush/ChatActions.swift:438:15: error: missing arguments for parameters 'name', 'emoji' in call
+        Group {
+              ^
+/Users/runner/work/hush/hush/ios/Hush/Models.swift:136:8: note: 'init(id:name:emoji:created_by:created_at:)' declared here
 struct Group: Identifiable, Hashable {
        ^
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:694:23: error: trailing closure passed to parameter of type 'String' that does not accept a closure
-                Group {
-                      ^
-/Users/runner/work/hush/hush/ios/Hush/Models.swift:80:8: note: 'init(id:name:emoji:created_by:created_at:)' declared here
+/Users/runner/work/hush/hush/ios/Hush/ChatActions.swift:438:15: error: trailing closure passed to parameter of type 'String' that does not accept a closure
+        Group {
+              ^
+/Users/runner/work/hush/hush/ios/Hush/Models.swift:136:8: note: 'init(id:name:emoji:created_by:created_at:)' declared here
 struct Group: Identifiable, Hashable {
        ^
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:701:18: error: value of type 'Group' has no member 'lineSpacing'
-                .lineSpacing(3)
-                 ^~~~~~~~~~~
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:703:42: error: cannot infer contextual base in reference to member 'leading'
-                .multilineTextAlignment(.leading)
-                                        ~^~~~~~~
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:704:27: error: cannot infer contextual base in reference to member 'horizontal'
-                .padding(.horizontal, hasMedia ? 8 : 14)
-                         ~^~~~~~~~~~
-/Users/runner/work/hush/hush/ios/Hush/ChatView.swift:705:27: error: cannot infer contextual base in reference to member 'vertical'
-                .padding(.vertical, hasMedia ? 2 : 9)
+/Users/runner/work/hush/hush/ios/Hush/ChatActions.swift:451:10: error: value of type 'Group' has no member 'frame'
+        .frame(height: height)
+         ^~~~~
+/Users/runner/work/hush/hush/ios/Hush/ChatActions.swift:452:27: error: cannot infer contextual base in reference to member 'infinity'
+        .frame(maxWidth: .infinity)
                          ~^~~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/GroupCall.swift:148:24: warning: 'add' is deprecated: Please use addIceCandidate:completionHandler: instead
+                    pc.add(candidate)
+                       ^
+/Users/runner/work/hush/hush/ios/Hush/GroupCall.swift:266:38: warning: 'add' is deprecated: Please use addIceCandidate:completionHandler: instead
+        for candidate in queued { pc.add(candidate) }
+                                     ^
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:189:28: error: cannot find 'sharing' in scope
+                    guard !sharing else { return }
+                           ^~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:190:21: error: cannot find 'sharing' in scope
+                    sharing = true
+                    ^~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:192:50: error: cannot find 'current' in scope
+                        await session.shareVideo(current, to: friend.id)
+                                                 ^~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:193:25: error: cannot find 'sharing' in scope
+                        sharing = false
+                        ^~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:194:25: error: cannot find 'shareOpen' in scope
+                        shareOpen = false
+                        ^~~~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:203:28: error: cannot find 'sharing' in scope
+                        if sharing {
+                           ^~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:216:40: error: cannot find 'shareOpen' in scope
+                    Button("Cancel") { shareOpen = false }
+                                       ^~~~~~~~~
+/Users/runner/work/hush/hush/ios/Hush/VideosView.swift:344:17: error: cannot find 'shareSheet' in scope
+                shareSheet
+                ^~~~~~~~~~
+
+Failed frontend command:
+/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/Call.swift /Users/runner/work/hush/hush/ios/Hush/ChatActions.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/GoogleAuth.swift /Users/runner/work/hush/hush/ios/Hush/GroupCall.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/OfflineStore.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift -supplementary-output-file-map /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/supplementaryOutputs-1 -target arm64-apple-ios16.0 -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -I /Users/runner/work/hush/hush/ios/build/Release-iphoneos -F /Users/runner/work/hush/hush/ios/build/Release-iphoneos -no-color-diagnostics -g -debug-info-format\=dwarf -dwarf-version\=4 -swift-version 5 -enforce-exclusivity\=checked -O -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Hush_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/org.llvm.clang/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/hush/hush/ios -resource-dir /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift -file-compilation-dir /Users/runner/work/hush/hush/ios -Xcc -ivfsstatcache -Xcc /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/C/com.apple.DeveloperTools/16.4-16F6/Xcode/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-generated-files.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-own-target-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Hush-project-headers.hmap -Xcc -I/Users/runner/work/hush/hush/ios/build/Release-iphoneos/include -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources -module-name Hush -frontend-parseable-output -disable-clang-spi -target-sdk-version 18.5 -target-sdk-name iphoneos18.5 -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/local/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -in-process-plugin-server-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/local/lib/swift/host/plugins -enable-default-cmo -num-threads 4 -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/API.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/AvatarView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/BackgroundKeeper.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Call.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatActions.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatListView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/FriendsView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GoogleAuth.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GroupCall.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Groups.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/HushApp.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Keychain.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Media.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Models.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Notifier.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/OfflineStore.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ProfileView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Realtime.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Session.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SettingsView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SignInView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Theme.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/VideosView.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Voice.o -o /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GeneratedAssetSymbols.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/API.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/AvatarView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/BackgroundKeeper.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Call.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatActions.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatListView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ChatView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/FriendsView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GoogleAuth.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GroupCall.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Groups.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/HushApp.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Keychain.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Media.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Models.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Notifier.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/OfflineStore.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/ProfileView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Realtime.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Session.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SettingsView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/SignInView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Theme.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/VideosView.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/Voice.o -index-unit-output-path /Hush.build/Release-iphoneos/Hush.build/Objects-normal/arm64/GeneratedAssetSymbols.o
+LinkAssetCatalog /Users/runner/work/hush/hush/ios/Hush/Assets.xcassets (in target 'Hush' from project 'Hush')
+    cd /Users/runner/work/hush/hush/ios
+    builtin-linkAssetCatalog --thinned /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app --plist-output /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/AppIcon60x60@2x.png (in target 'Hush' from project 'Hush')
+note: Emplaced /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Assets.car (in target 'Hush' from project 'Hush')
+note: Emplaced /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/AppIcon76x76@2x~ipad.png (in target 'Hush' from project 'Hush')
+
+ProcessInfoPlistFile /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Info.plist /Users/runner/work/hush/hush/ios/Info.plist (in target 'Hush' from project 'Hush')
+    cd /Users/runner/work/hush/hush/ios
+    builtin-infoPlistUtility /Users/runner/work/hush/hush/ios/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/PkgInfo -expandbuildsettings -format binary -platform iphoneos -additionalcontentfile /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Frameworks/WebRTC.framework -requiredArchitecture arm64 -o /Users/runner/work/hush/hush/ios/build/Release-iphoneos/Hush.app/Info.plist
 
 ** BUILD FAILED **
 
 
 The following build commands failed:
-	SwiftCompile normal arm64 Compiling\ API.swift,\ AvatarView.swift,\ BackgroundKeeper.swift,\ ChatListView.swift,\ ChatView.swift,\ FriendsView.swift,\ Groups.swift,\ HushApp.swift,\ Keychain.swift,\ Media.swift,\ Models.swift,\ Notifier.swift,\ ProfileView.swift,\ Realtime.swift,\ Session.swift,\ SettingsView.swift,\ SignInView.swift,\ Theme.swift,\ VideosView.swift,\ Voice.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Hush' from project 'Hush')
 	CompileSwift normal arm64 (in target 'Hush' from project 'Hush')
+	SwiftCompile normal arm64 Compiling\ API.swift,\ AvatarView.swift,\ BackgroundKeeper.swift,\ Call.swift,\ ChatActions.swift,\ ChatListView.swift,\ ChatView.swift,\ FriendsView.swift,\ GoogleAuth.swift,\ GroupCall.swift,\ Groups.swift,\ HushApp.swift,\ Keychain.swift,\ Media.swift,\ Models.swift,\ Notifier.swift,\ OfflineStore.swift,\ ProfileView.swift,\ Realtime.swift,\ Session.swift,\ SettingsView.swift,\ SignInView.swift,\ Theme.swift,\ VideosView.swift,\ Voice.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/hush/hush/ios/Hush/API.swift /Users/runner/work/hush/hush/ios/Hush/AvatarView.swift /Users/runner/work/hush/hush/ios/Hush/BackgroundKeeper.swift /Users/runner/work/hush/hush/ios/Hush/Call.swift /Users/runner/work/hush/hush/ios/Hush/ChatActions.swift /Users/runner/work/hush/hush/ios/Hush/ChatListView.swift /Users/runner/work/hush/hush/ios/Hush/ChatView.swift /Users/runner/work/hush/hush/ios/Hush/FriendsView.swift /Users/runner/work/hush/hush/ios/Hush/GoogleAuth.swift /Users/runner/work/hush/hush/ios/Hush/GroupCall.swift /Users/runner/work/hush/hush/ios/Hush/Groups.swift /Users/runner/work/hush/hush/ios/Hush/HushApp.swift /Users/runner/work/hush/hush/ios/Hush/Keychain.swift /Users/runner/work/hush/hush/ios/Hush/Media.swift /Users/runner/work/hush/hush/ios/Hush/Models.swift /Users/runner/work/hush/hush/ios/Hush/Notifier.swift /Users/runner/work/hush/hush/ios/Hush/OfflineStore.swift /Users/runner/work/hush/hush/ios/Hush/ProfileView.swift /Users/runner/work/hush/hush/ios/Hush/Realtime.swift /Users/runner/work/hush/hush/ios/Hush/Session.swift /Users/runner/work/hush/hush/ios/Hush/SettingsView.swift /Users/runner/work/hush/hush/ios/Hush/SignInView.swift /Users/runner/work/hush/hush/ios/Hush/Theme.swift /Users/runner/work/hush/hush/ios/Hush/VideosView.swift /Users/runner/work/hush/hush/ios/Hush/Voice.swift /Users/runner/work/hush/hush/ios/obj/Hush.build/Release-iphoneos/Hush.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Hush' from project 'Hush')
 (2 failures)

@@ -324,3 +324,9 @@ body { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
 .op-rolelist .op-role.is-sel { border-color: var(--accent); background: rgba(255, 184, 107, .12); }
 .op-rolelist .op-role.is-held { border-color: rgba(255, 184, 107, .35); }
 .op-rolelist .op-role:active { transform: scale(.99); }
+
+.op-who-line { font-size: 13px; color: var(--muted); background: var(--card-2); border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; margin-bottom: 12px; }
+.op-who-line b { color: var(--text); }
+.op-who-line.is-bad { border-color: rgba(255, 107, 107, .4); color: #ffb3b3; }
+.op-build { margin-top: 14px; font-size: 11px; color: var(--muted-2); letter-spacing: .04em; }
+.op-build-inline { font-size: 10.5px; color: var(--muted-2); }

@@ -14,6 +14,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BUILD = 'build 2026-12-16 00:21 · panel v5';
 const SESSION_KEY = 'hush.owner.session';
 const IDLE_MS = 10 * 60 * 1000;
 
@@ -35,6 +36,18 @@ const S = {
 let idleTimer = null;
 
 /* ---------------------------------------------------------------- helpers */
+
+function stamp() {
+  const a = $('#op-build'); if (a) a.textContent = BUILD;
+  const b = $('#op-build2'); if (b) b.textContent = BUILD.replace('build ', '');
+}
+
+function whoLine(html, bad) {
+  const el = $('#op-gate-who');
+  if (!el) return;
+  el.innerHTML = html;
+  el.classList.toggle('is-bad', !!bad);
+}
 
 function say(id, text, kind) {
   const node = $(id);
@@ -97,7 +110,7 @@ function cleanPass(v) {
 async function unlock() {
   const pass = cleanPass($('#op-pass').value);
   if (!pass) { say('#op-gate-msg', 'Type the passphrase.', 'bad'); return; }
-  say('#op-gate-msg', 'Checking…');
+  say('#op-gate-msg', 'Checking the passphrase…');
   try {
     const out = await call('owner_elevate', { p_pass: pass, p_device: 'web' });
     S.session = out.session;
@@ -106,7 +119,12 @@ async function unlock() {
     say('#op-gate-msg', '');
     await openPanel();
   } catch (e) {
-    say('#op-gate-msg', e.message, 'bad');
+    const msg = String((e && e.message) || e || 'unknown error');
+    if (/Failed to fetch|NetworkError|load failed/i.test(msg)) {
+      say('#op-gate-msg', 'Could not reach the server (' + msg + '). Check the connection and press Unlock again.', 'bad');
+    } else {
+      say('#op-gate-msg', msg, 'bad');
+    }
   }
 }
 
@@ -115,6 +133,7 @@ async function openPanel() {
   $('#op-shell').hidden = false;
   const { data: { user } } = await db.auth.getUser();
   $('#op-who').textContent = 'unlocked · ' + (user ? user.email : 'owner');
+  stamp();
   touchIdle();
   await render();
 }
@@ -1299,15 +1318,34 @@ document.addEventListener('keydown', (e) => {
 /* ---------------------------------------------------------------- start */
 
 (async function start() {
-  const { data: { session: auth } } = await db.auth.getSession();
-  if (!auth) { say('#op-gate-msg', 'Sign in to Hush first, in the app, then come back.', 'bad'); return; }
-  const { data: me } = await db.from('profiles').select('role, username').eq('id', auth.user.id).maybeSingle();
-  if (!me || me.role !== 'owner') {
-    say('#op-gate-msg', 'This panel is for the owner account only.', 'bad');
+  stamp();
+  let auth = null;
+  try {
+    const res = await db.auth.getSession();
+    auth = res.data ? res.data.session : null;
+  } catch (e) {
+    whoLine('Could not read the sign-in state: ' + esc(String(e.message || e)), true);
+    say('#op-gate-msg', 'Press Unlock to try again, or reload the page.', 'bad');
+    return;
+  }
+  if (!auth) {
+    whoLine('Not signed in in this browser.', true);
+    say('#op-gate-msg', 'Open Hush and sign in as the owner account, then come back to this page.', 'bad');
     $('#op-pass').disabled = true;
     $('#op-open').disabled = true;
     return;
   }
+  const { data: me } = await db.from('profiles').select('role, username').eq('id', auth.user.id).maybeSingle();
+  const handle = me && me.username ? '@' + me.username : (auth.user.email || 'unknown account');
+  if (!me || me.role !== 'owner') {
+    whoLine('Signed in as <b>' + esc(handle) + '</b> — that account is ' + esc((me && me.role) || 'not set up') + ', not an owner.', true);
+    say('#op-gate-msg', 'This panel opens for the owner account only. You are signed in as ' + esc(handle)
+      + '. Open Hush, sign out, sign in as the owner account, then come back to this page.', 'bad');
+    $('#op-pass').disabled = true;
+    $('#op-open').disabled = true;
+    return;
+  }
+  whoLine('Signed in as <b>' + esc(handle) + '</b> · role <b>owner</b> · ' + BUILD.replace('build ', 'build '), false);
   if (S.session) {
     try { await call('owner_session_state', { p_session: S.session }); await openPanel(); return; }
     catch (e) { S.session = null; sessionStorage.removeItem(SESSION_KEY); }

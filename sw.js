@@ -2,7 +2,7 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v114';
+const VERSION = 'v115';
 const CACHE = 'hush-' + VERSION;
 
 const SHELL = [
@@ -52,6 +52,12 @@ self.addEventListener('fetch', function (e) {
 
   if (req.mode === 'navigate') {
     const isShell = url.pathname === '/hush/' || url.pathname === '/hush/index.html';
+    /* the owner panel is not the app shell: it is always fetched, never served
+       from a stored copy, so a fix cannot be hidden behind a cached page */
+    if (url.pathname === '/hush/owner.html') {
+      e.respondWith(fetch(req).catch(function () { return caches.match(req); }));
+      return;
+    }
     e.respondWith((async function () {
       const cache = await caches.open(CACHE);
       try {
@@ -83,7 +89,11 @@ self.addEventListener('fetch', function (e) {
        index.html with yesterday's app.js: new buttons on screen, no handlers
        behind them. Fall back to the stored copy the moment the network fails,
        so offline still works. */
-    if (key === self.location.origin + '/hush/app.js' || key === self.location.origin + '/hush/style.css') {
+    const netFirst = [
+      '/hush/app.js', '/hush/style.css',
+      '/hush/owner.js', '/hush/owner.css'
+    ].indexOf(url.pathname) >= 0;
+    if (netFirst) {
       try {
         const fresh = await withTimeout(fetch(req), 3000);
         if (fresh && fresh.ok) {

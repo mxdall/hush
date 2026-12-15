@@ -4473,6 +4473,7 @@ async function afterAuth() {
   renderAll();
   try {
     await loadMe();
+    if (!S.me) throw new Error('your profile did not load');
     await loadIdentities();
     await loadShouts();
   } catch (e) {
@@ -4566,8 +4567,12 @@ async function init() {
         authError('Google did not sign you in. Try again, or use your username.');
       }
     }
-  } catch {
+  } catch (err) {
+    /* a boot that fails silently looks exactly like being signed out, which
+       hides real faults: say what happened */
+    console.error('hush: boot failed', err);
     showAuth();
+    authError('Signed in, but the app could not finish loading: ' + ((err && err.message) || 'unknown error'));
   } finally {
     const boot = $('#boot');
     boot.classList.add('is-gone');

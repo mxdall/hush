@@ -682,6 +682,13 @@ struct Bubble: View {
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
 
+    private var bubbleText: Text {
+        if owner {
+            return Text("👑 ").font(.system(size: 11)) + Text(text).font(.system(size: 15))
+        }
+        return Text(text).font(.system(size: 15))
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let quoted = quoted {
@@ -691,18 +698,12 @@ struct Bubble: View {
                 media
             }
             if !text.isEmpty {
-                Group {
-                    if owner {
-                        Text("👑 ").font(.system(size: 11)) + Text(text).font(.system(size: 15))
-                    } else {
-                        Text(text).font(.system(size: 15))
-                    }
-                }
-                .lineSpacing(3)
-                .foregroundColor(HushTheme.text)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, hasMedia ? 8 : 14)
-                .padding(.vertical, hasMedia ? 2 : 9)
+                bubbleText
+                    .lineSpacing(3)
+                    .foregroundColor(HushTheme.text)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, hasMedia ? 8 : 14)
+                    .padding(.vertical, hasMedia ? 2 : 9)
             }
         }
         .padding(hasMedia ? 5 : 0)

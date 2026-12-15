@@ -3494,7 +3494,8 @@ function watchIncomingCalls() {
 const GCall = {
   id: null, group: null, kind: 'audio', ch: null, chReady: false,
   pcs: new Map(), pending: new Map(), streams: new Map(), connected: new Set(),
-  local: null, audio: null, video: null, muted: false, camOn: false,
+  local: null, audio: null, video: null, muted: false, camOn: false, speakerOff: false,
+  audios: new Map(),
   live: false, seconds: 0, timer: null, members: [], offerSent: new Set(),
   /* calls this session said no to: the member row takes a moment to say
      declined, and the slow check must not put the sheet back up in between */
@@ -3523,7 +3524,8 @@ function gcOverlay() {
     </div>
     <div class="gcall-bar" id="gcall-bar" hidden>
       <button class="call-round" id="gcall-mute" aria-label="Mute">🎙</button>
-      <button class="call-round" id="gcall-cam" aria-label="Camera" hidden>📷</button>
+      <button class="call-round" id="gcall-speaker" aria-label="Speaker">🔊</button>
+      <button class="call-round" id="gcall-cam" aria-label="Camera">📷</button>
       <button class="call-round is-end" id="gcall-leave" aria-label="Leave">✕</button>
     </div>`;
   document.body.appendChild(el);
@@ -3532,6 +3534,12 @@ function gcOverlay() {
     GCall.muted = !GCall.muted;
     if (GCall.audio) GCall.audio.enabled = !GCall.muted;
     el.querySelector('#gcall-mute').classList.toggle('is-off', GCall.muted);
+  };
+  el.querySelector('#gcall-speaker').onclick = () => {
+    GCall.speakerOff = !GCall.speakerOff;
+    GCall.audios.forEach((au) => { au.muted = GCall.speakerOff; });
+    el.querySelector('#gcall-speaker').classList.toggle('is-off', GCall.speakerOff);
+    el.querySelector('#gcall-speaker').textContent = GCall.speakerOff ? '🔇' : '🔊';
   };
   el.querySelector('#gcall-cam').onclick = () => gcToggleCamera();
   return el;
@@ -3564,7 +3572,20 @@ function gcPaint() {
   }).join('');
   grid.innerHTML = rows || '<p class="gcall-empty">Nobody else is in the call yet.</p>';
   /* a stream can arrive before its tile exists, so every tile gets its stream */
+  /* Every peer's sound plays through its own hidden audio element. The video
+     tile is muted on purpose: the same stream in both would play it twice. An
+     audio call used to have no element at all, which made it silent. */
   GCall.streams.forEach((stream, id) => {
+    let au = GCall.audios.get(id);
+    if (!au) {
+      au = document.createElement('audio');
+      au.autoplay = true;
+      au.setAttribute('playsinline', '');
+      el.appendChild(au);
+      GCall.audios.set(id, au);
+    }
+    if (au.srcObject !== stream) { au.srcObject = stream; au.play().catch(() => {}); }
+    au.muted = GCall.speakerOff;
     const v = grid.querySelector('[data-gcall-video="' + id + '"]');
     if (v && v.srcObject !== stream) { v.srcObject = stream; v.play().catch(() => {}); }
   });
@@ -3574,7 +3595,6 @@ function gcPaint() {
     mineVideo.muted = true;
     mineVideo.play().catch(() => {});
   }
-  el.querySelector('#gcall-cam').hidden = GCall.kind !== 'video';
   el.querySelector('#gcall-cam').classList.toggle('is-off', !GCall.camOn);
 }
 
@@ -3690,6 +3710,8 @@ function gcPeer(peer) {
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     GCall.streams.set(peer, stream);
+    /* someone turned their camera on: this call is a video call now */
+    if (e.track && e.track.kind === 'video') GCall.kind = 'video';
     gcPaint();
   };
   pc.onconnectionstatechange = () => {
@@ -3742,19 +3764,35 @@ function gcDrop(peer) {
 }
 
 async function gcToggleCamera() {
-  if (GCall.kind !== 'video') return;
   if (!GCall.video) {
+    /* an audio call can turn its camera on: the track joins every existing
+       connection and each pair renegotiates, which the answer path already
+       handles on the other side */
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).catch(() => null);
     if (!s) { toast('Camera blocked. Allow access and try again.'); return; }
     GCall.video = s.getVideoTracks()[0];
+    GCall.camOn = true;
+    GCall.kind = 'video';
     if (!GCall.local) GCall.local = new MediaStream();
     GCall.local.addTrack(GCall.video);
-    GCall.pcs.forEach((pc) => { pc.addTrack(GCall.video, GCall.local); });
+    GCall.pcs.forEach((pc, peer) => { pc.addTrack(GCall.video, GCall.local); gcNegotiate(peer); });
   } else {
     GCall.camOn = !GCall.camOn;
     GCall.video.enabled = GCall.camOn;
   }
   gcPaint();
+}
+
+/* An offer outside the initial handshake: adding a camera mid-call. The guard
+   that keeps two sides from offering at once must not apply here. */
+async function gcNegotiate(peer) {
+  const pc = GCall.pcs.get(peer);
+  if (!pc) return;
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    gcSend('offer', { from: S.me.id, to: peer, sdp: offer.sdp });
+  } catch (e) { console.log('hush group: renegotiate failed', e && e.message); }
 }
 
 /* ---- starting, joining, leaving ---- */
@@ -3806,9 +3844,11 @@ async function leaveGroupCall(notify) {
   clearInterval(GCall.timer); GCall.timer = null;
   const el = gcOverlay(); el.hidden = true;
   el.querySelector('#gcall-grid').innerHTML = '';
+  GCall.audios.forEach((au) => { au.srcObject = null; au.remove(); });
+  GCall.audios.clear();
   Object.assign(GCall, {
     id: null, group: null, ch: null, chReady: false, local: null, audio: null, video: null,
-    muted: false, camOn: false, live: false, seconds: 0, members: [], offerSent: new Set()
+    muted: false, camOn: false, speakerOff: false, live: false, seconds: 0, members: [], offerSent: new Set()
   });
   GCall.pcs.clear(); GCall.pending.clear(); GCall.streams.clear(); GCall.connected.clear();
   await db.from('group_call_members').update({ status: 'left' }).eq('call_id', id).eq('user_id', S.me.id);
@@ -4037,6 +4077,8 @@ function openGroupInfo() {
     el.innerHTML = '<div class="nick-card">'
       + '<p class="nick-title" id="gi-name"></p>'
       + '<div class="gi-members" id="gi-members"></div>'
+      + '<div class="gi-call"><button class="btn btn-primary btn-sm" id="gi-call-audio">Voice call</button>'
+      + '<button class="btn btn-ghost btn-sm" id="gi-call-video">Video call</button></div>'
       + '<div class="nick-actions"><button class="btn btn-ghost btn-sm" id="gi-leave">Leave group</button>'
       + '<button class="btn btn-primary btn-sm" id="gi-close">Done</button></div>'
       + '</div>';
@@ -4044,6 +4086,10 @@ function openGroupInfo() {
     el.addEventListener('click', (e) => { if (e.target === el) el.hidden = true; });
     el.querySelector('#gi-close').onclick = () => { el.hidden = true; };
     el.querySelector('#gi-leave').onclick = leaveGroup;
+    /* the header's two icons were the only way in and nobody found them, so the
+       member list carries the same two buttons, spelled out */
+    el.querySelector('#gi-call-audio').onclick = () => { el.hidden = true; startGroupCall('audio'); };
+    el.querySelector('#gi-call-video').onclick = () => { el.hidden = true; startGroupCall('video'); };
     el.querySelector('#gi-members').addEventListener('click', (e) => {
       const b = e.target.closest('[data-gadd]');
       if (b) addToGroup(b.dataset.gadd);

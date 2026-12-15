@@ -1035,3 +1035,7 @@ body::before{
 .gcall-invite{font-size:14px;color:var(--text);text-align:center;max-width:280px}
 .gcall-invite-actions{display:flex;gap:36px}
 .gcall-incoming[hidden]{display:none}
+
+/* the group sheet's own way in to a call */
+.gi-call{display:flex;gap:8px;margin:14px 0 4px}
+.gi-call .btn{flex:1}

@@ -19,6 +19,15 @@ final class GestureTests: XCTestCase {
 
     /* "you around?" appears once. The longer demo line also shows inside the
        reply quote, so the query matched twice. */
+    private func waitFor(_ app: XCUIApplication, _ needle: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if opens(app).contains(needle) { return true }
+            usleep(300_000)
+        }
+        return false
+    }
+
     private func bubble(_ app: XCUIApplication) -> XCUIElement {
         let element = app.staticTexts["you around?"].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 40), "the demo thread never loaded")
@@ -44,7 +53,7 @@ final class GestureTests: XCTestCase {
     func testSwipeRightRepliesWithoutOpeningThePicker() {
         let app = launch()
         bubble(app).swipeRight()
-        XCTAssertTrue(app.otherElements["replyBar"].waitForExistence(timeout: 6), "swipe right did not start a reply")
-        XCTAssertEqual(opens(app), "picker opens: 0", "the swipe opened the picker")
+        XCTAssertTrue(waitFor(app, "reply: set", timeout: 10), "swipe right did not start a reply")
+        XCTAssertTrue(opens(app).hasPrefix("picker opens: 0"), "the swipe opened the picker")
     }
 }

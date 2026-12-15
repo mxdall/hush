@@ -55,7 +55,7 @@ struct ChatView: View {
         }
         .overlay(alignment: .top) {
             if Session.gestureLog {
-                Text("picker opens: \(pickerOpens)")
+                Text("picker opens: \(pickerOpens) reply: \(session.replyTo == nil ? "none" : "set")")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(HushTheme.text)
                     .padding(.horizontal, 8)
@@ -676,15 +676,26 @@ struct Bubble: View {
             }
             .onEnded { value in
                 cancelHold()
-                let dx = value.translation.width
-                let dy = value.translation.height
                 if pickerUp {
                     onSlideEnd(value.location)
-                } else if dx > 64, abs(dy) < abs(dx) * 0.6 {
-                    onSwipeReply()
                 }
                 pressOrigin = nil
                 pickerUp = false
+            }
+    }
+
+    /// The swipe keeps its own recogniser, exactly as it was when it worked.
+    /// It only cancels the hold through the 14pt check above, and it never
+    /// fires while the picker is up.
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard !pickerUp else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if dx > 64, abs(dy) < abs(dx) * 0.6 {
+                    onSwipeReply()
+                }
             }
     }
 
@@ -743,6 +754,7 @@ struct Bubble: View {
                         }
                     )
                     .simultaneousGesture(pressGesture)
+                    .simultaneousGesture(swipeGesture)
 
                 if !reactions.isEmpty {
                     chipStrip

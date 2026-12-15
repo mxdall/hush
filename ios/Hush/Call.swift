@@ -6,6 +6,70 @@ import ReplayKit
 import CoreMedia
 import WebRTC
 
+/// The sound the caller hears while the call is being placed: a two-tone
+/// ringback, two seconds on and four off, generated in memory so it needs no
+/// audio asset in the bundle.
+@MainActor
+final class Ringback {
+    static let shared = Ringback()
+
+    private var engine: AVAudioEngine?
+    private var player: AVAudioPlayerNode?
+    private var running = false
+
+    func start() {
+        if running { return }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1),
+              let buffer = Ringback.pattern(format: format) else { return }
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        do {
+            try engine.start()
+            player.scheduleBuffer(buffer, at: nil, options: [.loops], completionHandler: nil)
+            player.play()
+            self.engine = engine
+            self.player = player
+            running = true
+        } catch {
+            running = false
+        }
+    }
+
+    func stop() {
+        if !running { return }
+        running = false
+        player?.stop()
+        engine?.stop()
+        player = nil
+        engine = nil
+    }
+
+    private static func pattern(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let rate = format.sampleRate
+        let onSeconds = 2.0
+        let offSeconds = 4.0
+        let frames = AVAudioFrameCount((onSeconds + offSeconds) * rate)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
+        buffer.frameLength = frames
+        guard let samples = buffer.floatChannelData?[0] else { return nil }
+        let onFrames = Int(onSeconds * rate)
+        for i in 0..<Int(frames) {
+            if i < onFrames {
+                let t = Double(i) / rate
+                let edge = min(t / 0.04, (onSeconds - t) / 0.04)
+                let envelope = max(0, min(1, edge))
+                let tone = sin(2 * Double.pi * 440 * t) * 0.5 + sin(2 * Double.pi * 480 * t) * 0.5
+                samples[i] = Float(tone * 0.17 * envelope)
+            } else {
+                samples[i] = 0
+            }
+        }
+        return buffer
+    }
+}
+
 struct CallRow: Codable, Identifiable, Hashable {
     let id: String
     var caller: String? = nil
@@ -184,7 +248,17 @@ final class CallController: NSObject, ObservableObject {
         case failed
     }
 
-    @Published var state: State = .idle
+    @Published var state: State = .idle {
+        didSet {
+            /* Ringback belongs to the caller: it starts the moment the call is
+               placed and stops the moment the call stops being placed. */
+            if state == .calling {
+                Ringback.shared.start()
+            } else {
+                Ringback.shared.stop()
+            }
+        }
+    }
     @Published var kind = "audio"
     @Published var peerName = ""
     @Published var peerEmoji = "🙂"

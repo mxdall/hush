@@ -55,6 +55,9 @@ final class Session: ObservableObject {
     /// Ids of messages waiting for a connection.
     @Published var pendingIds: Set<String> = []
     @Published var incomingCall: CallRow?
+    /// The call we last posted a notification for, so a five second poll does
+    /// not put the same ringing call on the lock screen over and over.
+    private var notifiedCallId: String? = nil
 
     private var extraProfiles: [String: Profile] = [:]
 
@@ -637,6 +640,7 @@ final class Session: ObservableObject {
                    let created = HushDate.parse(row.created_at),
                    Date().timeIntervalSince(created) < 60 {
                     incomingCall = row
+                    notifyIncomingCall(row)
                 }
             }
             error = nil
@@ -650,6 +654,24 @@ final class Session: ObservableObject {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Tells the person being called, when Hush is not the app on screen.
+    /// This is a local notification raised by the app's own poll, so it only
+    /// reaches them while the app is still running: there is no push on a free
+    /// Apple ID, so a killed app cannot be woken by a call.
+    private func notifyIncomingCall(_ row: CallRow) {
+        guard notifiedCallId != row.id else { return }
+        if UIApplication.shared.applicationState == .active {
+            /* in the app, the phone rings instead of tapping them on the shoulder */
+            notifiedCallId = row.id
+            Ringback.shared.start()
+            return
+        }
+        notifiedCallId = row.id
+        let name = profileFor(row.caller ?? "").name
+        let video = (row.kind ?? "audio") == "video"
+        Notifier.shared.post(title: "\(name) is calling", body: video ? "Video call" : "Audio call")
     }
 
     func pollChatList() async {
@@ -1185,6 +1207,7 @@ final class Session: ObservableObject {
     }
 
     func acceptIncomingCall() async {
+        Ringback.shared.stop()
         guard let row = incomingCall, let uid = me?.id else { return }
         let peerId = row.caller ?? ""
         let profile = profileFor(peerId)
@@ -1219,6 +1242,7 @@ final class Session: ObservableObject {
     }
 
     func declineIncomingCall() async {
+        Ringback.shared.stop()
         guard let row = incomingCall else { return }
         incomingCall = nil
         if let t = try? await token() {

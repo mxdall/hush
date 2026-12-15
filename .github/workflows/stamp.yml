@@ -1,0 +1,72 @@
+name: stamp
+
+# The ?v= on every local asset is rewritten to a hash of that file's own
+# content, and then the live site is checked against it. Bumping that number by
+# hand has cost us twice: an owner panel fix and a notice guard both shipped and
+# then sat behind a cached bundle because the page still pointed at an old
+# version. Nobody has to remember now.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "owner.html"
+      - "now.html"
+      - "offline-test.html"
+      - "app.js"
+      - "style.css"
+      - "owner.js"
+      - "owner.css"
+      - "sw.js"
+      - "vendor/**"
+      - "scripts/stamp-assets.mjs"
+      - "scripts/check-served.mjs"
+      - ".github/workflows/stamp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stamp
+  cancel-in-progress: false
+
+jobs:
+  stamp:
+    # the bot's own commit carries [stamp], so it does not start this again
+    if: "!contains(github.event.head_commit.message, '[stamp]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stamp the asset versions
+        run: node scripts/stamp-assets.mjs
+      - name: Commit if anything changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "already stamped"
+            exit 0
+          fi
+          git config user.name "hush-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -m "ci: stamp asset versions [stamp]"
+          # another push can land while this job runs; rebase and try again
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            echo "push rejected, rebasing onto origin/main (attempt $attempt)"
+            git pull --rebase --autostash origin main
+          done
+          echo "could not push the stamped files"
+          exit 1
+
+  verify:
+    needs: stamp
+    if: "!contains(github.event.head_commit.message, '[stamp]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for Pages, then check what the site actually serves
+        run: node scripts/check-served.mjs

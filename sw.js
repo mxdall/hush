@@ -2,7 +2,7 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v117';
+const VERSION = 'vad2d34a2';
 const CACHE = 'hush-' + VERSION;
 
 const SHELL = [

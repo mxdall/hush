@@ -77,6 +77,7 @@ jobs:
           shoot chat -hushDemoChat
           shoot friends -hushDemo -hushTab=friends
           shoot you -hushDemo -hushTab=you
+          shoot call -hushDemoCall
           ls -lh ios/preview
 
       - name: Commit previews

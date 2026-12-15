@@ -90,6 +90,7 @@ workflows:
           shoot chat -hushDemoChat
           shoot friends -hushDemo -hushTab=friends
           shoot you -hushDemo -hushTab=you
+          shoot call -hushDemoCall
           ls -lh preview
           for f in preview/*.png; do
             URL=$(curl -sS -H "User-Agent: hush-ci" -F "file=@$f" -F "expires=72h" https://0x0.st)

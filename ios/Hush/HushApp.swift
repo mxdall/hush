@@ -16,6 +16,7 @@ struct HushApp: App {
 
 struct RootView: View {
     @EnvironmentObject var session: Session
+    @StateObject private var demoCall = CallController()
 
     var body: some View {
         ZStack {
@@ -27,7 +28,9 @@ struct RootView: View {
                 SignInView()
             case .signedIn:
                 NavigationStack {
-                    if Session.demoChat, let first = session.friends.first {
+                    if Session.demoCall {
+                        CallView(call: demoCall)
+                    } else if Session.demoChat, let first = session.friends.first {
                         ChatView(peer: first)
                     } else {
                         ChatListView()
@@ -35,7 +38,16 @@ struct RootView: View {
                 }
             }
         }
-        .task { await session.boot() }
+        .task {
+            await session.boot()
+            if Session.demoCall {
+                demoCall.kind = "audio"
+                demoCall.peerName = "QA One"
+                demoCall.peerEmoji = "🎧"
+                demoCall.seconds = 42
+                demoCall.state = .live
+            }
+        }
         .fullScreenCover(isPresented: $session.callOpen) {
             CallView(call: session.callController)
                 .environmentObject(session)

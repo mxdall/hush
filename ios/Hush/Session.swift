@@ -58,8 +58,11 @@ final class Session: ObservableObject {
 
     /// Screenshot harness: launches with sample data so the UI can be captured
     /// without a network round trip.
-    static let demoMode = ProcessInfo.processInfo.arguments.contains("-hushDemo") || ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
+    static let demoMode = ProcessInfo.processInfo.arguments.contains("-hushDemo")
+        || ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
+        || ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
     static let demoChat = ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
+    static let demoCall = ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
 
     init() {
         // The screenshot harness must not depend on the boot task finishing:

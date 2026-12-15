@@ -549,6 +549,8 @@ struct ChatView: View {
             .buttonStyle(PressableStyle(scale: 0.94))
             .disabled(!canSend)
             .opacity(canSend ? 1 : 0.4)
+            .accessibilityIdentifier("sendMessage")
+            .accessibilityLabel("Send")
         }
         .padding(.horizontal, 12)
         .padding(.top, 10)

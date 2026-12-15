@@ -22,10 +22,16 @@ final class SmokeTests: XCTestCase {
     /// 1. Signed out, the app lands on the sign-in screen and does not crash.
     func testSignedOutLaunchShowsSignIn() {
         let app = launch(["-hushAuth"])
-        let email = app.buttons["Continue with email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 40), "the sign-in screen never appeared")
-        let apple = app.buttons["Continue with Apple"]
-        XCTAssertTrue(apple.exists, "the Apple button is missing from the sign-in screen")
+        /* the labels are the app's own: this screen offers Google and a
+           username, not an email button and not Apple. The first run of this
+           suite asserted labels copied from the web app and failed on its own
+           mistake, not on the app. */
+        let google = app.buttons["Continue with Google"]
+        XCTAssertTrue(google.waitForExistence(timeout: 40), "the sign-in screen never appeared")
+        let submit = app.buttons["Sign in"]
+        XCTAssertTrue(submit.exists, "the sign-in button is missing from the sign-in screen")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.exists, "there is no username field on the sign-in screen")
     }
 
     /// 2. The thread opens and the demo messages are on screen.
@@ -46,13 +52,12 @@ final class SmokeTests: XCTestCase {
         let words = "smoke test \(Int(Date().timeIntervalSince1970))"
         field.tap()
         field.typeText(words)
-        let send = app.buttons["Send"].firstMatch
-        if send.waitForExistence(timeout: 5) {
-            send.tap()
-        } else {
-            /* some builds send with the keyboard's return key */
-            app.typeText("\n")
-        }
+        /* the send control is an icon, so it needs its own identifier: the
+           first run looked for a button called "Send", did not find one, typed
+           a newline into a field that accepts several lines, and nothing sent */
+        let send = app.buttons["sendMessage"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 10), "there is no send control in the composer")
+        send.tap()
         let sent = app.staticTexts[words].firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 15), "the message never appeared in the thread")
         XCTAssertTrue(field.exists, "the composer went away after sending")

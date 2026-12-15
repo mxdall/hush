@@ -692,6 +692,11 @@ async function signOut() {
   if (S.channel) { try { await db.removeChannel(S.channel); } catch {} S.channel = null; }
   await db.auth.signOut();
   S.me = null; S.profiles.clear(); S.friendships = []; S.messages = []; S.activePeer = null;
+  /* the offline copy is his own messages: it goes when he signs out */
+  try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(OUTBOX_KEY); } catch {}
+  const bar = document.getElementById('offline-bar');
+  if (bar) bar.hidden = true;
+  document.body.classList.remove('is-offline');
   showAuth();
   setAuthMode('in');
 }

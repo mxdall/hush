@@ -52,6 +52,20 @@ if (existsSync(swPath)) {
     console.log(`sw.js VERSION -> v${combined}`);
     changed += 1;
   }
+
+  // index.html compares its own PAGE_BUILD with the worker's VERSION and drops
+  // a stale cache when they differ. Hand-kept, they never match, so the page
+  // would reset its cache on every visit. They are written from one value here.
+  const indexPath = join(root, 'index.html');
+  if (existsSync(indexPath)) {
+    const html = readFileSync(indexPath, 'utf8');
+    const patched = html.replace(/var PAGE_BUILD = '[^']*';/, `var PAGE_BUILD = 'v${combined}';`);
+    if (patched !== html) {
+      writeFileSync(indexPath, patched);
+      console.log(`index.html PAGE_BUILD -> v${combined}`);
+      changed += 1;
+    }
+  }
 }
 
 console.log(changed ? `stamp: ${changed} file(s) updated` : 'stamp: everything already matches its content');

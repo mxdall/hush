@@ -54,6 +54,23 @@ async function checkOnce() {
       }
     }
   }
+  // the page drops its cache when its own build id differs from the worker's
+  // version, so those two have to be written from the same value
+  try {
+    const indexHtml = new TextDecoder().decode(await fetchNoCache(new URL('index.html', BASE).href));
+    const swJs = new TextDecoder().decode(await fetchNoCache(new URL('sw.js', BASE).href));
+    const pageBuild = (indexHtml.match(/var PAGE_BUILD = '([^']*)'/) || [])[1];
+    const workerVersion = (swJs.match(/const VERSION = '([^']*)'/) || [])[1];
+    checked += 1;
+    if (!pageBuild || !workerVersion) {
+      problems.push(`could not read PAGE_BUILD (${pageBuild}) or the worker VERSION (${workerVersion})`);
+    } else if (pageBuild !== workerVersion) {
+      problems.push(`index.html says PAGE_BUILD ${pageBuild} but the worker is ${workerVersion}, so the page would drop its cache on every visit`);
+    }
+  } catch (e) {
+    problems.push(`could not compare the page build with the worker: ${e.message}`);
+  }
+
   return { problems, checked };
 }
 

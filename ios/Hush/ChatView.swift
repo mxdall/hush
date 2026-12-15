@@ -637,7 +637,7 @@ struct Bubble: View {
     }
 
     private var hasMedia: Bool {
-        message.attachment_url != nil && message.attachment_type != nil
+        message.attachment_type != nil
     }
 
     private var mediaURL: URL? {

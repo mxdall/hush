@@ -64,6 +64,8 @@ struct Message: Codable, Identifiable, Hashable {
         if let b = body, !b.isEmpty { return b }
         if attachment_type == "image" { return "Photo" }
         if attachment_type == "video" { return "Video" }
+        if attachment_type == "audio" { return "Voice note" }
+        if attachment_type == "file" { return attachment_meta?.name ?? "File" }
         if attachment_type != nil { return "Attachment" }
         return ""
     }
@@ -98,6 +100,8 @@ struct GroupMessage: Identifiable, Hashable {
     var text: String {
         if let body, !body.isEmpty { return body }
         if attachment_type == "image" { return "Photo" }
+        if attachment_type == "video" { return "Video" }
+        if attachment_type == "audio" { return "Voice note" }
         if attachment_type != nil { return "Attachment" }
         return ""
     }

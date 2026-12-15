@@ -29,7 +29,10 @@ struct RootView: View {
                 SignInView()
             case .signedIn:
                 NavigationStack {
-                    if Session.demoCall {
+                    if Session.demoUpdates {
+                        UpdateSheet()
+                            .environmentObject(UpdateCheck.shared)
+                    } else if Session.demoCall {
                         CallView(call: demoCall)
                     } else if Session.demoChat, let first = session.friends.first {
                         ChatView(peer: first)

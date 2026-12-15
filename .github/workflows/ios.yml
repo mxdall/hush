@@ -189,6 +189,36 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -100
 
+      - name: Smoke suite in the simulator
+        run: |
+          set -o pipefail
+          set +e
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "simulator: $DEVICE"
+          cd ios
+          xcodebuild test -project Hush.xcodeproj -scheme Hush \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:HushUITests/SmokeTests \
+            -resultBundlePath "$PWD/smoke.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee /tmp/smoke.log | grep -E "Test Case|Test Suite|error:" | tail -60
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "----- smoke suite failed: which step -----"
+            grep -E "error:|XCTAssert|failed" /tmp/smoke.log | tail -40
+          fi
+          exit $STATUS
+
+      - name: Keep the failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-smoke-failure
+          path: |
+            ios/smoke.xcresult
+            /tmp/smoke.log
+          retention-days: 14
+
       - name: Package IPA
         run: |
           set -euo pipefail

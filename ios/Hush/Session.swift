@@ -97,8 +97,11 @@ final class Session: ObservableObject {
     static let demoMode = ProcessInfo.processInfo.arguments.contains("-hushDemo")
         || ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
         || ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
+        || ProcessInfo.processInfo.arguments.contains("-hushUpdates")
     static let demoChat = ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
     static let demoCall = ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
+    /// Opens the updater sheet straight away, so a test can read the build number.
+    static let demoUpdates = ProcessInfo.processInfo.arguments.contains("-hushUpdates")
     /// Counts reaction-picker opens on screen so the gesture tests can read it.
     static let gestureLog = ProcessInfo.processInfo.arguments.contains("-hushGestureLog")
     /// Shows call media state on the call screen so a live test can be read.

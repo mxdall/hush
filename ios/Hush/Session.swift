@@ -1209,7 +1209,8 @@ final class Session: ObservableObject {
         pronouns: String? = nil,
         link: String? = nil,
         ring: String? = nil,
-        bannerStyle: String? = nil
+        bannerStyle: String? = nil,
+        bannerURL: String? = nil
     ) async {
         guard let uid = me?.id else { return }
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1221,6 +1222,7 @@ final class Session: ObservableObject {
         if let link { fields["link"] = link }
         if let ring { fields["ring"] = ring }
         if let bannerStyle { fields["banner_style"] = bannerStyle }
+        if let bannerURL { fields["banner_url"] = bannerURL.isEmpty ? NSNull() : bannerURL }
 
         if Session.demoMode {
             me?.display_name = trimmed
@@ -1750,6 +1752,22 @@ final class Session: ObservableObject {
             }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// A banner photo, squeezed the same way an avatar is: 512 on the long side
+    /// is more than the card ever draws, and a camera-roll picture would
+    /// otherwise go up at several megabytes.
+    func uploadBanner(_ data: Data) async -> String? {
+        guard let uid = me?.id, !Session.demoMode else { return nil }
+        do {
+            let t = try await token()
+            let (out, type) = MediaPrep.compress(data, maxSide: 512)
+            let path = "\(uid)/banner-\(Int(Date().timeIntervalSince1970)).jpg"
+            return try await API.shared.uploadMedia(path: path, data: out, contentType: type, token: t)
+        } catch {
+            self.error = error.localizedDescription
+            return nil
         }
     }
 

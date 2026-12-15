@@ -230,6 +230,8 @@ struct EditProfileSheet: View {
     @State private var link = ""
     @State private var ring = "none"
     @State private var bannerStyle = "aurora"
+    @State private var bannerURL: String?
+    @State private var bannerItem: PhotosPickerItem?
     @State private var photoItem: PhotosPickerItem?
     @State private var saving = false
     @State private var uploading = false
@@ -453,6 +455,31 @@ struct EditProfileSheet: View {
                         }
                     }
 
+                    HStack(spacing: 8) {
+                        PhotosPicker(selection: $bannerItem, matching: .images) {
+                            Text(uploading ? "Uploading…" : (bannerURL == nil ? "Choose a banner photo" : "Change banner photo"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(HushTheme.text)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.panel2))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+                        }
+                        if bannerURL != nil {
+                            Button {
+                                bannerURL = ""
+                            } label: {
+                                Text("Remove")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(HushTheme.danger)
+                                    .frame(width: 84, height: 42)
+                                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.panel2))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+
                     Spacer(minLength: 10)
                 }
                 .padding(20)
@@ -479,7 +506,8 @@ struct EditProfileSheet: View {
                                 pronouns: pronouns,
                                 link: link,
                                 ring: ring,
-                                bannerStyle: bannerStyle
+                                bannerStyle: bannerStyle,
+                                bannerURL: bannerURL
                             )
                             saving = false
                             dismiss()
@@ -503,6 +531,20 @@ struct EditProfileSheet: View {
                     }
                 }
             }
+            .onChange(of: bannerItem) { item in
+                guard let item else { return }
+                uploading = true
+                Task { @MainActor in
+                    defer {
+                        uploading = false
+                        bannerItem = nil
+                    }
+                    guard let raw = try? await item.loadTransferable(type: Data.self) else { return }
+                    if let url = await session.uploadBanner(raw) {
+                        bannerURL = url
+                    }
+                }
+            }
             .onAppear {
                 if !loaded, let me = session.me {
                     name = me.display_name ?? me.username ?? ""
@@ -515,6 +557,7 @@ struct EditProfileSheet: View {
                     link = me.link ?? ""
                     ring = me.ring ?? "none"
                     bannerStyle = me.banner_style ?? "aurora"
+                    bannerURL = me.banner_url
                     loaded = true
                 }
             }

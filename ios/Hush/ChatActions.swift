@@ -154,9 +154,12 @@ extension Session {
         guard let uid = me?.id, !Session.demoMode else { return false }
         do {
             let t = try await token()
+            /* a story is drawn full screen at 1080 wide at most; a camera photo
+               straight off the roll is several times that and slow to load */
+            let payload = isVideo ? data : MediaPrep.compress(data, maxSide: 1080).0
             let ext = isVideo ? "mp4" : "jpg"
             let path = uid + "/story-" + String(Int(Date().timeIntervalSince1970 * 1000)) + "." + ext
-            let url = try await API.shared.uploadMedia(path: path, data: data,
+            let url = try await API.shared.uploadMedia(path: path, data: payload,
                                                        contentType: isVideo ? "video/mp4" : "image/jpeg",
                                                        token: t)
             try await API.shared.insertStory(owner: uid, kind: isVideo ? "video" : "image",

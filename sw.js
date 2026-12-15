@@ -2,7 +2,7 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v98';
+const VERSION = 'v99';
 const CACHE = 'hush-' + VERSION;
 
 const SHELL = [
@@ -74,6 +74,25 @@ self.addEventListener('fetch', function (e) {
     /* the page asks for style.css?v=93: key on the path so a version bump in
        the HTML still finds what install stored */
     const key = url.origin + url.pathname;
+
+    /* The code itself goes to the network first. Cache-first is what makes the
+       app open with no signal, but it also meant a deploy could pair a fresh
+       index.html with yesterday's app.js: new buttons on screen, no handlers
+       behind them. Fall back to the stored copy the moment the network fails,
+       so offline still works. */
+    if (key === self.location.origin + '/hush/app.js' || key === self.location.origin + '/hush/style.css') {
+      try {
+        const fresh = await withTimeout(fetch(req), 3000);
+        if (fresh && fresh.ok) {
+          cache.put(key, fresh.clone());
+          return fresh;
+        }
+      } catch (err) {}
+      const stored = await cache.match(key);
+      if (stored) return stored;
+      return Response.error();
+    }
+
     const hit = await cache.match(key);
     if (hit) {
       /* serve what we have, refresh it quietly */

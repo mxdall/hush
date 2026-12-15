@@ -762,3 +762,5 @@ body.is-offline .scroll{padding-bottom:56px}
 .mood-open b{font-weight:600;color:#ffb86b;font-size:12px}
 .pcard-mood{font-size:13px;color:#ffd9a8;margin-top:5px}
 .send-btn.has-fx{color:#ffb86b}
+
+.sticker-grid .empty{grid-column:1 / -1;margin:6px 4px}

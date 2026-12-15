@@ -435,7 +435,7 @@ struct ProfileBanner: View {
     }
 
     var body: some View {
-        Group {
+        SwiftUI.Group {
             if let raw = profile.banner_url, !raw.isEmpty, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0f" />
+<title>Hush update</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0b0f;color:#f4f4f6;
+    font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:grid;place-items:center;text-align:center;padding:24px}
+  p{max-width:22rem;color:#a9a9b6}
+  b{color:#ffb86b;font-weight:600}
+  a{color:#ffb86b}
+</style>
+</head>
+<body>
+<div>
+  <p id="state">Clearing the old copy of Hush&hellip;</p>
+  <p id="after" hidden><a href="/hush/">Open Hush</a></p>
+</div>
+<script>
+/* Escape hatch for a device stuck on an old service worker.
+   This file is not in any cache that already exists, so a navigation to it
+   comes from the network. It unregisters every worker and deletes every cache,
+   then opens the app fresh. Nothing else happens here. */
+(function () {
+  var state = document.getElementById('state');
+  var after = document.getElementById('after');
+  function done(msg) {
+    state.textContent = msg;
+    after.hidden = false;
+    setTimeout(function () { location.replace('/hush/?fresh=' + Date.now()); }, 700);
+  }
+  (async function () {
+    var cleared = [];
+    try {
+      if ('serviceWorker' in navigator) {
+        var regs = await navigator.serviceWorker.getRegistrations();
+        for (var i = 0; i < regs.length; i++) {
+          try { await regs[i].unregister(); cleared.push('worker'); } catch (e) {}
+        }
+      }
+      if (window.caches) {
+        var keys = await caches.keys();
+        for (var j = 0; j < keys.length; j++) {
+          try { await caches.delete(keys[j]); cleared.push(keys[j]); } catch (e) {}
+        }
+      }
+      done(cleared.length ? 'Cleared: ' + cleared.join(', ') + '. Opening Hush\u2026' : 'Nothing to clear. Opening Hush\u2026');
+    } catch (err) {
+      state.innerHTML = '<b>Could not clear it.</b><br>' + (err && err.message ? err.message : 'unknown error') +
+        '<br>Tap Open Hush below.';
+      after.hidden = false;
+    }
+  })();
+})();
+</script>
+</body>
+</html>

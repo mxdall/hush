@@ -848,6 +848,8 @@ function syncAppBadge() {
 
 function renderChats() {
   const list = $('#chat-list');
+  if (!list) return;
+  if (!S.me) { list.innerHTML = ''; return; }
   const dm = friendRows().map((f) => {
     const id = otherId(f);
     const p = S.profiles.get(id) || { id, username: 'unknown', display_name: 'Unknown' };
@@ -923,6 +925,7 @@ function previewFor(m, inGroup) {
 }
 
 function renderFriends() {
+  if (!S.me) return;
   const uid = S.me.id;
   const incoming = S.friendships.filter((f) => f.addressee === uid && f.status === 'pending');
   const outgoing = S.friendships.filter((f) => f.requester === uid && f.status === 'pending');
@@ -4474,6 +4477,7 @@ async function afterAuth() {
   try {
     await loadMe();
     if (!S.me) throw new Error('your profile did not load');
+    renderAll();
     await loadIdentities();
     await loadShouts();
   } catch (e) {

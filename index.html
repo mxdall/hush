@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Hush" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=100" />
+  <link rel="stylesheet" href="style.css?v=101" />
 </head>
 <body>
 
@@ -452,6 +452,32 @@
     try { location.reload(); } catch (e) {}
   }
   navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+  /* The page carries the build it was written for. If the deployed worker
+     names a different build, this page is stale: drop the worker and every
+     cache and load again, once, on our own. This is the last time an update
+     should need a human. */
+  var PAGE_BUILD = 'v101';
+  function hardReset() {
+    var flag = 'hush.reset.' + PAGE_BUILD;
+    try {
+      if (sessionStorage.getItem(flag)) return;
+      sessionStorage.setItem(flag, '1');
+    } catch (e) {}
+    (async function () {
+      try {
+        var regs = await navigator.serviceWorker.getRegistrations();
+        for (var i = 0; i < regs.length; i++) { try { await regs[i].unregister(); } catch (e) {} }
+        var keys = await caches.keys();
+        for (var j = 0; j < keys.length; j++) { try { await caches.delete(keys[j]); } catch (e) {} }
+      } catch (e) {}
+      location.replace('/hush/?fresh=' + Date.now());
+    })();
+  }
+  fetch('/hush/sw.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (text) {
+    var m = text.match(/VERSION = '([^']+)'/);
+    if (m && m[1] !== PAGE_BUILD) hardReset();
+  }).catch(function () {});
+
   navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' }).then(function (reg) {
     if (reg.waiting && navigator.serviceWorker.controller) reloadOnce();
     reg.addEventListener('updatefound', function () {
@@ -469,6 +495,6 @@
 })();
 </script>
 <script src="vendor/supabase.js?v=97"></script>
-<script type="module" src="app.js?v=100"></script>
+<script type="module" src="app.js?v=101"></script>
 </body>
 </html>

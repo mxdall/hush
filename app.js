@@ -57,6 +57,7 @@ const S = {
   streaksToday: {},
   calls: [],
   stories: [],
+  rolesByUser: {},
   storySeen: new Set(),
   storyViews: new Map(),
   storyOpen: null,
@@ -494,6 +495,23 @@ async function setStatus(st) {
   toast(st === 'offline' ? 'You appear offline' : 'Status set to ' + STATUS_LABEL[st].toLowerCase());
 }
 
+/* Role badges on a profile. One call fills the whole map, so drawing a card
+   never waits on a request and a plain member shows nothing at all. */
+function roleChipsFor(uid) {
+  const list = (S.rolesByUser || {})[uid];
+  if (!Array.isArray(list) || !list.length) return '';
+  return list.map((r) => `<span class="pill role-pill" style="border-color:${esc(r.color || '#8b8b93')};color:${esc(r.color || '#d8d8de')}">${esc(r.emoji || '')} ${esc(r.label || r.key)}</span>`).join('');
+}
+
+function loadRoleBadges() {
+  return db.rpc('roles_all').then(({ data, error }) => {
+    if (error || !data) return;
+    S.rolesByUser = data;
+    if (S.tab === 'profile') { try { renderProfile(); } catch (e) {} }
+    if (typeof window.__hushRoleRefresh === 'function') window.__hushRoleRefresh();
+  }).catch(() => {});
+}
+
 function profileCardHTML(p, opts = {}) {
   const accent = esc(p.accent || '#ffb86b');
   const bannerStyle = p.banner_url
@@ -504,6 +522,8 @@ function profileCardHTML(p, opts = {}) {
     ? `<img src="${esc(p.avatar_url)}" alt="">`
     : esc(p.avatar_emoji || '🙂');
   const chips = [];
+  const roleChips = roleChipsFor(p.id);
+  if (roleChips) chips.push(roleChips);
   if (p.pronouns) chips.push(`<span class="pill">${esc(p.pronouns)}</span>`);
   if (p.link) {
     const href = /^https?:\/\//i.test(p.link) ? p.link : `https://${p.link}`;
@@ -6286,4 +6306,8 @@ async function publishStory(file, audience, isVideo) {
 
   setTimeout(tick, 2500);
   setInterval(tick, 60000);
+  /* role badges are one call for everyone, so they load once the app is up and
+     refresh on the same minute cadence as the rest of this block */
+  setTimeout(() => { try { loadRoleBadges(); } catch (e) {} }, 1800);
+  setInterval(() => { try { loadRoleBadges(); } catch (e) {} }, 60000);
 })();

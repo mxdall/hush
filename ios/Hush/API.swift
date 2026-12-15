@@ -326,6 +326,12 @@ final class API {
         _ = try await post("rest/v1/rpc/\(name)", params, token: token, prefer: "return=minimal")
     }
 
+    /// Public role badges for one account, highest rank first.
+    func roles(uid: String, token: String) async throws -> [[String: Any]] {
+        let out = try await rpcJSON("roles_for", ["p_user": uid], token: token)
+        return out as? [[String: Any]] ?? []
+    }
+
     /// Same call, but keeps the answer. The owner panel functions return jsonb,
     /// and the plain rpc above throws the body away.
     func rpcJSON(_ name: String, _ params: [String: Any], token: String) async throws -> Any {

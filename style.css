@@ -1039,3 +1039,6 @@ body::before{
 /* the group sheet's own way in to a call */
 .gi-call{display:flex;gap:8px;margin:14px 0 4px}
 .gi-call .btn{flex:1}
+
+/* role badges on a profile card: the role's own colour, label and icon */
+.role-pill { font-weight: 600; background: rgba(255,255,255,.04); }

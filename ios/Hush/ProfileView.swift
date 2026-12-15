@@ -7,6 +7,7 @@ struct ProfileView: View {
 
     @State private var editing = false
     @State private var sharing = false
+    @State private var badges: [(String, String, Color)] = []
 
     static let emojis = ["🙂", "😎", "🔥", "🌙", "🎧", "👾", "🕊️", "🌊", "⚡", "🖤", "🍒", "🐍", "🎮", "💫", "🦴", "🥀", "🪐", "🌵"]
     static let swatches = ["#ffb86b", "#6f7cff", "#ff6b6b", "#7ee787", "#57d4ff", "#c084fc", "#ff8bd1", "#f4f4f6"]
@@ -130,6 +131,7 @@ struct ProfileView: View {
             }
         }
         .background(HushTheme.bg.ignoresSafeArea())
+        .task { await loadBadges() }
         .sheet(isPresented: $editing) {
             EditProfileSheet()
                 .environmentObject(session)
@@ -137,6 +139,31 @@ struct ProfileView: View {
         .sheet(isPresented: $sharing) {
             ShareSheet(items: session.inviteShareItems)
         }
+    }
+
+    /// Public role badges: emoji, label, colour, highest rank first. A plain
+    /// member gets nothing, which is why an empty list draws no row at all.
+    private func loadBadges() async {
+        guard let uid = session.me?.id else { return }
+        do {
+            let t = try await session.token()
+            let rows = try await API.shared.roles(uid: uid, token: t)
+            var out: [(String, String, Color)] = []
+            for r in rows {
+                let hex = (r["color"] as? String) ?? "#8b8b93"
+                let emoji = (r["emoji"] as? String) ?? ""
+                let label = (r["label"] as? String) ?? (r["key"] as? String) ?? ""
+                out.append((label, emoji, Self.color(from: hex)))
+            }
+            badges = out
+        } catch { /* badges are decoration: never break the profile over them */ }
+    }
+
+    private static func color(from hex: String) -> Color {
+        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard let v = UInt32(h, radix: 16) else { return HushTheme.muted }
+        return Color(hex: v)
     }
 
     private var profileCard: some View {
@@ -168,6 +195,21 @@ struct ProfileView: View {
                 Text(session.me?.handle ?? "")
                     .font(.system(size: 13))
                     .foregroundColor(HushTheme.muted)
+
+                if !badges.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(badges, id: \.0) { b in
+                            Text("\(b.1) \(b.0)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(b.2)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(b.2.opacity(0.14)))
+                                .overlay(Capsule().stroke(b.2.opacity(0.5), lineWidth: 1))
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)

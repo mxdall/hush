@@ -764,3 +764,15 @@ body.is-offline .scroll{padding-bottom:56px}
 .send-btn.has-fx{color:#ffb86b}
 
 .sticker-grid .empty{grid-column:1 / -1;margin:6px 4px}
+
+/* the chat header: the avatar keeps its circle, the name gets the room */
+.thread-bar .icon-btn,.thread-bar .thread-av{flex:0 0 auto}
+.thread-bar{gap:8px}
+#thread-menu{width:32px;height:32px}
+.thread-peer{min-width:0}
+.thread-seen{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.thread-handle{max-width:100%}
+/* a muted chat reads as muted in the list */
+.row-name .mute-ico{font-size:12px;opacity:.55;margin-left:6px}
+.row.is-muted .row-sub{opacity:.55}
+.row.is-muted .row-name{opacity:.85}

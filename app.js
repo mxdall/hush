@@ -886,7 +886,7 @@ function renderChats() {
     }
     const preview = r.last ? previewFor(r.last) : 'Say something';
     return `<li>
-      <button class="row" data-open-thread="${esc(r.id)}">
+      <button class="row${r.muted ? ' is-muted' : ''}" data-open-thread="${esc(r.id)}">
         ${avatarHTML(r.p, 'av-52', true)}
         <span class="row-main">
           <span class="row-top">
@@ -1594,8 +1594,11 @@ function renderThread() {
   ensureCallButtons();
   const pst = statusOf(S.activePeer);
   const seen = pst === 'online' ? '' : lastSeenLine(peer.id);
-  $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>'
-    + (seen ? ' · <span class="thread-seen">' + esc(seen) + '</span>' : '');
+  /* one line only: when there is a last-seen time, that is the line. "Offline"
+     plus a truncated time told him nothing. */
+  $('#thread-handle').innerHTML = '@' + esc(peer.username) + (seen
+    ? ' · <span class="thread-seen">' + esc(seen) + '</span><span id="thread-status" class="thread-status is-' + pst + '" hidden></span>'
+    : ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>');
   paintThreadExtras();
 
   const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
@@ -4641,16 +4644,26 @@ function isArchived(peer) { return !!prefFor(peer).archived_at; }
 function disappearSeconds(peer) { return Number(prefFor(peer).disappear_seconds || 0) || 0; }
 
 async function setPref(peer, patch) {
-  if (!S.me || !peer) return;
+  if (!S.me || !peer) return false;
   const cur = Object.assign({}, prefFor(peer));
-  const res = await db.from('chat_prefs').upsert(Object.assign({}, cur, patch, { user_id: S.me.id, peer }), { onConflict: 'user_id,peer' });
-  if (res.error) {
-    const upd = await db.from('chat_prefs').update(patch).eq('user_id', S.me.id).eq('peer', peer);
-    if (upd.error) { console.warn('hush: pref', upd.error); toast('Could not save that.'); return; }
-  }
-  S.prefs.set(peer, Object.assign({}, cur, patch));
+  const next = Object.assign({}, cur, patch);
+  /* paint the change at once, put it back if the write is refused */
+  S.prefs.set(peer, next);
   renderChats();
   if (S.activePeer === peer && !S.activeGroup) paintThreadExtras();
+  const res = await db.from('chat_prefs').upsert(Object.assign({}, next, { user_id: S.me.id, peer }), { onConflict: 'user_id,peer' });
+  if (res.error) {
+    const upd = await db.from('chat_prefs').update(patch).eq('user_id', S.me.id).eq('peer', peer);
+    if (upd.error) {
+      console.warn('hush: pref', upd.error);
+      S.prefs.set(peer, cur);
+      renderChats();
+      if (S.activePeer === peer && !S.activeGroup) paintThreadExtras();
+      toast('Could not save that.');
+      return false;
+    }
+  }
+  return true;
 }
 
 /* --- stickers the user made from their own photos --- */
@@ -4865,14 +4878,15 @@ function openThreadMenu() {
     if (k === 'disappear') { openDisappearSheet(peer); return; }
     if (k === 'mute') {
       const next = muted ? null : new Date(Date.now() + 8 * 3600 * 1000).toISOString();
-      setPref(peer, { muted_until: next }).then(() => toast(next ? 'Muted for 8 hours' : 'Notifications back on'));
+      setPref(peer, { muted_until: next }).then((ok) => { if (ok) toast(next ? 'Muted for 8 hours' : 'Notifications back on'); });
       return;
     }
     if (k === 'archive') {
       const next = archived ? null : new Date().toISOString();
-      setPref(peer, { archived_at: next }).then(() => {
+      setPref(peer, { archived_at: next }).then((ok) => {
+        if (!ok) return;
         toast(next ? 'Archived' : 'Unarchived');
-        if (next) { $('#thread').hidden = true; }
+        if (next) $('#thread').hidden = true;
       });
     }
   });

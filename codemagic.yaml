@@ -122,29 +122,54 @@ workflows:
           set -uo pipefail
           echo "== publish step start =="
           echo "commit: ${CM_COMMIT:-unknown}  branch: ${CM_BRANCH:-unknown}"
-          cd "$CM_BUILD_DIR/ios" || { echo "PUBLISH_FAILED: no ios directory"; exit 0; }
+          cd "$CM_BUILD_DIR/ios" || { echo "PUBLISH_FAILED: no ios directory"; exit 1; }
           IPA=$(ls out/*.ipa 2>/dev/null | head -1)
-          if [ -z "$IPA" ]; then echo "PUBLISH_FAILED: no ipa in ios/out"; exit 0; fi
-          echo "ipa: $IPA"
+          if [ -z "$IPA" ]; then echo "PUBLISH_FAILED: no ipa in ios/out"; exit 1; fi
           cp "$IPA" out/Hush.ipa
-          echo "size: $(wc -c < out/Hush.ipa) bytes"
-          echo "codemagic artifact links: ${CM_ARTIFACT_LINKS:-unset}"
-          cd "$CM_BUILD_DIR" || exit 0
-          echo "remote: $(git remote -v | head -1)"
-          echo "head: $(git rev-parse --short HEAD 2>&1)  branch: $(git rev-parse --abbrev-ref HEAD 2>&1)"
-          git config user.name "hush-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git checkout -q --orphan ios-artifact-build 2>&1 || echo "note: checkout --orphan said the above"
-          git rm -rfq --cached . 2>&1 || true
-          git add -f ios/out/Hush.ipa 2>&1 || echo "note: add said the above"
-          git commit -q -m "ci: Hush.ipa from ${CM_COMMIT:-unknown}" 2>&1 || echo "note: commit said the above"
-          echo "== pushing to origin refs/heads/ios-artifact =="
-          if git push -f origin HEAD:refs/heads/ios-artifact 2>&1; then
-            echo "PUBLISHED https://raw.githubusercontent.com/mxdall/hush/ios-artifact/Hush.ipa"
-          else
-            echo "PUBLISH_FAILED: the git push above is the reason, read its last line"
+          BUILT=$(wc -c < out/Hush.ipa | tr -d ' ')
+          echo "ipa: $IPA  size: $BUILT bytes"
+
+          TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+          if [ -z "$TOKEN" ]; then
+            echo "PUBLISH_FAILED: no GITHUB_TOKEN in this app's Codemagic environment variables."
+            echo "Add a secret named GITHUB_TOKEN, a GitHub token with Contents read and write on mxdall/hush, then run the build again."
+            exit 1
           fi
-          git checkout -q "${CM_BRANCH:-main}" 2>/dev/null || true
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "PUBLISH_FAILED: the gh CLI is not on this machine"
+            exit 1
+          fi
+          export GH_TOKEN="$TOKEN"
+          echo "== gh auth status =="
+          gh auth status 2>&1 || echo "note: gh auth status reported the above"
+
+          echo "== release on tag ios =="
+          if ! gh release view ios >/dev/null 2>&1; then
+            gh release create ios --title "Hush iOS, latest unsigned build" \
+              --notes "Unsigned device IPA, rebuilt by Codemagic." 2>&1 \
+              || { echo "PUBLISH_FAILED: could not create the release, see the gh output above"; exit 1; }
+          fi
+          echo "== uploading out/Hush.ipa =="
+          if ! gh release upload ios out/Hush.ipa --clobber 2>&1; then
+            echo "PUBLISH_FAILED: the upload was rejected, see the gh output above"
+            echo "A 403 or 404 here means the token lacks Contents read and write on mxdall/hush."
+            exit 1
+          fi
+          gh release edit ios --notes "Unsigned device IPA. Built from ${CM_COMMIT:-unknown} on $(date -u +%Y-%m-%d)." >/dev/null 2>&1 || true
+
+          URL="https://github.com/mxdall/hush/releases/download/ios/Hush.ipa"
+          echo "== verifying the link actually serves the file: $URL =="
+          CODE=$(curl -sL -o /tmp/verify.ipa -w '%{http_code}' "$URL")
+          GOT=$(wc -c < /tmp/verify.ipa | tr -d ' ')
+          echo "verify: http=$CODE bytes=$GOT"
+          if [ "$CODE" != "200" ]; then echo "PUBLISH_FAILED: the link returned http $CODE"; exit 1; fi
+          if [ "$GOT" != "$BUILT" ]; then echo "PUBLISH_FAILED: the link served $GOT bytes but the ipa is $BUILT bytes"; exit 1; fi
+          if ! unzip -l /tmp/verify.ipa 2>/dev/null | grep -q "Payload/.*\.app/"; then
+            echo "PUBLISH_FAILED: what came back is not an ipa with a Payload app inside"
+            exit 1
+          fi
+          echo "PUBLISHED $URL"
+          echo "fetch it with: curl -L -o Hush.ipa $URL"
           echo "== publish step end =="
     artifacts:
       - ios/out/*.ipa

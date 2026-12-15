@@ -52,8 +52,15 @@ async function lock(reason) {
   $('#op-pass').value = '';
 }
 
+/* A passphrase copied on a phone can arrive with a wrapping newline, a stray
+   space or the quotes a share sheet adds. None of those are part of the secret,
+   so strip them before it goes to the server. */
+function cleanPass(v) {
+  return String(v || '').replace(/^[\s"'`\u2018\u2019\u201c\u201d]+/, '').replace(/[\s"'`\u2018\u2019\u201c\u201d]+$/, '').replace(/\s+/g, '');
+}
+
 async function unlock() {
-  const pass = $('#op-pass').value;
+  const pass = cleanPass($('#op-pass').value);
   if (!pass) { say('#op-gate-msg', 'Type the passphrase.', 'bad'); return; }
   say('#op-gate-msg', 'Checking…');
   try {

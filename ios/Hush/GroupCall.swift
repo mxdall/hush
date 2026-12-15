@@ -55,6 +55,8 @@ final class GroupCallController: NSObject, ObservableObject {
     private var connections: [String: RTCPeerConnection] = [:]
     private var delegates: [String: GroupPeerDelegate] = [:]
     private var pendingCandidates: [String: [RTCIceCandidate]] = [:]
+    /// One offer per peer, so the directed hello below cannot cause two.
+    private var offered: Set<String> = []
     private var views: [String: RTCMTLVideoView] = [:]
     private var localAudio: RTCAudioTrack?
     private var localVideo: RTCVideoTrack?
@@ -124,9 +126,15 @@ final class GroupCallController: NSObject, ObservableObject {
 
         switch event {
         case "hello":
-            /* Both sides would offer on hello, so only the lower id does. The
-               other side waits for that offer. */
+            /* Both sides would offer on hello, so only the lower id does. A
+               hello said before someone joined is never heard by them, so when
+               the later joiner is the lower id nobody would offer: answering a
+               hello from a higher id with one addressed back to it closes that
+               hole, and offered keeps it to a single offer. */
             if me < from { offer(to: from) }
+            else if !offered.contains(from) {
+                channel?.broadcast("hello", ["from": me, "to": from, "kind": kind])
+            }
         case "offer":
             if let sdp = payload["sdp"] as? String {
                 answer(to: from, sdp: sdp)
@@ -231,6 +239,8 @@ final class GroupCallController: NSObject, ObservableObject {
     }
 
     private func offer(to peer: String) {
+        if offered.contains(peer) { return }
+        offered.insert(peer)
         guard let pc = connection(to: peer) else { return }
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         pc.offer(for: constraints) { [weak self] desc, error in

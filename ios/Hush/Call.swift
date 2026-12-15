@@ -203,7 +203,7 @@ final class CallController: NSObject, ObservableObject {
             if let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }) ?? RTCCameraVideoCapturer.captureDevices().first,
                let format = RTCCameraVideoCapturer.supportedFormats(for: device).last {
                 let fps = min(30, Int(format.videoSupportedFrameRateRanges.first?.maxFrameRate ?? 30))
-                cap.startCapture(device, format: format, fps: fps) { _ in }
+                cap.startCapture(with: device, format: format, fps: fps) { _ in }
             }
             let local = RTCMTLVideoView(frame: .zero)
             local.videoContentMode = .scaleAspectFill
@@ -446,6 +446,7 @@ extension CallController: RTCPeerConnectionDelegate {
 
     nonisolated func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}

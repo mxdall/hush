@@ -192,8 +192,15 @@ create or replace function guard_caps()
 returns trigger language plpgsql security definer set search_path = public, extensions as $$
 declare cap text := tg_argv[0]; uid uuid; c jsonb;
 begin
-  uid := case cap when 'group_call' then new.started_by else new.owner end;
-  if cap = 'send' then uid := new.sender; end if;
+  /* only touch the column this table actually has: a CASE referenced every
+     branch, so messages were asked for started_by and every send failed */
+  if cap = 'send' then
+    uid := new.sender;
+  elsif cap = 'group_call' then
+    uid := new.started_by;
+  else
+    uid := new.owner;
+  end if;
   c := caps_for(uid);
   if not coalesce((c ->> cap)::boolean, true) then
     raise exception 'Your account cannot do that right now.' using errcode = '42501';

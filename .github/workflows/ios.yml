@@ -126,14 +126,21 @@ jobs:
           DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
           echo "device: $DEVICE"
           cd ios
+          set +e
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
             -destination "platform=iOS Simulator,id=$DEVICE" \
             -only-testing:HushUITests/GestureTests \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 180 \
-            -maximum-test-execution-time-allowance 300 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | grep -E "Test Case|error:|failed|passed|TEST" | tail -40
+            > /tmp/gestures.log 2>&1
+          STATUS=$?
+          grep -E "Test Case|Test Suite|error:" /tmp/gestures.log | tail -40
+          if [ $STATUS -ne 0 ]; then
+            echo "----- why it failed -----"
+            grep -iE "failed|failure|error|unable|could not|not installed" /tmp/gestures.log | tail -40
+            echo "----- last 60 lines -----"
+            tail -60 /tmp/gestures.log
+          fi
+          exit $STATUS
 
   build:
     needs: probe

@@ -227,6 +227,11 @@ final class API {
         _ = try await call("rest/v1/message_marks", "message_id=eq.\(messageId)&user_id=eq.\(uid)&kind=eq.\(kind)", method: "DELETE", token: token, prefer: "return=minimal")
     }
 
+    func streaks(token: String) async throws -> [StreakRow] {
+        let data = try await call("rest/v1/chat_streaks", "select=user_a,user_b,count", token: token)
+        return try decode([StreakRow].self, data)
+    }
+
     func stickers(owner: String, token: String) async throws -> [Sticker] {
         let data = try await call("rest/v1/stickers", "select=*&owner=eq.\(owner)&order=created_at.desc", token: token)
         return try decode([Sticker].self, data)

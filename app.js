@@ -53,6 +53,7 @@ const S = {
   marks: new Map(),
   prefs: new Map(),
   stickers: [],
+  streaks: {},
   editing: null,
   effect: null,
   showArchived: false
@@ -782,8 +783,22 @@ async function loadBlocks() {
   S.blocks = new Set((data || []).map((b) => b.blocked));
 }
 
+/* Streaks live in one place - the chat_streaks view - so the web, the iPhone app
+   and Android all read the same number instead of each counting messages. */
+async function loadStreaks() {
+  if (!S.me) return;
+  const { data, error } = await db.from('chat_streaks').select('user_a,user_b,count');
+  if (error) { console.warn('hush: streaks', error); return; }
+  const map = {};
+  (data || []).forEach((r) => {
+    const peer = r.user_a === S.me.id ? r.user_b : r.user_a;
+    map[peer] = r.count;
+  });
+  S.streaks = map;
+}
+
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers(), loadStreaks()]);
   saveCache();
   renderAll();
 }
@@ -895,7 +910,7 @@ function renderChats() {
         ${avatarHTML(r.p, 'av-52', true)}
         <span class="row-main">
           <span class="row-top">
-            <span class="row-name">${nameWithBadge(r.p)}${r.muted ? '<span class="mute-ico" aria-label="Muted">\ud83d\udd15</span>' : ''}</span>
+            <span class="row-name">${nameWithBadge(r.p)}${streakChip(r.id)}${r.muted ? '<span class="mute-ico" aria-label="Muted">\ud83d\udd15</span>' : ''}</span>
             ${r.last ? `<span class="row-time">${esc(fmtListTime(r.last.created_at))}</span>` : ''}
           </span>
           <span class="row-sub ${r.last ? '' : 'is-empty'}">${preview}</span>
@@ -4689,21 +4704,16 @@ async function loadStickers() {
   S.stickers = data || [];
 }
 
-/* --- streaks: consecutive days with a message in either direction --- */
+/* --- streaks: days in a row where both people wrote, read from the view --- */
 function streakWith(peerId) {
   if (!S.me || !peerId) return 0;
-  const days = new Set();
-  S.messages.forEach((m) => {
-    if (m.deleted_at) return;
-    const other = m.sender === S.me.id ? m.recipient : m.sender;
-    if (other !== peerId) return;
-    days.add(new Date(m.created_at).toDateString());
-  });
-  let n = 0;
-  const d = new Date();
-  if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
-  while (days.has(d.toDateString())) { n += 1; d.setDate(d.getDate() - 1); }
-  return n;
+  return (S.streaks && S.streaks[peerId]) || 0;
+}
+
+function streakChip(peerId) {
+  const n = streakWith(peerId);
+  if (n < 2) return '';
+  return '<span class="streak-chip" title="' + n + ' days in a row">\ud83d\udd25 ' + n + '</span>';
 }
 
 function disappearLabel(s) {

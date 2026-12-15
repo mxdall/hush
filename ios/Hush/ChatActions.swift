@@ -98,6 +98,11 @@ extension Session {
         if let rows = try? await API.shared.stickers(owner: uid, token: t) {
             stickers = rows
         }
+        if let rows = try? await API.shared.streaks(token: t) {
+            var next: [String: Int] = [:]
+            rows.forEach { next[$0.user_a == uid ? $0.user_b : $0.user_a] = $0.count }
+            streaks = next
+        }
     }
 
     // MARK: - stickers
@@ -206,9 +211,10 @@ extension Session {
 
     // MARK: - streaks
 
-    /// Days in a row with a message in either direction, counting back from
-    /// today (or yesterday, so the flame survives until he writes again).
+    /// Days in a row where both people wrote, read from the chat_streaks view
+    /// so the iPhone shows the same number the web and Android show.
     func streak(with peer: String) -> Int {
+        if let n = streaks[peer] { return n }
         guard let uid = me?.id else { return 0 }
         let cal = Calendar.current
         var days = Set<DateComponents>()

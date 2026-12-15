@@ -789,6 +789,8 @@ struct ChatView: View {
     }
 
     private var peerStatusLine: String {
+        let n = session.streak(with: peer.id)
+        if n >= 2 { return "\u{1F525} " + String(n) + " · " + session.statusLabel(peer.id) }
         let label = session.statusLabel(peer.id)
         if session.statusOf(peer.id) == "online" { return label }
         let seen = session.lastSeenLine(peer.id)

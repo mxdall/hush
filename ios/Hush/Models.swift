@@ -92,6 +92,13 @@ struct MessageMark: Codable, Hashable {
     var kind: String
 }
 
+/// One row of the chat_streaks view: days in a row where both people wrote.
+struct StreakRow: Codable, Hashable {
+    let user_a: String
+    let user_b: String
+    let count: Int
+}
+
 struct Sticker: Codable, Identifiable, Hashable {
     let id: String
     let owner: String

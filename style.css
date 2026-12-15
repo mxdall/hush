@@ -743,7 +743,7 @@ body.is-offline .scroll{padding-bottom:56px}
 .edit-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;background:rgba(255,184,107,.12);color:#ffd9a8;font-size:12px}
 .edit-bar .edit-x{border:0;background:transparent;color:inherit;font-size:19px;line-height:1;padding:0 4px}
 .sheet-tall .sheet-panel{max-height:70vh;overflow:auto}
-.sheet-title{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.5;margin:4px 4px 8px}
+.sheet-cap{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.5;margin:4px 4px 8px}
 .sheet-note{font-size:12px;opacity:.62;margin:0 4px 10px;line-height:1.4}
 .sheet-opt.is-on{color:#ffb86b}
 .sheet-danger{color:#ff6b6b}

@@ -4775,7 +4775,7 @@ async function deleteMessage(mid) {
 function confirmDelete(mid) {
   const el = document.createElement('div');
   el.className = 'sheet';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Delete this message?</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Delete this message?</p>'
     + '<p class="sheet-note">It goes away for both of you.</p>'
     + '<button class="sheet-opt sheet-danger" type="button" data-del-yes="1">Delete</button>'
     + '<button class="sheet-opt sheet-cancel" type="button" data-del-no="1">Cancel</button></div>';
@@ -4793,7 +4793,7 @@ function openForwardSheet(mid) {
   const friends = friendRows().map((f) => S.profiles.get(otherId(f))).filter(Boolean);
   const el = document.createElement('div');
   el.className = 'sheet sheet-tall';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Forward to</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Forward to</p>'
     + (friends.length
       ? friends.map((p) => '<button class="sheet-opt sheet-friend" type="button" data-fwd-to="' + esc(p.id) + '">' + esc(nameOf(p)) + '</button>').join('')
       : '<p class="empty">No friends yet.</p>')
@@ -4833,21 +4833,23 @@ function runMessageAction(kind, mid) {
 
 /* --- the chat menu in the thread bar --- */
 function openThreadMenu() {
-  const peer = S.activePeer;
-  if (!peer || S.activeGroup) return;
+  /* a group has no peer id: the chat that is open is whichever of the two is set */
+  const inGroup = !!S.activeGroup;
+  const peer = S.activeGroup || S.activePeer;
+  if (!peer) return;
   const muted = isMuted(peer);
   const archived = isArchived(peer);
-  const items = [
-    ['chat-search', 'Search in this chat'],
-    ['starred', 'Starred messages'],
-    ['pinned', 'Pinned messages'],
-    ['disappear', 'Disappearing messages'],
-    ['mute', muted ? 'Unmute notifications' : 'Mute for 8 hours'],
-    ['archive', archived ? 'Unarchive chat' : 'Archive chat']
-  ];
+  const items = [];
+  if (!inGroup) items.push(['chat-search', 'Search in this chat']);
+  if (!inGroup) items.push(['starred', 'Starred messages']);
+  if (!inGroup) items.push(['pinned', 'Pinned messages']);
+  if (!inGroup) items.push(['disappear', 'Disappearing messages']);
+  items.push(['mute', muted ? 'Unmute notifications' : 'Mute for 8 hours']);
+  items.push(['archive', archived ? 'Unarchive chat' : 'Archive chat']);
   const el = document.createElement('div');
   el.className = 'sheet';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">' + esc(nameOf(S.profiles.get(peer) || {})) + '</p>'
+  const who = inGroup ? groupName(S.groups.find((g) => g.id === peer) || {}) : nameOf(S.profiles.get(peer) || {});
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">' + esc(who) + '</p>'
     + items.map(([k, l]) => '<button class="sheet-opt" type="button" data-tm="' + k + '">' + esc(l) + '</button>').join('')
     + '<button class="sheet-opt sheet-cancel" type="button" data-tm-cancel="1">Cancel</button></div>';
   document.body.appendChild(el);
@@ -4870,7 +4872,7 @@ function openThreadMenu() {
       const next = archived ? null : new Date().toISOString();
       setPref(peer, { archived_at: next }).then(() => {
         toast(next ? 'Archived' : 'Unarchived');
-        if (next) closeThread();
+        if (next) { $('#thread').hidden = true; }
       });
     }
   });
@@ -4888,7 +4890,7 @@ function openMarkedSheet(peer, kind, title) {
   const rows = threadWith(peer).filter((m) => markHas(m.id, kind));
   const el = document.createElement('div');
   el.className = 'sheet sheet-tall';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">' + esc(title) + '</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">' + esc(title) + '</p>'
     + (rows.length
       ? rows.slice().reverse().map((m) => '<button class="sheet-opt marked-row" type="button" data-jump="' + esc(m.id) + '">'
         + '<span class="marked-body">' + esc((m.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 90)) + '</span>'
@@ -4908,7 +4910,7 @@ function openDisappearSheet(peer) {
   const cur = disappearSeconds(peer);
   const el = document.createElement('div');
   el.className = 'sheet';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Disappearing messages</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Disappearing messages</p>'
     + '<p class="sheet-note">New messages in this chat go away after the time you pick, for both of you.</p>'
     + opts.map(([s, l]) => '<button class="sheet-opt' + (s === cur ? ' is-on' : '') + '" type="button" data-dis="' + s + '">' + l + '</button>').join('')
     + '<button class="sheet-opt sheet-cancel" type="button" data-dis-cancel="1">Cancel</button></div>';
@@ -4926,7 +4928,7 @@ function openDisappearSheet(peer) {
 function openChatSearch(peer) {
   const el = document.createElement('div');
   el.className = 'sheet sheet-tall';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Search this chat</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Search this chat</p>'
     + '<input class="search-input" id="chat-search-input" type="search" placeholder="Search in this chat" autocomplete="off">'
     + '<div id="chat-search-results" class="chat-search-results"></div>'
     + '<button class="sheet-opt sheet-cancel" type="button" data-cs-cancel="1">Close</button></div>';
@@ -4958,7 +4960,7 @@ const EFFECTS = [['slam', 'Slam'], ['loud', 'Loud'], ['gentle', 'Gentle'], ['con
 function openEffectSheet() {
   const el = document.createElement('div');
   el.className = 'sheet';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Send with an effect</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Send with an effect</p>'
     + EFFECTS.map(([k, l]) => '<button class="sheet-opt' + (S.effect === k ? ' is-on' : '') + '" type="button" data-fx="' + k + '">' + l + '</button>').join('')
     + '<button class="sheet-opt' + (S.effect ? '' : ' is-on') + '" type="button" data-fx="">None</button>'
     + '<button class="sheet-opt sheet-cancel" type="button" data-fx-cancel="1">Cancel</button></div>';
@@ -4982,7 +4984,7 @@ function paintEffectBtn() {
 function openStickerSheet() {
   const el = document.createElement('div');
   el.className = 'sheet sheet-tall';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Stickers</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Stickers</p>'
     + '<div class="sticker-grid">'
     + (S.stickers.length
       ? S.stickers.map((s) => '<button class="sticker-cell" type="button" data-sticker="' + esc(s.url) + '"><img src="' + esc(s.url) + '" alt=""></button>').join('')
@@ -5063,7 +5065,7 @@ function openMoodSheet() {
   const cur = (S.me && S.me.mood) || '';
   const el = document.createElement('div');
   el.className = 'sheet';
-  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Your mood</p>'
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Your mood</p>'
     + MOODS.map((m) => '<button class="sheet-opt' + (m === cur ? ' is-on' : '') + '" type="button" data-mood="' + esc(m) + '">' + esc(m) + '</button>').join('')
     + '<button class="sheet-opt" type="button" data-mood="">Clear</button>'
     + '<button class="sheet-opt sheet-cancel" type="button" data-mood-cancel="1">Cancel</button></div>';
@@ -5096,6 +5098,28 @@ document.addEventListener('click', (ev) => {
   if (t.hasAttribute('data-opt-sticker')) { closeSheet(); openStickerSheet(); return; }
   if (t.hasAttribute('data-archived-toggle')) { S.showArchived = !S.showArchived; renderChats(); }
 });
+
+/* The chat menu is bound to its own button as well as to the delegated handler
+   above. Two paths on purpose: if anything ever swallows the click before it
+   reaches the document, the button still opens its menu. */
+(function () {
+  const btn = document.getElementById('thread-menu');
+  if (btn) {
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openThreadMenu();
+    });
+  }
+  const pin = document.getElementById('pinned-bar');
+  if (pin) {
+    pin.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages');
+    });
+  }
+})();
 
 /* press and hold the send button to pick an effect */
 (function () {

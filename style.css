@@ -928,3 +928,12 @@ body::before{
   .view,.sheet,.sheet-panel,.row,.bubble.is-fresh{animation:none!important}
   .btn:active,.row:active,.sheet-opt:active,.chip:active,.rail-btn:active,.theme-pick:active,.status-chip:active,.pcard:active{transform:none}
 }
+
+/* send status: sending, failed with a retry, and the seen tag */
+.bubble.is-sending{opacity:.62}
+.bubble.is-failed{opacity:.9}
+.bubble.is-failed .bubble-text{text-decoration:none}
+.bubble .fail-tag{display:block;margin-top:4px;font-size:10.5px;font-weight:600;color:#ff8f8f;letter-spacing:.2px}
+.bubble.is-failed{cursor:pointer;box-shadow:0 0 0 1px rgba(255,143,143,.35) inset}
+.bubble.me.is-sent::after{content:'\2713';position:absolute;right:6px;bottom:3px;font-size:9px;line-height:1;color:rgba(255,255,255,.42)}
+.bubble{position:relative}

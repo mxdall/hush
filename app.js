@@ -55,6 +55,7 @@ const S = {
   stickers: [],
   streaks: {},
   streaksToday: {},
+  failed: new Map(),
   editing: null,
   effect: null,
   showArchived: false
@@ -1440,7 +1441,7 @@ function oneBubble(m, st, opts) {
      re-render of the whole thread does not replay every animation. */
   const fresh = !drawnBubbles.has(m.id);
   if (fresh) drawnBubbles.add(m.id);
-  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}${gone ? ' is-gone' : ''}${fresh ? ' is-fresh' : ''}${fx}`;
+  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}${gone ? ' is-gone' : ''}${fresh ? ' is-fresh' : ''}${mine && !String(m.id).startsWith('tmp-') ? ' is-sent' : ''}${fx}`;
   out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${fwd}${quoted}${media}${text}${edited}<span class="rx-strip" data-rx="${esc(m.id)}" hidden></span></li>`);
   st.lastSender = m.sender; st.lastTime = t;
   return out.join('');
@@ -1971,9 +1972,22 @@ async function sendMessage() {
       queueMessage(temp);
       return;
     }
-    S.messages = S.messages.filter((m) => m.id !== temp.id);
-    if (node) node.remove();
-    toast(/row-level security|policy/i.test(error.message || '') ? 'You can only message friends.' : 'Message did not send.');
+    /* keep the bubble on screen as failed rather than making the message
+       vanish, so a tap can try again with the same words */
+    S.failed = S.failed || new Map();
+    S.failed.set(temp.id, { message: temp, peer, reason: error.message || '' });
+    temp.failed = true;
+    const at = S.messages.findIndex((m) => m.id === temp.id);
+    if (at >= 0) S.messages[at] = temp;
+    if (node) {
+      node.classList.remove('is-sending');
+      node.classList.add('is-failed');
+      const label = document.createElement('span');
+      label.className = 'fail-tag';
+      label.textContent = 'Failed · tap to retry';
+      node.appendChild(label);
+    }
+    toast(/row-level security|policy/i.test(error.message || '') ? 'You can only message friends.' : 'Message did not send. Tap it to try again.');
     return;
   }
   const data = sent;
@@ -1990,6 +2004,42 @@ async function sendMessage() {
   if (S.effect) { S.effect = null; paintEffectBtn(); }
   sendFeedback();
 }
+
+/* A failed bubble carries its own retry: the words never left the screen, so a
+   tap re-sends exactly what he wrote. */
+async function retryMessage(tempId) {
+  const entry = S.failed && S.failed.get(tempId);
+  if (!entry || !S.me) return;
+  const { message, peer } = entry;
+  const node = document.querySelector('#bubble-list [data-mid="' + tempId + '"]');
+  if (node) { node.classList.remove('is-failed'); node.classList.add('is-sending'); node.querySelectorAll('.fail-tag').forEach((n) => n.remove()); }
+  const row = { sender: S.me.id, recipient: peer, body: message.body, reply_to: message.reply_to || null };
+  if (message.expires_at) row.expires_at = message.expires_at;
+  if (message.attachment_meta) row.attachment_meta = message.attachment_meta;
+  let error = null, data = null;
+  try {
+    const res = await db.from('messages').insert(row).select().single();
+    data = res.data; error = res.error;
+  } catch (e) { error = e; }
+  if (error || !data) {
+    if (node) { node.classList.remove('is-sending'); node.classList.add('is-failed'); }
+    toast('Still could not send. Check your connection.');
+    return;
+  }
+  S.failed.delete(tempId);
+  S.messages = S.messages.filter((m) => m.id !== tempId);
+  if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+  if (node) { node.dataset.mid = data.id; node.classList.remove('is-sending', 'is-failed'); }
+  renderChats();
+  sendFeedback();
+}
+
+document.addEventListener('click', (ev) => {
+  const bubble = ev.target.closest && ev.target.closest('.bubble.is-failed');
+  if (!bubble) return;
+  const id = bubble.getAttribute('data-mid');
+  if (id) { ev.preventDefault(); ev.stopPropagation(); retryMessage(id); }
+}, true);
 
 /* the send button confirms: press, tick draws in through a blur, one pulse */
 function sendFeedback() {

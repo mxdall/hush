@@ -5008,7 +5008,14 @@ function openChatSearch(peer) {
 }
 
 /* --- message effects: the animation rides on the bubble and travels with it --- */
-const EFFECTS = [['slam', 'Slam'], ['loud', 'Loud'], ['gentle', 'Gentle'], ['confetti', 'Confetti']];
+const EFFECTS = [['slam', 'Slam'], ['loud', 'Loud'], ['gentle', 'Gentle'], ['confetti', 'Confetti'], ['invisible', 'Invisible']];
+
+/* Invisible ink: the bubble arrives blurred and clears when it is tapped. The
+   listener is delegated once, so a re-render never loses it. */
+document.addEventListener('click', (ev) => {
+  const bubble = ev.target.closest && ev.target.closest('.bubble.fx-invisible');
+  if (bubble) bubble.classList.toggle('is-revealed');
+}, true);
 function openEffectSheet() {
   const el = document.createElement('div');
   el.className = 'sheet';

@@ -896,6 +896,15 @@ document.addEventListener('click', async (e) => {
 
   touchIdle();
   try {
+    if (act === 'unlock') {
+      const btn = $('#op-open');
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+      try { await unlock(); }
+      finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Unlock'; }
+      }
+      return;
+    }
     if (act === 'lock') { await lock('Locked.'); return; }
     if (act === 'tab') {
       S.tab = hit.dataset.tab;
@@ -1259,6 +1268,7 @@ document.addEventListener('click', async (e) => {
     if (act === 'dbstats') { await loadSystem(); return; }
   } catch (err) {
     if (isSessionError(err)) { await lock(err.message); return; }
+    console.error('owner panel:', err);
     const slot = $('#op-person-msg') || $('#op-danger-msg') || $('#op-shout-msg') || $('#op-inv-msg');
     if (slot) say('#' + slot.id, err.message, 'bad'); else alert(err.message);
   }

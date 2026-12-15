@@ -97,7 +97,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-26-intel, macos-15]
+        # one runner: three macOS machines per push kept sitting in the queue
+        runner: [macos-15-intel]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

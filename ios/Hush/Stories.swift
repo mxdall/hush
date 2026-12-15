@@ -287,15 +287,13 @@ struct StoryComposer: View {
     }
 }
 
-/// PhotosPicker hands back a file URL for video; read the bytes out of it.
+/// PhotosPicker can hand back the bytes of a video directly; there is nothing
+/// to export, so this is import only.
 struct MovieTransfer: Transferable {
     let data: Data
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(contentType: .movie) { movie in
-            SentTransferredFile(movie.url)
-        } importing: { received in
-            let data = (try? Data(contentsOf: received.file)) ?? Data()
-            return MovieTransfer(data: data)
+        DataRepresentation(importedContentType: .movie) { received in
+            MovieTransfer(data: received)
         }
     }
 }

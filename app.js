@@ -756,6 +756,36 @@ async function loadMe() {
   return data;
 }
 
+/* Profiles used to be fetched only when this session had never seen them, and
+   the offline copy restored them at launch, so a picture or banner changed on
+   another device never reached this one: the row was already in memory and was
+   skipped for the rest of the session, reload included. Every load now asks for
+   the rows it holds, and a database change patches them live. */
+async function refreshProfiles(ids) {
+  const list = [...new Set(ids || [])].filter(Boolean);
+  if (!list.length) return;
+  const { data, error } = await db.from('profiles').select('*').in('id', list);
+  if (error || !data) return;
+  data.forEach((row) => {
+    S.profiles.set(row.id, row);
+    if (S.me && row.id === S.me.id) S.me = row;
+  });
+}
+
+function watchProfiles() {
+  if (S.profileWatch) return;
+  S.profileWatch = db.channel('hush-profiles')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (p) => {
+      const row = p.new;
+      if (!row || !row.id) return;
+      if (!S.profiles.has(row.id) && !(S.me && row.id === S.me.id)) return;
+      S.profiles.set(row.id, row);
+      if (S.me && row.id === S.me.id) S.me = row;
+      renderAll();
+    })
+    .subscribe();
+}
+
 async function loadFriendships() {
   const uid = S.me.id;
   const { data, error } = await db.from('friendships')
@@ -766,11 +796,7 @@ async function loadFriendships() {
   S.friendships = data || [];
   const ids = new Set();
   S.friendships.forEach((f) => ids.add(f.requester === uid ? f.addressee : f.requester));
-  const missing = [...ids].filter((id) => !S.profiles.has(id));
-  if (missing.length) {
-    const res = await db.from('profiles').select('*').in('id', missing);
-    if (!res.error) (res.data || []).forEach((p) => S.profiles.set(p.id, p));
-  }
+  await refreshProfiles([...ids]);
 }
 
 async function loadMessages() {
@@ -4728,9 +4754,15 @@ async function afterAuth() {
     navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' }).catch(() => {});
   }
   refreshPushBanner();
+  watchProfiles();
   if (!window.__hushPresenceTimer) {
     window.__hushPresenceTimer = setInterval(() => { if (!document.hidden) { beatPresence(); loadPresence(); } }, 45000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) beatPresence(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { beatPresence(); return; }
+      /* coming back to the tab is the moment a change made on another
+         device should already be here */
+      refreshProfiles([...S.profiles.keys()]).then(() => renderAll()).catch(() => {});
+    });
     window.addEventListener('pagehide', () => { beatPresence(); });
   }
   if (!window.__hushShoutTimer) {

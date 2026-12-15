@@ -56,4 +56,35 @@ final class GestureTests: XCTestCase {
         XCTAssertTrue(waitFor(app, "reply: set", timeout: 10), "swipe right did not start a reply")
         XCTAssertTrue(opens(app).hasPrefix("picker opens: 0"), "the swipe opened the picker")
     }
+
+    /* The controls added for the iPhone build, pressed in the simulator rather
+       than assumed: search inside the thread, and the sticker sheet. */
+    func testSearchInChatFindsAMessage() {
+        let app = launch()
+        XCTAssertTrue(bubble(app).waitForExistence(timeout: 40), "the demo thread never loaded")
+        let menu = app.buttons["chatMenu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), "the chat menu never appeared")
+        menu.tap()
+        let item = app.buttons["Search in this chat"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the chat menu has no search entry")
+        item.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the search sheet never opened")
+        field.tap()
+        field.typeText("around")
+        XCTAssertTrue(app.staticTexts["you around?"].waitForExistence(timeout: 10),
+                      "search found nothing for a message that is in the thread")
+    }
+
+    func testStickerSheetOpens() {
+        let app = launch()
+        XCTAssertTrue(bubble(app).waitForExistence(timeout: 40), "the demo thread never loaded")
+        let attach = app.buttons["attachButton"]
+        XCTAssertTrue(attach.waitForExistence(timeout: 20), "the attach button is missing")
+        attach.tap()
+        let sticker = app.buttons["Sticker"]
+        XCTAssertTrue(sticker.waitForExistence(timeout: 10), "the attach menu has no sticker option")
+        sticker.tap()
+        XCTAssertTrue(app.staticTexts["Stickers"].waitForExistence(timeout: 15), "the sticker sheet did not open")
+    }
 }

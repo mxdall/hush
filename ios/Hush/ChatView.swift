@@ -470,6 +470,7 @@ struct ChatView: View {
                     .background(Circle().fill(HushTheme.glass))
                     .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
             }
+            .accessibilityIdentifier("attachButton")
 
             Button {
                 Task {

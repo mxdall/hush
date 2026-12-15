@@ -2,9 +2,9 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v96';
+const VERSION = 'v97';
 const CACHE = 'hush-' + VERSION;
-const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
 const SHELL = [
   '/hush/',
   '/hush/index.html',
@@ -14,7 +14,7 @@ const SHELL = [
   '/hush/icon-192.png',
   '/hush/icon-512.png',
   '/hush/apple-touch-icon-180.png',
-  CDN
+  '/hush/vendor/supabase.js'
 ];
 
 function withTimeout(promise, ms) {
@@ -49,19 +49,7 @@ self.addEventListener('fetch', function (e) {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const sameOrigin = url.origin === self.location.origin;
-
-  /* the supabase client module is what lets the app boot at all offline */
-  if (!sameOrigin) {
-    if (req.url !== CDN) return;
-    e.respondWith((async function () {
-      const cache = await caches.open(CACHE);
-      const hit = await cache.match(req);
-      if (hit) return hit;
-      try { return await fetch(req); } catch (err) { return Response.error(); }
-    })());
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf('/hush/') !== 0) return;
 
   if (req.mode === 'navigate') {

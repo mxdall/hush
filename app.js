@@ -1,7 +1,10 @@
 /* Hush - a quiet messenger
    Accounts, profiles, friends and chats on Supabase (free tier). */
 
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+/* The client is vendored and loaded by index.html as a plain script, so the
+   boot path has no third-party request in it: with no network the app still
+   starts and works from what it cached. */
+const createClient = (window.supabase && window.supabase.createClient) || null;
 
 const SUPABASE_URL = 'https://qgdicbumwnqahjxunlma.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx';
@@ -4336,6 +4339,10 @@ async function shareInvite() {
 async function afterAuth() {
   fitShell();
   hydrateFromCache();
+  /* paint first: nothing in the first render may wait on a request */
+  showApp();
+  setTab('chats');
+  renderAll();
   try {
     await loadMe();
     await loadIdentities();
@@ -4362,9 +4369,6 @@ async function afterAuth() {
   if (!window.__hushShoutTimer) {
     window.__hushShoutTimer = setInterval(() => { if (!document.hidden) loadShouts(); }, 20000);
   }
-  showApp();
-  setTab('chats');
-  renderAll();
   try {
     await refreshAll();
     await loadPresence();

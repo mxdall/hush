@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Hush" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=95" />
+  <link rel="stylesheet" href="style.css?v=97" />
 </head>
 <body>
 
@@ -372,6 +372,65 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=95"></script>
+<script>
+/* First paint with no network. This runs before app.js and touches nothing
+   remote: it shows what the last session stored, so a refresh with no signal
+   lands on the conversations instead of the loading screen. app.js takes over
+   the moment it runs. */
+(function () {
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"]/g, function (ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch];
+    });
+  }
+  try {
+    var raw = localStorage.getItem('hush.cache.v1');
+    if (!raw) return;
+    var c = JSON.parse(raw);
+    if (!c || !c.me) return;
+    var app = document.getElementById('app');
+    if (!app) return;
+    var boot = document.getElementById('boot');
+    var auth = document.getElementById('auth');
+    if (boot) boot.hidden = true;
+    if (auth) auth.hidden = true;
+    app.hidden = false;
+    document.body.classList.add('is-offline');
+
+    var list = document.getElementById('chat-list');
+    if (list && !list.children.length) {
+      var me = c.me;
+      var profiles = {};
+      (c.profiles || []).forEach(function (p) { if (p && p.id) profiles[p.id] = p; });
+      profiles[me.id] = me;
+      var last = {};
+      (c.messages || []).forEach(function (m) {
+        var peer = m.sender === me.id ? m.recipient : m.sender;
+        if (peer && !last[peer]) last[peer] = m;
+      });
+      Object.keys(last).forEach(function (peer) {
+        var p = profiles[peer] || { display_name: 'Hush', avatar_emoji: '\ud83d\ude42' };
+        var m = last[peer];
+        var li = document.createElement('li');
+        li.className = 'row';
+        li.innerHTML = '<span class="av av-46" style="--accent:' + esc(p.accent || '#ffb86b') + '">' +
+          esc(p.avatar_emoji || '\ud83d\ude42') + '</span>' +
+          '<span class="mb-main"><b>' + esc(p.display_name || p.username || 'Hush') + '</b>' +
+          '<i>' + esc((m.body || 'Message').slice(0, 70)) + '</i></span>';
+        list.appendChild(li);
+      });
+    }
+    if (!document.getElementById('offline-bar')) {
+      var bar = document.createElement('div');
+      bar.id = 'offline-bar';
+      bar.className = 'offline-bar';
+      bar.textContent = 'Offline \u00b7 showing what you had';
+      document.body.appendChild(bar);
+    }
+  } catch (e) {}
+})();
+</script>
+<script src="vendor/supabase.js?v=97"></script>
+<script type="module" src="app.js?v=97"></script>
 </body>
 </html>

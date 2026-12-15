@@ -77,7 +77,6 @@ struct CallsView: View {
         .background(HushTheme.bg.ignoresSafeArea())
         .navigationTitle("Calls")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .navigationBar)
         .task { await session.loadCalls() }
     }
 

@@ -3549,8 +3549,10 @@ function gcPaint() {
   const rows = GCall.members.map((id) => {
     const p = S.profiles.get(id) || { id };
     const mine = id === S.me.id;
-    const on = GCall.connected.has(id);
-    const stream = GCall.streams.get(id);
+    /* your own tile is never "waiting": you are in the call by definition, and
+       a video call shows your own camera back to you, mirrored */
+    const on = mine ? GCall.live : GCall.connected.has(id);
+    const stream = mine ? (GCall.kind === 'video' && GCall.camOn ? GCall.local : null) : GCall.streams.get(id);
     const tile = GCall.kind === 'video' && stream
       ? '<video class="gcall-video" autoplay playsinline muted data-gcall-video="' + esc(id) + '"></video>'
       : '<span class="gcall-av">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="">' : esc(p.avatar_emoji || '🙂')) + '</span>';
@@ -3563,6 +3565,12 @@ function gcPaint() {
     const v = grid.querySelector('[data-gcall-video="' + id + '"]');
     if (v && v.srcObject !== stream) { v.srcObject = stream; v.play().catch(() => {}); }
   });
+  const mineVideo = grid.querySelector('[data-gcall-video="' + S.me.id + '"]');
+  if (mineVideo && GCall.local && mineVideo.srcObject !== GCall.local) {
+    mineVideo.srcObject = GCall.local;
+    mineVideo.muted = true;
+    mineVideo.play().catch(() => {});
+  }
   el.querySelector('#gcall-cam').hidden = GCall.kind !== 'video';
   el.querySelector('#gcall-cam').classList.toggle('is-off', !GCall.camOn);
 }

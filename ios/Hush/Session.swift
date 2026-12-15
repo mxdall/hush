@@ -244,8 +244,19 @@ final class Session: ObservableObject {
             demoMessage("a1", from: qa.id, to: meProfile.id, body: "you around?", minutes: 26),
             demoMessage("a2", from: meProfile.id, to: qa.id, body: "yeah, just got in", minutes: 24),
             demoMessage("a3", from: qa.id, to: meProfile.id, body: "call me when you can, the mic thing is fixed in the new build", minutes: 21),
-            demoMessage("a4", from: meProfile.id, to: qa.id, body: "testing it now", minutes: 12)
+            demoMessage("a4", from: meProfile.id, to: qa.id, body: "testing it now", minutes: 12, replyTo: "a3"),
+            Message(
+                id: "a5",
+                sender: qa.id,
+                recipient: meProfile.id,
+                body: nil,
+                created_at: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-90)),
+                attachment_url: nil,
+                attachment_type: "audio",
+                attachment_meta: AttachmentMeta(duration: 4)
+            )
         ]
+        reactions["a3"] = [meProfile.id: "🔥", qa.id: "😂"]
         chatMessages = thread
 
         var last: [String: Message] = [:]
@@ -257,9 +268,19 @@ final class Session: ObservableObject {
         phase = .signedIn
     }
 
-    private func demoMessage(_ id: String, from: String, to: String, body: String, minutes: Int) -> Message {
+    private func demoMessage(_ id: String, from: String, to: String, body: String, minutes: Int, replyTo: String? = nil) -> Message {
         let date = Date().addingTimeInterval(-Double(minutes) * 60)
-        return Message(id: id, sender: from, recipient: to, body: body, created_at: ISO8601DateFormatter().string(from: date))
+        return Message(
+            id: id,
+            sender: from,
+            recipient: to,
+            body: body,
+            created_at: ISO8601DateFormatter().string(from: date),
+            attachment_url: nil,
+            attachment_type: nil,
+            attachment_meta: nil,
+            reply_to: replyTo
+        )
     }
 
     static let demoProfiles: [Profile] = [

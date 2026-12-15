@@ -745,20 +745,7 @@ struct Bubble: View {
 
     @ViewBuilder private var media: some View {
         if message.attachment_type == "audio" {
-            if let url = mediaURL {
-                VoiceBubble(url: url, seconds: message.attachment_meta?.duration, tint: accent)
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "mic.slash")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(HushTheme.muted)
-                    Text("Voice note could not load")
-                        .font(.system(size: 13))
-                        .foregroundColor(HushTheme.muted)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-            }
+            VoiceBubble(url: mediaURL, seconds: message.attachment_meta?.duration, tint: accent)
         } else if let url = mediaURL {
             if message.attachment_type == "image" {
                 AsyncImage(url: url) { phase in

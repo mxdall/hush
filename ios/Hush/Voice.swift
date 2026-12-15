@@ -75,7 +75,7 @@ final class VoiceRecorder: ObservableObject {
 
 /// Plays a voice note from a URL, with the web's play/pause and duration.
 struct VoiceBubble: View {
-    let url: URL
+    let url: URL?
     let seconds: Int?
     let tint: String?
 
@@ -122,6 +122,7 @@ struct VoiceBubble: View {
     }
 
     private func toggle() {
+        guard let url else { return }
         if player == nil {
             let item = AVPlayerItem(url: url)
             let p = AVPlayer(playerItem: item)

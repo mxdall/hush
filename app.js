@@ -6188,3 +6188,102 @@ async function publishStory(file, audience, isVideo) {
     toast('Could not post that story.');
   }
 }
+
+/* ---------------- what the owner panel controls, read by every client ----------------
+   Announcements, maintenance and the feature switches live in the database. This
+   block reads them, shows what is live, and refuses nothing itself: the server is
+   what actually enforces a switch. It is deliberately additive and defensive, so a
+   failure here never stops the app from working. */
+(function ownerState() {
+  window.__hushDb = db;
+  const seen = new Set(JSON.parse(localStorage.getItem('hush.noticesSeen') || '[]'));
+
+  function bannerEl() {
+    let el = document.getElementById('owner-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'owner-banner';
+      el.style.cssText = 'position:fixed;left:0;right:0;top:env(safe-area-inset-top);z-index:70;padding:8px 12px;'
+        + 'display:flex;flex-direction:column;gap:6px;pointer-events:none;font:13.5px/1.35 -apple-system,BlinkMacSystemFont,sans-serif';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function drawBanner(list) {
+    const el = bannerEl();
+    el.innerHTML = '';
+    list.forEach((a) => {
+      const id = 'ann-' + a.id;
+      if (localStorage.getItem(id)) return;
+      const row = document.createElement('div');
+      row.style.cssText = 'pointer-events:auto;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;'
+        + 'background:rgba(255,184,107,.14);border:1px solid rgba(255,184,107,.45);color:#ffe6c7;backdrop-filter:blur(12px)';
+      const txt = document.createElement('div');
+      txt.textContent = a.body;
+      txt.style.cssText = 'flex:1;min-width:0';
+      const x = document.createElement('button');
+      x.textContent = '×';
+      x.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:0 2px';
+      x.onclick = () => { localStorage.setItem(id, '1'); row.remove(); };
+      row.appendChild(txt); row.appendChild(x);
+      el.appendChild(row);
+    });
+  }
+
+  function maintenance(on, message) {
+    let el = document.getElementById('owner-maint');
+    if (!on) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'owner-maint';
+      el.style.cssText = 'position:fixed;inset:0;z-index:9998;display:grid;place-items:center;padding:28px;text-align:center;'
+        + 'background:#07070a;color:#f3f3f7;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<div><div style="font-size:34px;margin-bottom:12px">🛠</div><div style="font-size:18px;font-weight:700;margin-bottom:6px">Hush is paused</div>'
+      + '<div style="color:#8b8b93">' + (message || 'Back in a few minutes.') + '</div></div>';
+  }
+
+  function switches(flags) {
+    const row = document.getElementById('stories-row');
+    if (row) row.style.display = flags.stories === false ? 'none' : '';
+  }
+
+  async function tick() {
+    try {
+      if (typeof db === 'undefined') return;
+      const { data, error } = await db.rpc('app_public_state');
+      if (error || !data) return;
+      drawBanner(data.announcements || []);
+      const web = (data.platforms || {}).web || {};
+      maintenance(!!web.maintenance, web.message);
+      switches(data.flags || {});
+      const { data: mine } = await db.rpc('my_notices');
+      if (Array.isArray(mine) && mine.length) {
+        const fresh = mine.filter((n) => !seen.has(n.id));
+        fresh.forEach((n) => { if (typeof window.toast === 'function') window.toast(n.body); seen.add(n.id); });
+        localStorage.setItem('hush.noticesSeen', JSON.stringify([...seen].slice(-200)));
+        if (fresh.length) db.rpc('notices_seen', { p_ids: fresh.map((n) => n.id) }).then(() => {});
+      }
+    } catch (e) { /* never let this break the app */ }
+  }
+
+  function report(where, err) {
+    try {
+      if (typeof db === 'undefined') return;
+      db.rpc('log_error', {
+        p_where: where,
+        p_message: String((err && (err.message || err.reason)) || err || 'unknown').slice(0, 400),
+        p_detail: String((err && err.stack) || '').slice(0, 3000),
+        p_platform: 'web'
+      }).then(() => {});
+    } catch (e) {}
+  }
+
+  window.addEventListener('error', (e) => report('window.onerror ' + (location.pathname || ''), e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => report('unhandledrejection ' + (location.pathname || ''), e.reason));
+
+  setTimeout(tick, 2500);
+  setInterval(tick, 60000);
+})();

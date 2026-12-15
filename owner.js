@@ -1,6 +1,6 @@
 /* Hush owner panel.
    Two locks, both real: the account has to be the owner, and the server has to
-   hand out an elevated session after checking the passphrase. This page never
+   hand out an elevated session after checking the passphrase. Nothing here
    trusts its own state: every action goes through a server function that
    re-checks the session, and the session id lives in sessionStorage so closing
    the tab drops it. */
@@ -11,23 +11,37 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
 });
 
-const $ = (s) => document.querySelector(s);
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SESSION_KEY = 'hush.owner.session';
 const IDLE_MS = 10 * 60 * 1000;
 
-let session = sessionStorage.getItem(SESSION_KEY) || null;
-let tab = 'numbers';
+const S = {
+  session: sessionStorage.getItem(SESSION_KEY) || null,
+  tab: 'numbers',
+  people: [],
+  search: '',
+  roles: null,
+  shout: '',
+  notify: '',
+  word: '',
+  msgq: '',
+  flash: null,
+  person: null
+};
 let idleTimer = null;
-let people = [];
-let search = '';
 
-function say(el, text, kind) {
-  const node = $(el);
+/* ---------------------------------------------------------------- helpers */
+
+function say(id, text, kind) {
+  const node = $(id);
   if (!node) return;
   node.textContent = text || '';
   node.className = 'op-msg' + (kind ? ' is-' + kind : '');
 }
+
+function flash(text, kind) { S.flash = { text, kind: kind || 'good' }; }
 
 function touchIdle() {
   clearTimeout(idleTimer);
@@ -40,14 +54,33 @@ async function call(fn, args) {
   return data;
 }
 
+function num(v) { return Number(v || 0).toLocaleString('en-US'); }
+function bytes(n) {
+  n = Number(n || 0);
+  if (n > 1e9) return (n / 1e9).toFixed(1) + ' GB';
+  if (n > 1e6) return (n / 1e6).toFixed(1) + ' MB';
+  if (n > 1e3) return (n / 1e3).toFixed(0) + ' KB';
+  return n + ' B';
+}
+function when(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + 'm ago';
+  if (mins < 1440) return Math.round(mins / 60) + 'h ago';
+  return d.toLocaleDateString();
+}
+
+/* ---------------------------------------------------------------- locks */
+
 async function lock(reason) {
-  if (session) { try { await call('owner_lock', { p_session: session }); } catch (e) { /* already gone */ } }
-  session = null;
+  if (S.session) { try { await call('owner_lock', { p_session: S.session }); } catch (e) { /* already gone */ } }
+  S.session = null;
   sessionStorage.removeItem(SESSION_KEY);
-  $('#op-panel').hidden = true;
+  $('#op-shell').hidden = true;
   $('#op-gate').hidden = false;
-  $('#op-lock').hidden = true;
-  $('#op-who').textContent = 'locked';
+  $('#op-sheet').innerHTML = '';
   say('#op-gate-msg', reason || '', reason ? 'bad' : '');
   $('#op-pass').value = '';
 }
@@ -65,8 +98,8 @@ async function unlock() {
   say('#op-gate-msg', 'Checking…');
   try {
     const out = await call('owner_elevate', { p_pass: pass, p_device: 'web' });
-    session = out.session;
-    sessionStorage.setItem(SESSION_KEY, session);
+    S.session = out.session;
+    sessionStorage.setItem(SESSION_KEY, S.session);
     $('#op-pass').value = '';
     say('#op-gate-msg', '');
     await openPanel();
@@ -77,191 +110,833 @@ async function unlock() {
 
 async function openPanel() {
   $('#op-gate').hidden = true;
-  $('#op-panel').hidden = false;
-  $('#op-lock').hidden = false;
+  $('#op-shell').hidden = false;
   const { data: { user } } = await db.auth.getUser();
   $('#op-who').textContent = 'unlocked · ' + (user ? user.email : 'owner');
   touchIdle();
-  render();
+  await render();
 }
+
+/* ---------------------------------------------------------------- render */
 
 async function render() {
   const body = $('#op-body');
-  body.innerHTML = '<div class="op-card">Loading…</div>';
+  if (!body) return;
+  body.innerHTML = '<div class="op-loading">Loading…</div>';
+  let html = '';
   try {
-    if (tab === 'numbers') body.innerHTML = await numbersTab();
-    if (tab === 'people') body.innerHTML = await peopleTab();
-    if (tab === 'broadcast') body.innerHTML = broadcastTab();
-    if (tab === 'switches') body.innerHTML = await switchesTab();
-    if (tab === 'platforms') body.innerHTML = await platformsTab();
-    if (tab === 'audit') body.innerHTML = await auditTab();
+    if (S.tab === 'numbers') html = await tabNumbers();
+    else if (S.tab === 'people') html = await tabPeople();
+    else if (S.tab === 'roles') html = await tabRoles();
+    else if (S.tab === 'moderation') html = await tabModeration();
+    else if (S.tab === 'content') html = await tabContent();
+    else if (S.tab === 'growth') html = await tabGrowth();
+    else if (S.tab === 'safety') html = await tabSafety();
+    else if (S.tab === 'platforms') html = await tabPlatforms();
+    else html = await tabAudit();
   } catch (e) {
-    body.innerHTML = '<div class="op-card"><div class="op-msg is-bad">' + esc(e.message) + '</div></div>';
-    if (/session|open the panel|expired|locked/i.test(e.message)) await lock(e.message);
+    if (isSessionError(e)) { await lock(e.message); return; }
+    html = '<div class="op-card is-danger"><div class="op-msg is-bad">' + esc(e.message) + '</div></div>';
   }
+  const bar = S.flash
+    ? '<div class="op-card is-flat"><div class="op-msg is-' + S.flash.kind + '" style="margin:0">' + esc(S.flash.text) + '</div></div>'
+    : '';
+  S.flash = null;
+  body.innerHTML = bar + html;
+  $$('.op-tab').forEach((b) => b.classList.toggle('is-on', b.dataset.tab === S.tab));
 }
 
-const NUM_LABELS = [
-  ['users', 'accounts'], ['online', 'online now'], ['new_7d', 'joined this week'],
-  ['messages', 'messages all time'], ['messages_24h', 'messages today'],
-  ['calls_24h', 'calls today'], ['group_calls_24h', 'group calls today'],
-  ['groups', 'groups'], ['stories_live', 'stories live'], ['videos', 'videos'],
-  ['friendships', 'friendships'], ['reports', 'reports'], ['banned', 'suspended'],
-  ['testers', 'testers'], ['owners', 'owners']
-];
-
-async function numbersTab() {
-  const s = await call('owner_stats', { p_session: session });
-  return '<div class="op-card"><div class="op-grid">' +
-    NUM_LABELS.map(([k, label]) => '<div class="op-num"><b>' + (s[k] ?? 0) + '</b><span>' + label + '</span></div>').join('') +
-    '</div></div>' +
-    '<div class="op-card"><p class="op-label">Danger zone</p>' +
-    '<div class="op-row"><div><div class="who">Delete a message by id</div><div class="meta">Needs a passphrase entered in the last 5 minutes</div></div>' +
-    '<button class="op-btn is-danger" id="op-del-msg">Delete</button></div></div>';
+function isSessionError(e) {
+  return /session|open the panel|expired|locked|revoked|passphrase/i.test(String(e && e.message || e));
 }
 
-async function peopleTab() {
-  people = await call('owner_users', { p_session: session, p_query: search || null, p_limit: 40 });
-  return '<div class="op-card">' +
-    '<input class="op-input" id="op-search" placeholder="Search username or name" value="' + esc(search) + '" />' +
-    '<div style="margin-top:12px">' + (people.length ? people.map((p) => `
-      <div class="op-row">
-        <div>
-          <div class="who">${esc(p.display_name || p.username)} ${p.banned ? '<span class="op-msg is-bad" style="display:inline">suspended</span>' : ''}</div>
-          <div class="meta">@${esc(p.username)} · ${esc(p.role)} · ${p.sent} sent · joined ${esc((p.created_at || '').slice(0, 10))}</div>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end">
-          <button class="op-btn" data-role="tester" data-id="${p.id}">Tester</button>
-          <button class="op-btn" data-role="member" data-id="${p.id}">Member</button>
-          <button class="op-btn ${p.banned ? '' : 'is-danger'}" data-ban="${p.banned ? '0' : '1'}" data-id="${p.id}">${p.banned ? 'Unsuspend' : 'Suspend'}</button>
-        </div>
-      </div>`).join('') : '<div class="op-sub">Nobody matched that.</div>') + '</div></div>';
+/* ---------------------------------------------------------------- numbers */
+
+async function tabNumbers() {
+  const [s, g, h, st] = await Promise.all([
+    call('owner_stats', { p_session: S.session }),
+    call('owner_growth', { p_session: S.session }),
+    call('owner_health', { p_session: S.session }),
+    call('owner_storage', { p_session: S.session })
+  ]);
+  const signups = g.signups || [];
+  const peak = Math.max(1, ...signups.map((d) => Number(d.n || 0)));
+  const spark = signups.map((d) => '<i style="height:' + Math.max(3, Math.round((Number(d.n || 0) / peak) * 60)) + 'px" title="' + esc(String(d.day).slice(0, 10)) + ': ' + d.n + '"></i>').join('');
+
+  return `
+  <div class="op-kicker">Right now</div>
+  <div class="op-card">
+    <div class="op-hero">
+      <div class="op-stat is-accent"><b>${num(s.online)}</b><span>online now</span></div>
+      <div class="op-stat"><b>${num(s.messages_24h)}</b><span>messages today</span></div>
+      <div class="op-stat"><b>${num(s.new_7d)}</b><span>joined this week</span></div>
+      <div class="op-stat"><b>${num(s.reports)}</b><span>reports waiting</span></div>
+    </div>
+  </div>
+
+  <div class="op-card">
+    <div class="op-h"><h2>Everything</h2><div class="op-h-sub">${num(s.users)} accounts</div></div>
+    <div class="op-hero">
+      <div class="op-stat"><b>${num(s.messages)}</b><span>messages all time</span></div>
+      <div class="op-stat"><b>${num(s.groups)}</b><span>groups</span></div>
+      <div class="op-stat"><b>${num(s.calls_24h)}</b><span>calls today</span></div>
+      <div class="op-stat"><b>${num(s.group_calls_24h)}</b><span>group calls today</span></div>
+      <div class="op-stat"><b>${num(s.stories_live)}</b><span>stories live</span></div>
+      <div class="op-stat"><b>${num(s.videos)}</b><span>clips</span></div>
+      <div class="op-stat"><b>${num(s.friendships)}</b><span>friendships</span></div>
+      <div class="op-stat"><b>${num(s.banned)}</b><span>suspended</span></div>
+      <div class="op-stat"><b>${num(s.owners)}</b><span>owners</span></div>
+      <div class="op-stat"><b>${num(s.testers)}</b><span>testers</span></div>
+    </div>
+  </div>
+
+  <div class="op-card">
+    <div class="op-h"><h2>Signups</h2><div class="op-h-sub">last 14 days</div></div>
+    <div class="op-spark">${spark || '<i></i>'}</div>
+    <div class="op-spark-x"><span>${signups.length ? esc(String(signups[0].day).slice(0, 10)) : ''}</span><span>today</span></div>
+    <div class="op-kv"><span>active today</span><b>${num(g.active_24h)}</b></div>
+    <div class="op-kv"><span>active this week</span><b>${num(g.active_7d)}</b></div>
+    <div class="op-kv"><span>invite codes used</span><b>${num(g.invites_used)}</b></div>
+  </div>
+
+  <div class="op-kicker">Health</div>
+  <div class="op-card">
+    <div class="op-kv"><span>database</span><b>${bytes(h.db_bytes)}</b></div>
+    <div class="op-kv"><span>uploads</span><b>${bytes(st.bytes)} · ${num(st.objects)} files</b></div>
+    <div class="op-kv"><span>accounts in auth</span><b>${num(h.accounts)}</b></div>
+    <div class="op-kv"><span>direct messages</span><b>${num(h.messages)}</b></div>
+    <div class="op-kv"><span>group messages</span><b>${num(h.group_messages)}</b></div>
+    <div class="op-kv"><span>last message</span><b>${when(h.newest_message)}</b></div>
+    <div class="op-kv"><span>open owner sessions</span><b>${num(h.live_sessions)}</b></div>
+    <div class="op-kv"><span>failed unlocks today</span><b>${num(h.failed_unlocks_24h)}</b></div>
+    <div class="op-kv"><span>invite codes left</span><b>${num(h.invites_open)}</b></div>
+    <div class="op-kv"><span>blocked words</span><b>${num(h.words)}</b></div>
+  </div>`;
 }
 
-function broadcastTab() {
-  return `<div class="op-card">
-      <p class="op-label">Announcement</p>
-      <textarea class="op-text" id="op-shout" placeholder="What everyone should see at the top of Hush"></textarea>
-      <div style="display:flex; gap:10px; margin-top:12px">
-        <button class="op-btn is-go" id="op-shout-send" style="flex:1">Post it</button>
-        <button class="op-btn" id="op-shout-clear">Clear all</button>
+/* ---------------------------------------------------------------- people */
+
+async function tabPeople() {
+  S.people = await call('owner_users', { p_session: S.session, p_query: S.search || null, p_limit: 60 });
+  const rows = S.people.map((p) => `
+    <div class="op-row" data-act="person" data-user="${p.id}">
+      <div class="op-grow">
+        <div class="op-t">${esc(p.display_name || p.username || 'no name')} ${p.banned ? '<span class="op-chip is-off">suspended</span>' : ''}</div>
+        <div class="op-s">@${esc(p.username || '—')} · ${esc(p.role || 'member')} · ${num(p.sent)} sent · joined ${esc(String(p.created_at || '').slice(0, 10))}</div>
       </div>
-      <div class="op-msg" id="op-shout-msg"></div>
+      <div class="op-acts"><button class="op-btn">Open</button></div>
+    </div>`).join('');
+
+  return `
+  <div class="op-card">
+    <div class="op-field">
+      <label>Find a person</label>
+      <input class="op-input" id="op-search" placeholder="Username or display name" value="${esc(S.search)}" />
+    </div>
+    <div class="op-note">Tap a person to change their roles, suspend them, notify them, reset their password or sign them out.</div>
+    ${rows || '<div class="op-empty">Nobody matched that.</div>'}
+  </div>`;
+}
+
+async function openPerson(userId) {
+  const [d, ur, cat] = await Promise.all([
+    call('owner_user_detail', { p_session: S.session, p_user: userId }),
+    call('owner_user_roles', { p_session: S.session, p_user: userId }),
+    S.roles ? Promise.resolve(S.roles) : call('owner_roles', { p_session: S.session })
+  ]);
+  S.roles = cat;
+  const held = new Set(ur.roles || []);
+  const caps = ur.caps || {};
+
+  const heldChips = (ur.roles || []).length
+    ? ur.roles.map((k) => {
+      const r = cat.find((x) => x.key === k) || { label: k, emoji: '•' };
+      return `<button class="op-chip is-on" data-act="revoke" data-user="${userId}" data-role="${esc(k)}">${esc(r.emoji || '')} ${esc(r.label)} ×</button>`;
+    }).join('')
+    : '<span class="op-note" style="margin:0">No roles yet. They get the defaults: send, post, call.</span>';
+
+  const options = cat.map((r) => `<option value="${esc(r.key)}">${esc(r.emoji || '')} ${esc(r.label)}${held.has(r.key) ? ' (already)' : ''}</option>`).join('');
+
+  const html = `
+    <div class="op-sheet-bg" data-act="closesheet">
+      <div class="op-sheet" data-stop="1">
+        <div class="op-sheet-h">
+          <div class="op-grow">
+            <h3>${esc(d.display_name || d.username || 'Person')}</h3>
+            <div class="op-s">@${esc(d.username || '—')} · ${esc(d.role || 'member')} · joined ${esc(String(d.created_at || '').slice(0, 10))}${d.banned ? ' · SUSPENDED' : ''}</div>
+          </div>
+          <button class="op-btn" data-act="closesheet">Close</button>
+        </div>
+
+        <div class="op-chips" style="margin-bottom:14px">${heldChips}</div>
+
+        <div class="op-card is-flat">
+          <div class="op-kv"><span>messages sent</span><b>${num(d.sent)}</b></div>
+          <div class="op-kv"><span>received</span><b>${num(d.received)}</b></div>
+          <div class="op-kv"><span>friends</span><b>${num(d.friends)}</b></div>
+          <div class="op-kv"><span>groups</span><b>${num(d.groups)}</b></div>
+          <div class="op-kv"><span>stories</span><b>${num(d.stories)}</b></div>
+          <div class="op-kv"><span>clips</span><b>${num(d.videos)}</b></div>
+          <div class="op-kv"><span>reports against</span><b>${num(d.reports_against)}</b></div>
+          <div class="op-kv"><span>last seen</span><b>${when(d.last_seen)}</b></div>
+          ${d.ban_reason ? `<div class="op-kv"><span>ban reason</span><b>${esc(d.ban_reason)}</b></div>` : ''}
+        </div>
+
+        <div class="op-kicker">Give a role</div>
+        <div class="op-card">
+          <div class="op-field">
+            <label>Role</label>
+            <select class="op-input" id="op-role-pick">${options}</select>
+          </div>
+          <div class="op-field">
+            <label>For how many days (blank = permanent)</label>
+            <input class="op-input" id="op-role-days" inputmode="numeric" placeholder="permanent" />
+          </div>
+          <button class="op-btn is-go op-btn-wide" data-act="grant" data-user="${userId}">Give this role</button>
+          <div class="op-msg" id="op-person-msg"></div>
+        </div>
+
+        <div class="op-kicker">Account</div>
+        <div class="op-card">
+          <div class="op-field"><label>Username</label><input class="op-input" id="op-edit-user" value="${esc(d.username || '')}" /></div>
+          <div class="op-field"><label>Display name</label><input class="op-input" id="op-edit-display" value="${esc(d.display_name || '')}" /></div>
+          <button class="op-btn op-btn-wide" data-act="saveprofile" data-user="${userId}">Save profile</button>
+        </div>
+
+        <div class="op-card">
+          <div class="op-field"><label>Message to this person</label><textarea class="op-text" id="op-notify-body" placeholder="They see this inside Hush"></textarea></div>
+          <button class="op-btn op-btn-wide" data-act="notify" data-user="${userId}">Send notice</button>
+        </div>
+
+        <div class="op-card ${d.banned ? '' : 'is-danger'}">
+          <div class="op-field"><label>Reason (kept in the log)</label><input class="op-input" id="op-ban-reason" placeholder="Why" value="${esc(d.ban_reason || '')}" /></div>
+          <div class="op-two">
+            <button class="op-btn ${d.banned ? 'is-go' : 'is-danger'}" data-act="ban" data-user="${userId}" data-on="${d.banned ? '0' : '1'}">${d.banned ? 'Lift suspension' : 'Suspend'}</button>
+            <button class="op-btn is-danger" data-act="signout" data-user="${userId}">Sign out everywhere</button>
+          </div>
+          <button class="op-btn op-btn-wide" style="margin-top:10px" data-act="resetpass" data-user="${userId}">Reset password</button>
+          <div class="op-msg" id="op-danger-msg"></div>
+        </div>
+      </div>
+    </div>`;
+  $('#op-sheet').innerHTML = html;
+  S.person = userId;
+}
+
+/* ---------------------------------------------------------------- roles */
+
+async function tabRoles() {
+  const cat = await call('owner_roles', { p_session: S.session });
+  S.roles = cat;
+  const groups = ['Base', 'Team', 'Status', 'Beta', 'Limits', 'System'];
+  const blocks = groups.map((g) => {
+    const list = cat.filter((r) => r.grp === g);
+    if (!list.length) return '';
+    return `<div class="op-kicker">${esc(g)}</div><div class="op-card">` + list.map((r) => `
+      <div class="op-role">
+        <div class="op-emoji">${esc(r.emoji || '•')}</div>
+        <div class="op-grow">
+          <div class="op-t">${esc(r.label)} <span class="op-s">· ${num(r.holders)} ${r.holders === 1 ? 'person' : 'people'}</span></div>
+          <div class="op-s">${esc(r.note || '')}</div>
+          <div class="op-chips" style="margin-top:6px">${roleChips(r).map((c) => '<span class="op-chip">' + esc(c) + '</span>').join('')}</div>
+        </div>
+        <button class="op-btn" data-act="holders" data-role="${esc(r.key)}">Who</button>
+      </div>`).join('') + '</div>';
+  }).join('');
+
+  return `<div class="op-card"><div class="op-note" style="margin:0">${cat.length} roles. Assign them from a person: open People, tap someone, pick a role. Temporary grants take a number of days.</div></div>` + blocks;
+}
+
+function roleChips(r) {
+  const out = [];
+  if (r.can_moderate) out.push('can moderate');
+  if (r.can_invite) out.push('can invite');
+  if (r.can_broadcast) out.push('can broadcast');
+  if (r.deny_send) out.push('cannot send');
+  if (r.deny_story) out.push('no stories');
+  if (r.deny_video) out.push('no clips');
+  if (r.deny_group_call) out.push('no group calls');
+  if (r.hidden) out.push('hidden');
+  if (r.staff) out.push('staff');
+  if (!out.length) out.push('default rights');
+  return out;
+}
+
+async function openHolders(role) {
+  const rows = await call('owner_role_holders', { p_session: S.session, p_role: role });
+  const r = (S.roles || []).find((x) => x.key === role) || { label: role, emoji: '•', note: '' };
+  $('#op-sheet').innerHTML = `
+    <div class="op-sheet-bg" data-act="closesheet">
+      <div class="op-sheet" data-stop="1">
+        <div class="op-sheet-h">
+          <div class="op-grow"><h3>${esc(r.emoji || '')} ${esc(r.label)}</h3><div class="op-s">${esc(r.note || '')}</div></div>
+          <button class="op-btn" data-act="closesheet">Close</button>
+        </div>
+        ${rows.length ? rows.map((p) => `
+          <div class="op-row" data-act="person" data-user="${p.id}">
+            <div class="op-grow"><div class="op-t">${esc(p.display_name || p.username)}</div><div class="op-s">@${esc(p.username)} · since ${esc(String(p.at || '').slice(0, 10))}${p.expires_at ? ' · until ' + esc(String(p.expires_at).slice(0, 10)) : ''}</div></div>
+            <div class="op-acts"><button class="op-btn is-danger" data-act="revoke" data-user="${p.id}" data-role="${esc(role)}">Remove</button></div>
+          </div>`).join('') : '<div class="op-empty">Nobody holds this role.</div>'}
+      </div>
     </div>`;
 }
 
-async function switchesTab() {
-  const flags = await call('owner_flags', { p_session: session });
-  const known = ['video_upload', 'stories', 'group_calls', 'voice_memos', 'stickers', 'effects', 'signups_open'];
-  const all = known.map((k) => flags.find((f) => f.key === k) || { key: k, enabled: false, note: null });
-  return '<div class="op-card"><p class="op-label">Feature switches</p>' +
-    all.map((f) => `<div class="op-row"><div><div class="who">${esc(f.key)}</div><div class="meta">${f.enabled ? 'on' : 'off'}</div></div>
-      <button class="op-btn ${f.enabled ? 'is-danger' : 'is-go'}" data-flag="${esc(f.key)}" data-on="${f.enabled ? '0' : '1'}">${f.enabled ? 'Turn off' : 'Turn on'}</button></div>`).join('') +
-    '</div>';
+/* ---------------------------------------------------------------- moderation */
+
+async function tabModeration() {
+  const [reports, words] = await Promise.all([
+    call('owner_reports', { p_session: S.session, p_limit: 40 }),
+    call('owner_words', { p_session: S.session })
+  ]);
+
+  const reportRows = reports.length ? reports.map((r) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(r.reason || 'reported')} ${r.caption ? '· ' + esc(String(r.caption).slice(0, 40)) : ''}</div>
+        <div class="op-s">reported by @${esc(r.reporter || '?')} · clip by @${esc(r.video_owner || '?')} · ${when(r.at)}</div>
+      </div>
+      <div class="op-acts">
+        <button class="op-btn is-danger" data-act="report" data-id="${r.id}" data-do="removed">Remove clip</button>
+        <button class="op-btn" data-act="report" data-id="${r.id}" data-do="dismissed">Dismiss</button>
+      </div>
+    </div>`).join('') : '<div class="op-empty">No reports waiting.</div>';
+
+  const wordRows = words.length ? words.map((w) => `
+    <div class="op-row">
+      <div class="op-grow"><div class="op-t">${esc(w.word)}</div><div class="op-s">added ${when(w.added_at)}</div></div>
+      <div class="op-acts"><button class="op-btn is-danger" data-act="wordrm" data-word="${esc(w.word)}">Remove</button></div>
+    </div>`).join('') : '<div class="op-empty">No blocked words. Messages containing one are refused by the database.</div>';
+
+  return `
+  <div class="op-kicker">Reports</div>
+  <div class="op-card">${reportRows}</div>
+
+  <div class="op-kicker">Find a message</div>
+  <div class="op-card">
+    <div class="op-field"><label>Text contains</label><input class="op-input" id="op-msgq" placeholder="words in the message" value="${esc(S.msgq)}" /></div>
+    <button class="op-btn op-btn-wide" data-act="msgsearch">Search</button>
+    <div id="op-msgresults"></div>
+  </div>
+
+  <div class="op-kicker">Blocked words</div>
+  <div class="op-card">
+    <div class="op-field"><label>Add a word</label><input class="op-input" id="op-word" placeholder="word or phrase" value="${esc(S.word)}" /></div>
+    <button class="op-btn is-go op-btn-wide" data-act="wordadd">Block it</button>
+    <div style="margin-top:12px">${wordRows}</div>
+  </div>`;
 }
 
-async function platformsTab() {
-  const rows = await call('owner_app_config', { p_session: session });
+async function runMessageSearch() {
+  const q = $('#op-msgq') ? $('#op-msgq').value.trim() : '';
+  S.msgq = q;
+  const rows = await call('owner_find_messages', { p_session: S.session, p_query: q || null, p_limit: 30 });
+  const box = $('#op-msgresults');
+  if (!box) return;
+  box.innerHTML = rows.length ? rows.map((m) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(String(m.body || '').slice(0, 90))}</div>
+        <div class="op-s">@${esc(m.sender || '?')} → ${esc(m.kind === 'group' ? 'group' : '@' + (m.target || '?'))} · ${when(m.at)}</div>
+      </div>
+      <div class="op-acts"><button class="op-btn is-danger" data-act="delmsg" data-id="${m.id}">Delete</button></div>
+    </div>`).join('') : '<div class="op-empty">Nothing matched.</div>';
+}
+
+/* ---------------------------------------------------------------- content */
+
+async function tabContent() {
+  const [stories, videos, groups, shouts] = await Promise.all([
+    call('owner_stories', { p_session: S.session, p_limit: 20 }),
+    call('owner_videos', { p_session: S.session, p_limit: 20 }),
+    call('owner_groups', { p_session: S.session, p_limit: 20 }),
+    call('owner_shouts', { p_session: S.session, p_limit: 20 })
+  ]);
+
+  const storyRows = stories.length ? stories.map((s) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">@${esc(s.username || '?')} · ${esc(s.kind || 'story')} ${s.caption ? '· ' + esc(String(s.caption).slice(0, 30)) : ''}</div>
+        <div class="op-s">${num(s.views)} views · ${when(s.at)} · ${new Date(s.expires_at) > new Date() ? 'live' : 'expired'}</div>
+      </div>
+      <div class="op-acts"><button class="op-btn is-danger" data-act="storyrm" data-id="${s.id}">Delete</button></div>
+    </div>`).join('') : '<div class="op-empty">No stories.</div>';
+
+  const videoRows = videos.length ? videos.map((v) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">@${esc(v.username || '?')} ${v.caption ? '· ' + esc(String(v.caption).slice(0, 34)) : ''}</div>
+        <div class="op-s">${num(v.likes)} likes · ${num(v.reports)} reports · ${when(v.at)}${v.pinned ? ' · pinned' : ''}${v.featured ? ' · featured' : ''}</div>
+      </div>
+      <div class="op-acts">
+        <button class="op-btn" data-act="vidset" data-id="${v.id}" data-k="pinned" data-on="${v.pinned ? '0' : '1'}">${v.pinned ? 'Unpin' : 'Pin'}</button>
+        <button class="op-btn" data-act="vidset" data-id="${v.id}" data-k="featured" data-on="${v.featured ? '0' : '1'}">${v.featured ? 'Unfeature' : 'Feature'}</button>
+        <button class="op-btn is-danger" data-act="vidrm" data-id="${v.id}">Delete</button>
+      </div>
+    </div>`).join('') : '<div class="op-empty">No clips.</div>';
+
+  const groupRows = groups.length ? groups.map((g) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(g.emoji || '')} ${esc(g.name || 'group')}</div>
+        <div class="op-s">${num(g.members)} members · ${num(g.messages)} messages · by @${esc(g.created_by || '?')}</div>
+      </div>
+      <div class="op-acts"><button class="op-btn is-danger" data-act="grouprm" data-id="${g.id}">Delete</button></div>
+    </div>`).join('') : '<div class="op-empty">No groups.</div>';
+
+  const shoutRows = shouts.length ? shouts.map((s) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(String(s.body || '').slice(0, 70))}</div>
+        <div class="op-s">${esc(s.kind)} · ${when(s.at)} · ${s.active ? 'showing' : 'taken down'}</div>
+      </div>
+      <div class="op-acts">${s.active ? `<button class="op-btn is-danger" data-act="shoutoff" data-id="${s.id}">Take down</button>` : ''}</div>
+    </div>`).join('') : '<div class="op-empty">Nothing announced yet.</div>';
+
+  return `
+  <div class="op-kicker">Announcement</div>
+  <div class="op-card">
+    <div class="op-note">Shows at the top of every signed-in client on iOS, the web and Android.</div>
+    <div class="op-field"><label>What everyone should see</label><textarea class="op-text" id="op-shout-body" placeholder="Type the announcement">${esc(S.shout)}</textarea></div>
+    <button class="op-btn is-go op-btn-wide" id="op-shout-send" data-act="shout" ${S.shout.trim() ? '' : 'disabled'}>Post to everyone</button>
+    <div class="op-msg" id="op-shout-msg"></div>
+    <div style="margin-top:12px">${shoutRows}</div>
+  </div>
+
+  <div class="op-kicker">Stories</div>
+  <div class="op-card">${storyRows}</div>
+
+  <div class="op-kicker">Clips</div>
+  <div class="op-card">${videoRows}</div>
+
+  <div class="op-kicker">Groups</div>
+  <div class="op-card">${groupRows}</div>`;
+}
+
+/* ---------------------------------------------------------------- growth */
+
+async function tabGrowth() {
+  const [invites, g] = await Promise.all([
+    call('owner_invites', { p_session: S.session }),
+    call('owner_growth', { p_session: S.session })
+  ]);
+  const rows = invites.length ? invites.map((i) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t" style="font-family:ui-monospace,monospace">${esc(i.code)}</div>
+        <div class="op-s">${i.uses}/${i.max_uses} used · ${i.revoked ? 'revoked' : i.expired ? 'expired' : 'live'} · made ${when(i.at)}</div>
+      </div>
+      <div class="op-acts">
+        <button class="op-btn" data-act="copy" data-code="${esc(i.code)}">Copy</button>
+        ${i.revoked ? '' : `<button class="op-btn is-danger" data-act="inviterm" data-code="${esc(i.code)}">Revoke</button>`}
+      </div>
+    </div>`).join('') : '<div class="op-empty">No invite codes yet.</div>';
+
+  return `
+  <div class="op-kicker">Invite codes</div>
+  <div class="op-card">
+    <div class="op-two">
+      <div class="op-field"><label>Uses</label><input class="op-input" id="op-inv-uses" inputmode="numeric" value="1" /></div>
+      <div class="op-field"><label>Days until it dies</label><input class="op-input" id="op-inv-days" inputmode="numeric" value="7" /></div>
+    </div>
+    <button class="op-btn is-go op-btn-wide" data-act="invite">Make a code</button>
+    <div class="op-msg" id="op-inv-msg"></div>
+    <div style="margin-top:12px">${rows}</div>
+  </div>
+
+  <div class="op-kicker">Reach</div>
+  <div class="op-card">
+    <div class="op-kv"><span>active today</span><b>${num(g.active_24h)}</b></div>
+    <div class="op-kv"><span>active this week</span><b>${num(g.active_7d)}</b></div>
+    <div class="op-kv"><span>invites used</span><b>${num(g.invites_used)}</b></div>
+    <div class="op-kv"><span>accounts with a badge</span><b>${num(g.badges)}</b></div>
+  </div>`;
+}
+
+/* ---------------------------------------------------------------- safety */
+
+async function tabSafety() {
+  const [flags, fails] = await Promise.all([
+    call('owner_flags', { p_session: S.session }),
+    call('owner_failures', { p_session: S.session, p_limit: 20 })
+  ]);
+  const known = {
+    video_upload: 'posting clips',
+    stories: 'stories',
+    group_calls: 'group calls',
+    voice_memos: 'voice notes',
+    stickers: 'stickers',
+    effects: 'effects and filters',
+    signups_open: 'new signups'
+  };
+  const keys = Object.keys(known);
+  flags.forEach((f) => { if (!known[f.key]) { known[f.key] = f.note || 'switch'; keys.push(f.key); } });
+
+  const flagRows = keys.map((k) => {
+    const f = flags.find((x) => x.key === k) || { key: k, enabled: false };
+    return `
+      <div class="op-switch">
+        <div class="op-grow">
+          <div class="op-t">${esc(k)}</div>
+          <div class="op-s">${esc(known[k])} · ${f.enabled ? 'on' : 'off'}</div>
+        </div>
+        <button class="sw ${f.enabled ? 'is-on' : ''}" data-act="flag" data-key="${esc(k)}" data-on="${f.enabled ? '0' : '1'}" aria-label="${esc(k)}"><i></i></button>
+      </div>`;
+  }).join('');
+
+  const allOff = keys.length && keys.every((k) => (flags.find((x) => x.key === k) || {}).enabled === false);
+  const failRows = fails.length ? fails.map((f) => `
+    <div class="op-row">
+      <div class="op-grow"><div class="op-t">${esc(f.action)}</div><div class="op-s">${esc(f.target || '')} ${esc(JSON.stringify(f.detail || {}))}</div></div>
+      <div class="op-at op-s">${when(f.at)}</div>
+    </div>`).join('') : '<div class="op-empty">Nothing to report.</div>';
+
+  return `
+  <div class="op-kicker">Switches</div>
+  <div class="op-card">
+    <div class="op-note">Each one is enforced by the database, not just hidden in the app: with a switch off, the server refuses the action.</div>
+    ${flagRows}
+  </div>
+
+  <div class="op-kicker">Lockdown</div>
+  <div class="op-card is-danger">
+    <div class="op-switch" style="border:0">
+      <div class="op-grow">
+        <div class="op-t">Freeze everything</div>
+        <div class="op-s">Stops signups, clips, stories, group calls, notes, stickers and effects, and puts all three platforms into maintenance. Use it when something is on fire.</div>
+      </div>
+      <button class="sw ${allOff ? 'is-on' : ''}" data-act="lockdown" data-on="${allOff ? '0' : '1'}"><i></i></button>
+    </div>
+    <div class="op-msg" id="op-lockdown-msg"></div>
+  </div>
+
+  <div class="op-kicker">Security log</div>
+  <div class="op-card op-audit">${failRows}</div>
+
+  <div class="op-kicker">Errors</div>
+  <div class="op-card">
+    <div class="op-note">Crashes the apps report here.</div>
+    <div id="op-errors"><div class="op-loading">Loading…</div></div>
+    <button class="op-btn is-danger op-btn-wide" style="margin-top:10px" data-act="clearerr">Clear the log</button>
+  </div>`;
+}
+
+async function loadErrors() {
+  const rows = await call('owner_errors', { p_session: S.session, p_limit: 30 });
+  const box = $('#op-errors');
+  if (!box) return;
+  box.innerHTML = rows.length ? rows.map((e) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(String(e.message || '').slice(0, 70))}</div>
+        <div class="op-s">${esc(e.where_at || '')} · ${esc(e.platform || '')} · @${esc(e.username || 'anon')} · ${when(e.at)}</div>
+      </div>
+    </div>`).join('') : '<div class="op-empty">No crashes logged.</div>';
+}
+
+/* ---------------------------------------------------------------- platforms */
+
+async function tabPlatforms() {
+  const rows = await call('owner_app_config', { p_session: S.session });
   const get = (p) => rows.find((r) => r.platform === p) || { platform: p, min_version: '', latest_version: '', maintenance: false, message: '' };
   return ['ios', 'android', 'web'].map((p) => {
     const c = get(p);
-    return `<div class="op-card">
-      <p class="op-label">${p}</p>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
-        <input class="op-input" id="op-min-${p}" placeholder="minimum version" value="${esc(c.min_version || '')}" />
-        <input class="op-input" id="op-latest-${p}" placeholder="latest version" value="${esc(c.latest_version || '')}" />
+    return `
+    <div class="op-card">
+      <div class="op-h"><h2>${p}</h2><div class="op-h-sub">${c.maintenance ? 'in maintenance' : 'live'}</div></div>
+      <div class="op-two">
+        <div class="op-field"><label>Minimum version</label><input class="op-input" id="op-min-${p}" value="${esc(c.min_version || '')}" placeholder="1.0" /></div>
+        <div class="op-field"><label>Latest version</label><input class="op-input" id="op-latest-${p}" value="${esc(c.latest_version || '')}" placeholder="1.0" /></div>
       </div>
-      <input class="op-input" id="op-msg-${p}" style="margin-top:10px" placeholder="message shown in the app" value="${esc(c.message || '')}" />
-      <div class="op-row"><div><div class="who">Maintenance mode</div><div class="meta">${c.maintenance ? 'on' : 'off'}</div></div>
-        <button class="op-btn is-go" data-appcfg="${p}">Save</button></div>
-      <div class="op-row"><div class="who">Maintenance</div>
-        <button class="op-btn ${c.maintenance ? 'is-danger' : ''}" data-maint="${p}" data-on="${c.maintenance ? '0' : '1'}">${c.maintenance ? 'Turn off' : 'Turn on'}</button></div>
+      <div class="op-field"><label>Message when held back</label><input class="op-input" id="op-msg-${p}" value="${esc(c.message || '')}" placeholder="Update Hush to keep going" /></div>
+      <div class="op-switch">
+        <div class="op-grow"><div class="op-t">Maintenance mode</div><div class="op-s">${c.maintenance ? 'on: the web app shows a maintenance screen' : 'off'}</div></div>
+        <button class="sw ${c.maintenance ? 'is-on' : ''}" data-act="maint" data-platform="${p}" data-on="${c.maintenance ? '0' : '1'}"><i></i></button>
+      </div>
+      <button class="op-btn is-go op-btn-wide" style="margin-top:10px" data-act="savecfg" data-platform="${p}">Save versions and message</button>
+      <div class="op-msg" id="op-cfg-msg-${p}"></div>
     </div>`;
-  }).join('');
+  }).join('') + `
+  <div class="op-card">
+    <div class="op-h"><h2>Export</h2><div class="op-h-sub">json</div></div>
+    <div class="op-note">Stats, switches, platform config, the whole role catalog, every grant, invite codes and the last 500 log lines.</div>
+    <button class="op-btn op-btn-wide" data-act="export">Download the export</button>
+  </div>`;
 }
 
-async function auditTab() {
-  const rows = await call('owner_audit_list', { p_session: session, p_limit: 60 });
-  return '<div class="op-card op-audit">' + (rows.length ? rows.map((r) => `
-    <div class="op-row"><div>
-      <div class="who">${esc(r.action)}${r.target ? ' · ' + esc(String(r.target).slice(0, 8)) : ''}</div>
-      <div class="meta">${esc(r.actor_name || 'owner')} · <span class="at">${esc(new Date(r.at).toLocaleString())}</span></div>
-    </div></div>`).join('') : '<div class="op-sub">Nothing yet.</div>') + '</div>';
+/* ---------------------------------------------------------------- audit */
+
+async function tabAudit() {
+  const rows = await call('owner_audit_list', { p_session: S.session, p_limit: 80 });
+  return `<div class="op-card op-audit">` + (rows.length ? rows.map((r) => `
+    <div class="op-row">
+      <div class="op-grow">
+        <div class="op-t">${esc(r.action)}${r.target ? ' · ' + esc(String(r.target).slice(0, 10)) : ''}</div>
+        <div class="op-s">${esc(r.actor_name || 'owner')}${r.detail ? ' · ' + esc(JSON.stringify(r.detail).slice(0, 80)) : ''}</div>
+      </div>
+      <div class="op-at op-s">${when(r.at)}</div>
+    </div>`).join('') : '<div class="op-empty">Nothing logged yet.</div>') + '</div>';
 }
+
+/* ---------------------------------------------------------------- actions */
 
 document.addEventListener('click', async (e) => {
-  const t = e.target;
-  if (t.id === 'op-open') { await unlock(); return; }
-  if (t.id === 'op-lock') { await lock('Locked.'); return; }
-  if (t.dataset && t.dataset.tab) {
-    tab = t.dataset.tab;
-    document.querySelectorAll('.op-tab').forEach((b) => b.classList.toggle('is-on', b === t));
-    touchIdle(); await render(); return;
+  const hit = e.target.closest('[data-act]');
+  if (!hit) return;
+  const act = hit.dataset.act;
+
+  if (act === 'closesheet') {
+    if (e.target.closest('[data-stop]') && !e.target.closest('[data-act="closesheet"]')) return;
+    $('#op-sheet').innerHTML = '';
+    S.person = null;
+    return;
   }
+
   touchIdle();
   try {
-    if (t.dataset && t.dataset.role) {
-      await call('owner_set_role', { p_session: session, p_user: t.dataset.id, p_role: t.dataset.role });
-      await render(); return;
+    if (act === 'lock') { await lock('Locked.'); return; }
+    if (act === 'tab') {
+      S.tab = hit.dataset.tab;
+      await render();
+      if (S.tab === 'safety') await loadErrors();
+      return;
     }
-    if (t.dataset && t.dataset.ban) {
-      await call('owner_set_ban', { p_session: session, p_user: t.dataset.id, p_banned: t.dataset.ban === '1' });
-      await render(); return;
+    if (act === 'person') { await openPerson(hit.dataset.user); return; }
+    if (act === 'holders') { await openHolders(hit.dataset.role); return; }
+
+    if (act === 'grant') {
+      const user = hit.dataset.user;
+      const role = $('#op-role-pick').value;
+      const days = ($('#op-role-days').value || '').trim();
+      await call('owner_grant_role', { p_session: S.session, p_user: user, p_role: role, p_days: days ? Number(days) : null });
+      await openPerson(user);
+      say('#op-person-msg', 'Given: ' + role, 'good');
+      return;
     }
-    if (t.id === 'op-shout-send') {
-      const body = $('#op-shout').value.trim();
-      if (!body) { say('#op-shout-msg', 'Write something first.', 'bad'); return; }
-      await call('owner_shout', { p_session: session, p_body: body, p_kind: 'info' });
-      $('#op-shout').value = '';
-      say('#op-shout-msg', 'Posted. Every app will show it.', 'good'); return;
+    if (act === 'revoke') {
+      const user = hit.dataset.user;
+      await call('owner_revoke_role', { p_session: S.session, p_user: user, p_role: hit.dataset.role });
+      if ($('#op-role-pick')) { await openPerson(user); say('#op-person-msg', 'Removed: ' + hit.dataset.role, 'good'); }
+      else { await render(); }
+      return;
     }
-    if (t.id === 'op-shout-clear') {
-      const state = await call('app_public_state');
-      for (const a of (state.announcements || [])) await call('owner_shout_off', { p_session: session, p_id: a.id });
-      say('#op-shout-msg', 'Cleared.', 'good'); return;
-    }
-    if (t.dataset && t.dataset.flag) {
-      await call('owner_set_flag', { p_session: session, p_key: t.dataset.flag, p_enabled: t.dataset.on === '1' });
-      await render(); return;
-    }
-    if (t.dataset && t.dataset.appcfg) {
-      const p = t.dataset.appcfg;
-      await call('owner_set_app_config', {
-        p_session: session, p_platform: p,
-        p_min: $('#op-min-' + p).value.trim() || null,
-        p_latest: $('#op-latest-' + p).value.trim() || null,
-        p_maintenance: false,
-        p_message: $('#op-msg-' + p).value.trim() || null
+    if (act === 'saveprofile') {
+      const user = hit.dataset.user;
+      await call('owner_set_profile', {
+        p_session: S.session, p_user: user,
+        p_username: $('#op-edit-user').value.trim(),
+        p_display: $('#op-edit-display').value.trim()
       });
-      await render(); return;
+      await openPerson(user);
+      say('#op-person-msg', 'Profile saved.', 'good');
+      return;
     }
-    if (t.dataset && t.dataset.maint) {
-      const p = t.dataset.maint;
-      const rows = await call('owner_app_config', { p_session: session });
-      const c = rows.find((r) => r.platform === p) || {};
+    if (act === 'notify') {
+      const user = hit.dataset.user;
+      const body = ($('#op-notify-body').value || '').trim();
+      if (!body) { say('#op-danger-msg', 'Write the message first.', 'bad'); return; }
+      await call('owner_notify', { p_session: S.session, p_user: user, p_body: body });
+      $('#op-notify-body').value = '';
+      say('#op-danger-msg', 'Sent. They see it inside Hush.', 'good');
+      return;
+    }
+    if (act === 'ban') {
+      const user = hit.dataset.user;
+      const on = hit.dataset.on === '1';
+      const reason = ($('#op-ban-reason') ? $('#op-ban-reason').value : '').trim();
+      await call('owner_set_ban', { p_session: S.session, p_user: user, p_banned: on, p_reason: reason || null });
+      await openPerson(user);
+      say('#op-person-msg', on ? 'Suspended.' : 'Suspension lifted.', 'good');
+      return;
+    }
+    if (act === 'signout') {
+      const user = hit.dataset.user;
+      const n = await call('owner_signout', { p_session: S.session, p_user: user });
+      say('#op-danger-msg', 'Signed out everywhere (' + num(n) + ').', 'good');
+      return;
+    }
+    if (act === 'resetpass') {
+      const user = hit.dataset.user;
+      const tmp = await call('owner_reset_pass', { p_session: S.session, p_user: user });
+      say('#op-danger-msg', 'New password: ' + tmp + ' — send it to them, it is shown once.', 'good');
+      return;
+    }
+
+    if (act === 'flag') {
+      const on = hit.dataset.on === '1';
+      hit.classList.add('is-busy');
+      await call('owner_set_flag', { p_session: S.session, p_key: hit.dataset.key, p_enabled: on });
+      await render();
+      if (S.tab === 'safety') await loadErrors();
+      flash(hit.dataset.key + ' is now ' + (on ? 'on' : 'off') + '.');
+      return;
+    }
+    if (act === 'lockdown') {
+      const on = hit.dataset.on === '1';
+      await call('owner_lockdown', { p_session: S.session, p_on: on });
+      await render();
+      if (S.tab === 'safety') await loadErrors();
+      flash(on ? 'Everything is frozen.' : 'Everything is back on.');
+      return;
+    }
+    if (act === 'maint') {
+      const p = hit.dataset.platform;
+      const on = hit.dataset.on === '1';
       await call('owner_set_app_config', {
-        p_session: session, p_platform: p,
-        p_min: c.min_version || null, p_latest: c.latest_version || null,
-        p_maintenance: t.dataset.on === '1', p_message: c.message || null
+        p_session: S.session, p_platform: p,
+        p_min: ($('#op-min-' + p).value || '').trim() || null,
+        p_latest: ($('#op-latest-' + p).value || '').trim() || null,
+        p_maintenance: on,
+        p_message: ($('#op-msg-' + p).value || '').trim() || null
       });
-      await render(); return;
+      await render();
+      flash(p + ' maintenance is ' + (on ? 'on' : 'off') + '.');
+      return;
     }
-    if (t.id === 'op-del-msg') {
-      const id = prompt('Message id to delete');
-      if (!id) return;
-      await call('owner_delete_message', { p_session: session, p_message: id.trim() });
-      alert('Deleted.'); return;
+    if (act === 'savecfg') {
+      const p = hit.dataset.platform;
+      await call('owner_set_app_config', {
+        p_session: S.session, p_platform: p,
+        p_min: ($('#op-min-' + p).value || '').trim() || null,
+        p_latest: ($('#op-latest-' + p).value || '').trim() || null,
+        p_maintenance: null,
+        p_message: ($('#op-msg-' + p).value || '').trim() || null
+      });
+      say('#op-cfg-msg-' + p, 'Saved.', 'good');
+      return;
+    }
+
+    if (act === 'shout') {
+      const box = $('#op-shout-body');
+      const body = ((box && box.value) || S.shout || '').trim();
+      if (!body) { say('#op-shout-msg', 'Write the announcement first.', 'bad'); return; }
+      hit.disabled = true;
+      await call('owner_shout', { p_session: S.session, p_body: body, p_kind: 'notice' });
+      S.shout = '';
+      if (box) box.value = '';
+      await render();
+      flash('Announcement posted. Every client shows it.');
+      return;
+    }
+    if (act === 'shoutoff') {
+      await call('owner_shout_off', { p_session: S.session, p_id: hit.dataset.id });
+      await render();
+      flash('Announcement taken down.');
+      return;
+    }
+    if (act === 'report') {
+      await call('owner_report_resolve', { p_session: S.session, p_id: hit.dataset.id, p_action: hit.dataset.do });
+      await render();
+      flash('Report ' + hit.dataset.do + '.');
+      return;
+    }
+    if (act === 'msgsearch') { await runMessageSearch(); return; }
+    if (act === 'delmsg') {
+      await call('owner_delete_message', { p_session: S.session, p_message: hit.dataset.id });
+      await runMessageSearch();
+      flash('Message deleted.');
+      return;
+    }
+    if (act === 'wordadd') {
+      const w = ($('#op-word').value || '').trim();
+      if (!w) return;
+      await call('owner_add_word', { p_session: S.session, p_word: w });
+      S.word = '';
+      await render();
+      flash('Blocked: ' + w);
+      return;
+    }
+    if (act === 'wordrm') {
+      await call('owner_remove_word', { p_session: S.session, p_word: hit.dataset.word });
+      await render();
+      flash('Unblocked: ' + hit.dataset.word);
+      return;
+    }
+    if (act === 'storyrm') {
+      await call('owner_story_remove', { p_session: S.session, p_id: hit.dataset.id });
+      await render();
+      flash('Story deleted.');
+      return;
+    }
+    if (act === 'vidrm') {
+      await call('owner_video_remove', { p_session: S.session, p_id: hit.dataset.id });
+      await render();
+      flash('Clip deleted.');
+      return;
+    }
+    if (act === 'vidset') {
+      const k = hit.dataset.k;
+      const on = hit.dataset.on === '1';
+      const args = { p_session: S.session, p_id: hit.dataset.id };
+      if (k === 'pinned') args.p_pinned = on; else args.p_featured = on;
+      await call('owner_set_video', args);
+      await render();
+      flash(k + (on ? ' on' : ' off') + '.');
+      return;
+    }
+    if (act === 'grouprm') {
+      await call('owner_group_remove', { p_session: S.session, p_id: hit.dataset.id });
+      await render();
+      flash('Group deleted.');
+      return;
+    }
+    if (act === 'invite') {
+      const uses = Number(($('#op-inv-uses').value || '1')) || 1;
+      const days = Number(($('#op-inv-days').value || '7'));
+      const out = await call('owner_make_invite', { p_session: S.session, p_max_uses: uses, p_days: days });
+      await render();
+      flash('Code made: ' + out.code);
+      return;
+    }
+    if (act === 'inviterm') {
+      await call('owner_revoke_invite', { p_session: S.session, p_code: hit.dataset.code });
+      await render();
+      flash('Code revoked.');
+      return;
+    }
+    if (act === 'copy') {
+      try { await navigator.clipboard.writeText(hit.dataset.code); flash('Copied ' + hit.dataset.code); }
+      catch (err) { flash('Code: ' + hit.dataset.code); }
+      await render();
+      return;
+    }
+    if (act === 'clearerr') {
+      const n = await call('owner_clear_errors', { p_session: S.session });
+      await render();
+      if (S.tab === 'safety') await loadErrors();
+      flash('Cleared ' + num(n) + ' errors.');
+      return;
+    }
+    if (act === 'export') {
+      const out = await call('owner_export', { p_session: S.session });
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hush-owner-export-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      flash('Export downloaded.');
+      return;
     }
   } catch (err) {
-    if (/session|panel|expired|locked|passphrase again/i.test(err.message)) { await lock(err.message); return; }
-    alert(err.message);
+    if (isSessionError(err)) { await lock(err.message); return; }
+    const slot = $('#op-person-msg') || $('#op-danger-msg') || $('#op-shout-msg') || $('#op-inv-msg');
+    if (slot) say('#' + slot.id, err.message, 'bad'); else alert(err.message);
   }
 });
 
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'op-search') {
+  const t = e.target;
+  touchIdle();
+  if (t.id === 'op-shout-body') {
+    S.shout = t.value;
+    const btn = $('#op-shout-send');
+    if (btn) btn.disabled = !t.value.trim();
+  }
+  if (t.id === 'op-word') S.word = t.value;
+  if (t.id === 'op-msgq') S.msgq = t.value;
+  if (t.id === 'op-search') {
+    S.search = t.value.trim();
     clearTimeout(window.__opSearch);
-    window.__opSearch = setTimeout(async () => { search = e.target.value.trim(); await render(); $('#op-search')?.focus(); }, 350);
+    window.__opSearch = setTimeout(async () => { await render(); const f = $('#op-search'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 400);
   }
 });
 
@@ -269,6 +944,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'op-pass') unlock();
   touchIdle();
 });
+
+/* ---------------------------------------------------------------- start */
 
 (async function start() {
   const { data: { session: auth } } = await db.auth.getSession();
@@ -280,9 +957,9 @@ document.addEventListener('keydown', (e) => {
     $('#op-open').disabled = true;
     return;
   }
-  if (session) {
-    try { await call('owner_session_state', { p_session: session }); await openPanel(); return; }
-    catch (e) { session = null; sessionStorage.removeItem(SESSION_KEY); }
+  if (S.session) {
+    try { await call('owner_session_state', { p_session: S.session }); await openPanel(); return; }
+    catch (e) { S.session = null; sessionStorage.removeItem(SESSION_KEY); }
   }
   $('#op-pass').focus();
 })();

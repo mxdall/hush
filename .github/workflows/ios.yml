@@ -8,7 +8,7 @@ on:
       - "ios/**"
       - ".github/workflows/ios.yml"
   push:
-    branches: [main]
+    branches: [main, calls]
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
@@ -170,7 +170,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-build-${{ github.run_number }}

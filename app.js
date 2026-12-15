@@ -3495,7 +3495,10 @@ const GCall = {
   id: null, group: null, kind: 'audio', ch: null, chReady: false,
   pcs: new Map(), pending: new Map(), streams: new Map(), connected: new Set(),
   local: null, audio: null, video: null, muted: false, camOn: false,
-  live: false, seconds: 0, timer: null, members: [], offerSent: new Set()
+  live: false, seconds: 0, timer: null, members: [], offerSent: new Set(),
+  /* calls this session said no to: the member row takes a moment to say
+     declined, and the slow check must not put the sheet back up in between */
+  declined: new Set()
 };
 
 function gcOverlay() {
@@ -3815,7 +3818,7 @@ async function leaveGroupCall(notify) {
 /* ---- being invited ---- */
 
 function showGroupIncoming(call) {
-  if (GCall.live) return;
+  if (GCall.live || GCall.declined.has(call.id)) return;
   const el = gcOverlay();
   const g = groupById(call.group_id);
   const from = S.profiles.get(call.started_by);
@@ -3827,6 +3830,7 @@ function showGroupIncoming(call) {
   el.querySelector('#gcall-incoming').hidden = false;
   el.querySelector('#gcall-join').onclick = () => { joinGroupCall(call); };
   el.querySelector('#gcall-decline').onclick = async () => {
+    GCall.declined.add(call.id);
     el.hidden = true;
     el.querySelector('#gcall-incoming').hidden = true;
     await db.from('group_call_members').update({ status: 'declined' }).eq('call_id', call.id).eq('user_id', S.me.id);
@@ -3842,7 +3846,8 @@ async function loadRingingGroupCalls() {
   const ids = (rows || []).map((r) => r.call_id);
   if (!ids.length) return;
   const { data: calls } = await db.from('group_calls').select('*').in('id', ids).eq('status', 'ringing');
-  if (calls && calls.length) showGroupIncoming(calls[0]);
+  const fresh = (calls || []).filter((c) => !GCall.declined.has(c.id));
+  if (fresh.length) showGroupIncoming(fresh[0]);
 }
 
 function watchGroupCalls() {

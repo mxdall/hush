@@ -896,3 +896,10 @@ body::before{
 
 /* tab bar */
 .tab-bar,.tabbar{background:linear-gradient(180deg,rgba(4,4,5,.6),rgba(4,4,5,.96));border-top:1px solid var(--line);backdrop-filter:blur(20px)}
+.composer textarea{scrollbar-width:none;resize:none}
+.composer textarea::-webkit-scrollbar{display:none;width:0;height:0}
+/* the push banner in the same glass language as everything else */
+.push-banner,.notice-banner{
+  background:var(--glass);border:1px solid var(--line);border-radius:18px;box-shadow:var(--inner-light);
+}
+.push-banner .btn,.notice-banner .btn{height:36px;border-radius:12px;font-size:13px}

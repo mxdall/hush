@@ -2,7 +2,7 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v112';
+const VERSION = 'v113';
 const CACHE = 'hush-' + VERSION;
 
 const SHELL = [
@@ -51,17 +51,22 @@ self.addEventListener('fetch', function (e) {
   if (url.pathname.indexOf('/hush/') !== 0) return;
 
   if (req.mode === 'navigate') {
+    const isShell = url.pathname === '/hush/' || url.pathname === '/hush/index.html';
     e.respondWith((async function () {
       const cache = await caches.open(CACHE);
       try {
         const fresh = await withTimeout(fetch(req), 4000);
         /* a 404 or a 5xx is not the app: fall through to what we stored */
         if (fresh && fresh.ok) {
-          cache.put('/hush/index.html', fresh.clone());
+          /* only the app itself is the shell. Any other page, the owner panel
+             included, keeps its own cache entry: storing it as index.html used
+             to replace the app with whatever page was opened last. */
+          cache.put(isShell ? '/hush/index.html' : url.origin + url.pathname, fresh.clone());
           return fresh;
         }
       } catch (err) {}
-      const page = (await cache.match('/hush/index.html')) || (await cache.match('/hush/'));
+      const stored = await cache.match(isShell ? '/hush/index.html' : url.origin + url.pathname);
+      const page = stored || (isShell ? ((await cache.match('/hush/index.html')) || (await cache.match('/hush/'))) : null);
       return page || Response.error();
     })());
     return;

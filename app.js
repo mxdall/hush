@@ -3616,8 +3616,12 @@ function gcJoinChannel(callId) {
     const from = payload && payload.from;
     if (!from || from === S.me.id) return;
     if (!GCall.members.includes(from)) GCall.members.push(from);
-    /* the lower id offers, so both sides never offer at once */
+    /* The lower id offers, so both sides never offer at once. The catch: a
+       hello said before someone joined is never heard by them, so if the later
+       joiner is the lower id nobody would offer. Answering a hello from a
+       higher id with one addressed back to it closes that hole. */
     if (S.me.id < from) gcOffer(from);
+    else if (!GCall.offerSent.has(from)) gcSend('hello', { from: S.me.id, to: from, kind: GCall.kind });
     gcPaint();
   });
   ch.on('broadcast', { event: 'offer' }, ({ payload }) => {
@@ -3695,6 +3699,8 @@ function gcFlush(peer) {
 }
 
 async function gcOffer(peer) {
+  if (GCall.offerSent.has(peer)) return;
+  GCall.offerSent.add(peer);
   const pc = gcPeer(peer);
   try {
     const offer = await pc.createOffer();
@@ -5153,6 +5159,9 @@ async function afterAuth() {
   loadRingingGroupCalls().catch(() => {});
   if (!window.__hushPresenceTimer) {
     window.__hushPresenceTimer = setInterval(() => { if (!document.hidden) { beatPresence(); loadPresence(); } }, 45000);
+    /* a ringing group call should surface even if the socket dropped the
+       insert, so the member rows are checked on a slow timer too */
+    window.__hushGroupCallTimer = setInterval(() => { if (!document.hidden) loadRingingGroupCalls().catch(() => {}); }, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { beatPresence(); return; }
       /* coming back to the tab is the moment a change made on another

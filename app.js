@@ -856,9 +856,9 @@ function renderChats() {
   });
   const grp = S.groups.map((g) => {
     const last = lastGroupMessage(g.id);
-    return { kind: 'group', id: g.id, g, last, unread: unreadGroupCount(g.id), at: last ? new Date(last.created_at).getTime() : 0 };
+    return { kind: 'group', id: g.id, g, last, unread: unreadGroupCount(g.id), muted: isMuted(g.id), archived: isArchived(g.id), at: last ? new Date(last.created_at).getTime() : 0 };
   });
-  const archivedCount = dm.filter((r) => r.archived).length;
+  const archivedCount = dm.concat(grp).filter((r) => r.archived).length;
   const rows = dm.filter((r) => S.showArchived || !r.archived).concat(grp).sort((a, b) => {
     if (a.at !== b.at) return b.at - a.at;
     const an = a.kind === 'group' ? groupName(a.g) : nameOf(a.p);
@@ -901,9 +901,12 @@ function renderChats() {
   }).join('');
 
   if (archivedCount) {
-    list.insertAdjacentHTML('beforeend', '<li><button class="row row-archived" type="button" data-archived-toggle="1"><span class="row-main">'
-      + '<span class="row-name">' + (S.showArchived ? 'Hide archived' : 'Archived') + '</span>'
-      + '<span class="row-sub">' + archivedCount + ' chat' + (archivedCount === 1 ? '' : 's') + '</span></span></button></li>');
+    /* at the top, as its own entry, not a footnote at the bottom of the list */
+    list.insertAdjacentHTML('afterbegin', '<li class="arch-item"><button class="row arch-row" type="button" data-archived-toggle="1" aria-expanded="' + (S.showArchived ? 'true' : 'false') + '">'
+      + '<span class="arch-ico" aria-hidden="true">\ud83d\uddc4</span>'
+      + '<span class="row-main"><span class="row-name">Archived</span>'
+      + '<span class="row-sub">' + archivedCount + ' chat' + (archivedCount === 1 ? '' : 's') + (S.showArchived ? ' shown' : '') + '</span></span>'
+      + '<span class="arch-chev" aria-hidden="true">' + (S.showArchived ? '\u2304' : '\u203a') + '</span></button></li>');
   }
   $('#chats-empty').hidden = rows.length > 0 || archivedCount > 0;
   syncAppBadge();

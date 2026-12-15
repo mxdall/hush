@@ -776,3 +776,11 @@ body.is-offline .scroll{padding-bottom:56px}
 .row-name .mute-ico{font-size:12px;opacity:.55;margin-left:6px}
 .row.is-muted .row-sub{opacity:.55}
 .row.is-muted .row-name{opacity:.85}
+
+/* archived: its own entry at the top of the chat list */
+.arch-item{border-bottom:1px solid var(--line)}
+.arch-row{background:color-mix(in srgb,var(--panel-2) 55%,transparent)}
+.arch-ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:16px;background:rgba(255,255,255,.07);flex:0 0 auto}
+.arch-chev{font-size:15px;color:var(--muted-2);flex:0 0 auto;padding-left:4px}
+.arch-row .row-name{font-size:14.5px}
+.arch-row .row-sub{font-size:11.5px}

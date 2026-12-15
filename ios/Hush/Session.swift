@@ -53,6 +53,12 @@ final class Session: ObservableObject {
     @Published var prefs: [String: ChatPref] = [:]
     @Published var stickers: [Sticker] = []
     @Published var streaks: [String: Int] = [:]
+    /// True once Google is linked from settings in this session. The web reads the
+    /// account's identities; the phone has no identities call yet, so this only
+    /// reflects a link made here rather than a link made elsewhere.
+    @Published var googleLinked = false
+    /// The announcement the owner has up, if any, so the settings row can clear it.
+    @Published var noticeId: String? = nil
     @Published var streaksToday: [String: Bool] = [:]
     @Published var effect: String?
     /// Ids of messages waiting for a connection.
@@ -279,6 +285,7 @@ final class Session: ObservableObject {
             try await adopt(tokens: tokens, createProfileIfMissing: false)
             if let p = try await API.shared.profile(id: uid, token: t) { me = p }
             busy = false
+            googleLinked = true
             googleNote = "Google is connected."
         } catch let failure as GoogleAuth.Failure {
             busy = false

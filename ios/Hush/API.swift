@@ -238,6 +238,57 @@ final class API {
         return try decode([StreakRow].self, data)
     }
 
+    // MARK: - owner actions
+
+    func shout(kind: String, body: String?, token: String) async throws -> String? {
+        struct Row: Decodable { let id: String }
+        var payload: [String: Any] = ["kind": kind]
+        if let body, !body.isEmpty { payload["body"] = body }
+        let data = try await post("rest/v1/owner_shouts", payload, token: token, prefer: "return=representation")
+        return (try? decode([Row].self, data))?.first?.id
+    }
+
+    /// The announcement currently showing at the top of everyone's chat list.
+    func activeNotice(token: String) async throws -> String? {
+        struct Row: Decodable { let id: String }
+        let data = try await call("rest/v1/owner_shouts", "select=id&kind=eq.notice&active=eq.true&order=created_at.desc&limit=1", token: token)
+        return (try? decode([Row].self, data))?.first?.id
+    }
+
+    func clearShout(id: String, token: String) async throws {
+        _ = try await patch("rest/v1/owner_shouts", "id=eq.\(id)", ["active": false], token: token, prefer: "return=minimal")
+    }
+
+    /// Sets someone else's password through the same edge function the web
+    /// calls, with the owner's own token, so the function decides who may.
+    func ownerResetPassword(username: String, newPassword: String, token: String) async throws {
+        guard let url = URL(string: base + "/functions/v1/reset-password") else {
+            throw APIError(message: "Could not reach the server.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.setValue(anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + token, forHTTPHeaderField: "authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "username": username,
+            "code": "",
+            "new_password": newPassword,
+            "owner_reset": true
+        ])
+        let (data, response) = try await session.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw APIError(message: API.errorMessage(data, code))
+        }
+    }
+
+    /// Calls a Postgres function the way the web does, for things like the
+    /// recovery code that live in a function rather than a table.
+    func rpc(_ name: String, _ params: [String: Any], token: String) async throws {
+        _ = try await post("rest/v1/rpc/\(name)", params, token: token, prefer: "return=minimal")
+    }
+
     func stickers(owner: String, token: String) async throws -> [Sticker] {
         let data = try await call("rest/v1/stickers", "select=*&owner=eq.\(owner)&order=created_at.desc", token: token)
         return try decode([Sticker].self, data)

@@ -4,6 +4,16 @@ import PhotosUI
 struct SettingsSheet: View {
     @EnvironmentObject var session: Session
     @Environment(\.dismiss) private var dismiss
+    @State private var recoveryCode: String?
+    @State private var recoveryOpen = false
+    @State private var noticeOpen = false
+    @State private var resetOpen = false
+    @State private var panelOpen = false
+    @State private var noticeText = ""
+    @State private var resetUser = ""
+    @State private var resetPass = ""
+    @State private var ownerNote = ""
+    @State private var myVideos: [VideoItem] = []
 
     static let statuses: [(String, String)] = [
         ("online", "Online"),
@@ -27,7 +37,11 @@ struct SettingsSheet: View {
                     themeBlock
                     notificationsBlock
                     privacyBlock
+                    signInBlock
                     videosBlock
+                    if session.me?.role == "owner" {
+                        ownerBlock
+                    }
                     accountBlock
                 }
                 .padding(20)
@@ -43,6 +57,53 @@ struct SettingsSheet: View {
             }
         }
         .presentationDetents([.large])
+        .sheet(isPresented: $recoveryOpen) {
+            recoverySheet
+        }
+        .sheet(isPresented: $noticeOpen) {
+            noticeSheet
+        }
+        .sheet(isPresented: $resetOpen) {
+            resetSheet
+        }
+        .sheet(isPresented: $panelOpen) {
+            panelSheet
+        }
+    }
+
+    private var recoverySheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Recovery code")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+            Text("Write this down somewhere safe. If you forget your password, this code is the only way back in. It works once, and a new one replaces it.")
+                .font(.system(size: 13))
+                .foregroundColor(HushTheme.muted)
+                .lineSpacing(2)
+            Text(recoveryCode ?? "")
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .tracking(1.5)
+                .foregroundColor(HushTheme.accent)
+                .padding(.vertical, 10)
+            Text("Anyone with this code can change your password, so keep it private.")
+                .font(.system(size: 12))
+                .foregroundColor(HushTheme.muted2)
+            Spacer(minLength: 0)
+            Button {
+                recoveryOpen = false
+            } label: {
+                Text("Done")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+            }
+        }
+        .padding(20)
+        .background(HushTheme.bg.ignoresSafeArea())
+        .presentationDetents([.height(320)])
     }
 
     private func label(_ text: String) -> some View {
@@ -135,6 +196,23 @@ struct SettingsSheet: View {
             row("Show last seen", value: session.showLastSeen ? "On" : "Off") {
                 session.setShowLastSeen(!session.showLastSeen)
             }
+            row("Recovery code", value: recoveryCode == nil ? "Create" : "Saved") {
+                Task { @MainActor in
+                    if let code = await session.createRecoveryCode() {
+                        recoveryCode = code
+                        recoveryOpen = true
+                    }
+                }
+            }
+        }
+    }
+
+    private var signInBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("SIGN-IN")
+            row("Connect Google", value: session.googleLinked ? "On" : "Link") {
+                Task { await session.linkGoogle() }
+            }
         }
     }
 
@@ -145,6 +223,154 @@ struct SettingsSheet: View {
                 session.setVideoSound(!session.videoSound)
             }
         }
+    }
+
+    /// The owner block, gated on the same role check the web uses, so nobody
+    /// else ever sees it.
+    private var ownerBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("OWNER")
+            row("Owner panel", value: "Open") {
+                Task { @MainActor in
+                    myVideos = (await session.loadVideos()).filter { $0.owner == session.me?.id }
+                    panelOpen = true
+                }
+            }
+            row("Send a wave", value: "Send") {
+                Task { await session.sendWave() }
+            }
+            row("Announcement", value: "Post") {
+                noticeText = ""
+                noticeOpen = true
+            }
+            row("Clear announcement", value: session.noticeId == nil ? "None" : "Clear") {
+                Task { @MainActor in
+                    _ = await session.clearAnnouncement()
+                }
+            }
+            row("Reset someone's password", value: "Open") {
+                resetUser = ""
+                resetPass = ""
+                ownerNote = ""
+                resetOpen = true
+            }
+        }
+    }
+
+    private var noticeSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Announcement")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+            Text("Shows at the top of everyone's Chats screen.")
+                .font(.system(size: 12.5))
+                .foregroundColor(HushTheme.muted)
+            TextField("Say something…", text: $noticeText, axis: .vertical)
+                .lineLimit(2...4)
+                .font(.system(size: 15))
+                .foregroundColor(HushTheme.text)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.glass))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+            Button {
+                Task { @MainActor in
+                    if await session.postAnnouncement(noticeText) { noticeOpen = false }
+                }
+            } label: {
+                Text("Post")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.accentDeep)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.accentButton))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(HushTheme.bg.ignoresSafeArea())
+        .presentationDetents([.height(300)])
+    }
+
+    private var resetSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Reset a password")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+            Text("Set a new password for someone who cannot get in. Tell them the password you set.")
+                .font(.system(size: 12.5))
+                .foregroundColor(HushTheme.muted)
+                .lineSpacing(2)
+            TextField("username", text: $resetUser)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.glass))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+            SecureField("new password, at least 8 characters", text: $resetPass)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.glass))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+            if !ownerNote.isEmpty {
+                Text(ownerNote)
+                    .font(.system(size: 12.5))
+                    .foregroundColor(HushTheme.danger)
+            }
+            Button {
+                Task { @MainActor in
+                    if let failure = await session.ownerResetPassword(username: resetUser, newPassword: resetPass) {
+                        ownerNote = failure
+                    } else {
+                        ownerNote = ""
+                        resetOpen = false
+                    }
+                }
+            } label: {
+                Text("Set the new password")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.accentDeep)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.accentButton))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(HushTheme.bg.ignoresSafeArea())
+        .presentationDetents([.height(360)])
+    }
+
+    private var panelSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Owner panel")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                if myVideos.isEmpty {
+                    Text("No posts yet. Post a clip and the numbers show up here.")
+                        .font(.system(size: 13))
+                        .foregroundColor(HushTheme.muted)
+                } else {
+                    ForEach(myVideos) { video in
+                        HStack(spacing: 10) {
+                            Text(video.caption?.isEmpty == false ? video.caption! : "Untitled")
+                                .font(.system(size: 13.5))
+                                .foregroundColor(HushTheme.text)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("♥ \(video.likes)")
+                            Text("⛁ \(video.saves)")
+                        }
+                        .font(.system(size: 11.5))
+                        .foregroundColor(HushTheme.muted)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.glass))
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(HushTheme.bg.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
     }
 
     private var accountBlock: some View {

@@ -98,6 +98,9 @@ extension Session {
         if let rows = try? await API.shared.stickers(owner: uid, token: t) {
             stickers = rows
         }
+        if me?.role == "owner", let notice = try? await API.shared.activeNotice(token: t) {
+            noticeId = notice
+        }
         if let rows = try? await API.shared.streaks(token: t) {
             var next: [String: Int] = [:]
             var today: [String: Bool] = [:]
@@ -108,6 +111,79 @@ extension Session {
             }
             streaks = next
             streaksToday = today
+        }
+    }
+
+    // MARK: - owner actions
+
+    func sendWave() async {
+        guard me?.role == "owner", !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            _ = try await API.shared.shout(kind: "wave", body: "THE OWNER IS HERE", token: t)
+        } catch {
+            self.error = "Could not send that."
+        }
+    }
+
+    func postAnnouncement(_ text: String) async -> Bool {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard me?.role == "owner", !body.isEmpty, !Session.demoMode else { return false }
+        do {
+            let t = try await token()
+            noticeId = try await API.shared.shout(kind: "notice", body: String(body.prefix(120)), token: t)
+            return true
+        } catch {
+            self.error = "Could not post that."
+            return false
+        }
+    }
+
+    func clearAnnouncement() async -> Bool {
+        guard me?.role == "owner", let notice = noticeId, !Session.demoMode else { return false }
+        do {
+            let t = try await token()
+            try await API.shared.clearShout(id: notice, token: t)
+            noticeId = nil
+            return true
+        } catch {
+            self.error = "Could not clear that."
+            return false
+        }
+    }
+
+    func ownerResetPassword(username: String, newPassword: String) async -> String? {
+        guard me?.role == "owner", !Session.demoMode else { return "Only the owner can do that." }
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "@", with: "")
+        guard !user.isEmpty, newPassword.count >= 8 else { return "A username and a password of at least 8 characters." }
+        do {
+            let t = try await token()
+            try await API.shared.ownerResetPassword(username: user, newPassword: newPassword, token: t)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    // MARK: - recovery code
+
+    /// A one time way back in if the password is forgotten. Same alphabet and
+    /// shape as the web, saved through the same function, shown once.
+    func createRecoveryCode() async -> String? {
+        guard !Session.demoMode else { return nil }
+        let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        var raw = ""
+        for _ in 0..<12 {
+            raw.append(alphabet[Int.random(in: 0..<alphabet.count)])
+        }
+        let code = String(raw.prefix(4)) + "-" + String(raw.dropFirst(4).prefix(4)) + "-" + String(raw.dropFirst(8).prefix(4))
+        do {
+            let t = try await token()
+            try await API.shared.rpc("set_recovery_code", ["code": code], token: t)
+            return code
+        } catch {
+            self.error = "Could not save a recovery code."
+            return nil
         }
     }
 

@@ -210,7 +210,7 @@ final class Session: ObservableObject {
             error = api.message
         } catch {
             busy = false
-            error = error.localizedDescription
+            self.error = error.localizedDescription
         }
     }
 
@@ -235,7 +235,7 @@ final class Session: ObservableObject {
             error = api.message
         } catch {
             busy = false
-            error = error.localizedDescription
+            self.error = error.localizedDescription
         }
     }
 

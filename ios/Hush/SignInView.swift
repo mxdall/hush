@@ -336,12 +336,12 @@ struct HushMark: View {
             tail.move(to: CGPoint(x: 26 * scale, y: 52 * scale))
             tail.addLine(to: CGPoint(x: 24 * scale, y: 61 * scale))
             tail.addLine(to: CGPoint(x: 35 * scale, y: 52 * scale))
-            context.stroke(tail, with: shading, lineWidth: stroke, style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
+            context.stroke(tail, with: shading, style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
 
             var line = Path()
             line.move(to: CGPoint(x: 27 * scale, y: 32 * scale))
             line.addLine(to: CGPoint(x: 45 * scale, y: 32 * scale))
-            context.stroke(line, with: shading, lineWidth: stroke, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+            context.stroke(line, with: shading, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
 
             let dot = Path(ellipseIn: CGRect(x: 48.6 * scale, y: 29.6 * scale, width: 4.8 * scale, height: 4.8 * scale))
             context.fill(dot, with: .color(Color(hex: 0xFFB86B)))

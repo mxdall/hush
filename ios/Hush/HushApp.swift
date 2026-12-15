@@ -48,9 +48,19 @@ struct RootView: View {
                 demoCall.state = .live
             }
         }
-        .fullScreenCover(isPresented: $session.callOpen) {
+        .fullScreenCover(isPresented: $session.callPresented) {
             CallView(call: session.callController)
                 .environmentObject(session)
+        }
+        .overlay(alignment: .bottom) {
+            if session.callOpen, session.callMinimized, session.phase == .signedIn {
+                MiniCallBar(call: session.callController) {
+                    session.restoreCall()
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 84)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .sheet(item: $session.incomingCall) { row in
             IncomingCallSheet(

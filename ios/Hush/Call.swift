@@ -761,6 +761,7 @@ struct RoutePicker: UIViewRepresentable {
 
 struct CallView: View {
     @ObservedObject var call: CallController
+    @EnvironmentObject var session: Session
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -832,6 +833,22 @@ struct CallView: View {
                     .padding(.bottom, 30)
             }
             .padding(.horizontal, 24)
+        }
+        .overlay(alignment: .topLeading) {
+            if call.state != .ended && call.state != .failed {
+                Button {
+                    session.minimizeCall()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                }
+                .padding(.leading, 18)
+                .padding(.top, 6)
+                .accessibilityIdentifier("minimizeCall")
+            }
         }
     }
 
@@ -969,5 +986,93 @@ struct IncomingCallSheet: View {
         .padding(28)
         .frame(maxWidth: .infinity)
         .background(HushTheme.panel)
+    }
+}
+
+/// The minimised call: a small floating tile over the tabs. The call keeps
+/// running because the controller, its peer connection and its renderers are
+/// untouched - only the view that hosts the renderer changes.
+struct MiniCallBar: View {
+    @ObservedObject var call: CallController
+    let onTap: () -> Void
+
+    @State private var offset: CGSize = .zero
+    @State private var drag: CGSize = .zero
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let remote = call.remoteView {
+                VideoBox(view: remote)
+                    .frame(width: 62, height: 86)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                Text(call.peerEmoji)
+                    .font(.system(size: 24))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(HushTheme.panel2))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(call.peerName)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .lineLimit(1)
+                Text(status)
+                    .font(.system(size: 11.5))
+                    .foregroundColor(HushTheme.muted)
+            }
+
+            Spacer(minLength: 6)
+
+            Button {
+                call.toggleMute()
+            } label: {
+                Image(systemName: call.muted ? "mic.slash.fill" : "mic.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color.white.opacity(call.muted ? 0.28 : 0.12)))
+            }
+
+            Button {
+                call.hangUp()
+            } label: {
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(HushTheme.danger))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HushTheme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 16, x: 0, y: 8)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .offset(x: offset.width + drag.width, y: offset.height + drag.height)
+        .gesture(
+            DragGesture()
+                .onChanged { drag = $0.translation }
+                .onEnded { value in
+                    offset.width = max(-120, min(120, offset.width + value.translation.width))
+                    offset.height = max(-340, min(40, offset.height + value.translation.height))
+                    drag = .zero
+                }
+        )
+        .onTapGesture { onTap() }
+        .accessibilityIdentifier("miniCallBar")
+    }
+
+    private var status: String {
+        switch call.state {
+        case .live: return call.sharingScreen ? "Sharing · \(call.clock)" : call.clock
+        case .calling: return "Calling…"
+        case .connecting: return "Connecting…"
+        case .ringing: return "Ringing…"
+        case .ended: return "Call ended"
+        case .failed: return "Call failed"
+        case .idle: return ""
+        }
     }
 }

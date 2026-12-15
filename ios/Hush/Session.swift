@@ -41,6 +41,10 @@ final class Session: ObservableObject {
     @Published var groupMessages: [GroupMessage] = []
     @Published var callController = CallController()
     @Published var callOpen = false
+    /// A call can be minimised to a floating bar and keep running.
+    @Published var callMinimized = false
+    /// Whether the full call screen is on screen.
+    @Published var callPresented = false
     @Published var incomingCall: CallRow?
 
     private var extraProfiles: [String: Profile] = [:]
@@ -844,8 +848,12 @@ final class Session: ObservableObject {
             }
             callController.onFinish = { [weak self] in
                 self?.callOpen = false
+                self?.callMinimized = false
+                self?.callPresented = false
             }
             callOpen = true
+            callMinimized = false
+            callPresented = true
             callController.start(
                 callId: id,
                 token: t,
@@ -873,9 +881,13 @@ final class Session: ObservableObject {
             }
             callController.onFinish = { [weak self] in
                 self?.callOpen = false
+                self?.callMinimized = false
+                self?.callPresented = false
             }
             incomingCall = nil
             callOpen = true
+            callMinimized = false
+            callPresented = true
             callController.answer(
                 callId: row.id,
                 token: t,
@@ -896,6 +908,19 @@ final class Session: ObservableObject {
         if let t = try? await token() {
             try? await API.shared.updateCall(id: row.id, status: "declined", token: t)
         }
+    }
+
+    /// Collapse the call to the floating bar without touching the media.
+    func minimizeCall() {
+        guard callOpen else { return }
+        callMinimized = true
+        callPresented = false
+    }
+
+    func restoreCall() {
+        guard callOpen else { return }
+        callMinimized = false
+        callPresented = true
     }
 
     func markCurrentCall(_ status: String) async {

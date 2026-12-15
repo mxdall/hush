@@ -767,7 +767,7 @@ struct CallView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: 0x14141A), Color(hex: 0x0A0A0C)],
+                colors: [Color(hex: 0x0B0B0E), Color(hex: 0x040405)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -985,7 +985,8 @@ struct IncomingCallSheet: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .background(HushTheme.panel)
+        .background(HushTheme.glass)
+        .overlay(alignment: .top) { Rectangle().fill(HushTheme.glassStroke).frame(height: 1) }
     }
 }
 
@@ -1046,8 +1047,8 @@ struct MiniCallBar: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HushTheme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HushTheme.glass))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 16, x: 0, y: 8)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .offset(x: offset.width + drag.width, y: offset.height + drag.height)

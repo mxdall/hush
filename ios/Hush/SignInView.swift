@@ -250,12 +250,24 @@ private struct FieldBox: ViewModifier {
             .frame(height: 50)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(focused ? HushTheme.panel2 : HushTheme.panel)
+                    .fill(HushTheme.glass)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(focused ? Color.white.opacity(0.26) : HushTheme.line, lineWidth: 1)
+                    .stroke(focused ? Color.white.opacity(0.26) : HushTheme.glassStroke, lineWidth: 1)
             )
+            .overlay(alignment: .top) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [HushTheme.innerLight, .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(height: 1)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

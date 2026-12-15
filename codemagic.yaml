@@ -77,15 +77,24 @@ workflows:
           mkdir -p preview
           shoot () {
             NAME="$1"; shift
-            xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
-            sleep 1
-            xcrun simctl launch --console-pty "$DEVICE" com.mxdall.hush "$@" > "/tmp/app-$NAME.log" 2>&1 &
-            sleep 25
-            xcrun simctl io "$DEVICE" screenshot "preview/$NAME.png"
+            for attempt in 1 2 3; do
+              xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
+              sleep 1
+              xcrun simctl launch --console-pty "$DEVICE" com.mxdall.hush "$@" > "/tmp/app-$NAME.log" 2>&1 &
+              sleep 25
+              xcrun simctl io "$DEVICE" screenshot "preview/$NAME.png"
+              SIZE=$(stat -f%z "preview/$NAME.png" 2>/dev/null || echo 0)
+              echo "attempt $attempt for $NAME: $SIZE bytes"
+              if [ "$SIZE" -gt 60000 ] && [ "$SIZE" -lt 2000000 ]; then break; fi
+              sleep 5
+            done
             echo "----- console output for $NAME -----"
             tail -40 "/tmp/app-$NAME.log" 2>/dev/null || true
+            echo "----- crash reports -----"
+            ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
             xcrun simctl spawn "$DEVICE" log show --style compact --last 40s --predicate 'process == "Hush"' 2>/dev/null | tail -40 || true
           }
+
           shoot chats -hushDemo
           shoot chat -hushDemoChat
           shoot friends -hushDemo -hushTab=friends

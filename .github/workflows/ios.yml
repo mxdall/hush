@@ -156,7 +156,10 @@ jobs:
       fail-fast: false
       matrix:
         # one runner: three macOS machines per push kept sitting in the queue
-        runner: [macos-15-intel]
+        # macos-15-intel sat in the queue for twenty minutes at a time and then
+        # got cancelled without ever being handed a machine; macos-14 is the
+        # label that actually gets scheduled
+        runner: [macos-14]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

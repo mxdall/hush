@@ -166,6 +166,16 @@ struct ChatView: View {
                             .padding(.top, gap ? 9 : 0)
                             .contextMenu { bubbleMenu(message) }
                             .id(message.id)
+                            if session.failedIds.contains(message.id) {
+                                Text("Failed · tap to retry")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(HushTheme.danger)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(.trailing, 10)
+                                    .onTapGesture {
+                                        Task { await session.retrySend(message.id) }
+                                    }
+                            }
                             }
                         case .seen(let key):
                             Text("Seen")

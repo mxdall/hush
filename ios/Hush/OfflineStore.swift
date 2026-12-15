@@ -18,6 +18,9 @@ struct PendingSend: Codable, Hashable {
     var body: String
     var replyTo: String?
     var createdAt: String
+    /// Set when the write came back refused rather than unreachable, so the
+    /// bubble stays on screen marked failed and a tap retries it.
+    var failed: Bool? = nil
 }
 
 enum OfflineStore {

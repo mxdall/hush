@@ -63,6 +63,7 @@ final class Session: ObservableObject {
     @Published var effect: String?
     /// Ids of messages waiting for a connection.
     @Published var pendingIds: Set<String> = []
+    @Published var failedIds: Set<String> = []
     @Published var incomingCall: CallRow?
     @Published var incomingGroupCall: GroupCallRow?
     @Published var activeGroupCall: GroupCallRow?
@@ -803,7 +804,52 @@ final class Session: ObservableObject {
             offline = true
             saveOffline()
         } catch {
-            self.error = error.localizedDescription
+            /* refused, not unreachable: keep his words on screen marked failed
+               rather than losing the message, and let a tap retry it */
+            let failed = PendingSend(
+                id: "tmp-" + UUID().uuidString.lowercased(),
+                peer: peer,
+                body: body,
+                replyTo: reply,
+                createdAt: ISO8601DateFormatter().string(from: Date()),
+                failed: true
+            )
+            pendingSends.append(failed)
+            failedIds.insert(failed.id)
+            if openPeer == peer {
+                let local = Message(
+                    id: failed.id,
+                    sender: uid,
+                    recipient: peer,
+                    body: body,
+                    created_at: failed.createdAt,
+                    reply_to: reply
+                )
+                chatMessages.append(local)
+            }
+            replyTo = nil
+            self.error = "Message did not send. Tap it to try again."
+        }
+    }
+
+    /// Sends a failed message again, exactly as it was written.
+    func retrySend(_ id: String) async {
+        guard let index = pendingSends.firstIndex(where: { $0.id == id }), let uid = me?.id else { return }
+        let item = pendingSends[index]
+        failedIds.remove(id)
+        do {
+            let t = try await token()
+            let m = try await API.shared.sendMessage(me: uid, peer: item.peer, body: item.body, replyTo: item.replyTo, token: t)
+            pendingSends.remove(at: index)
+            if openPeer == item.peer {
+                chatMessages.removeAll { $0.id == id }
+                if !chatMessages.contains(where: { $0.id == m.id }) { chatMessages.append(m) }
+            }
+            lastByPeer[item.peer] = m
+            error = nil
+        } catch {
+            failedIds.insert(id)
+            self.error = "Still could not send."
         }
     }
 

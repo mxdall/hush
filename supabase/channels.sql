@@ -46,12 +46,17 @@ create trigger groups_make_general after insert on groups for each row execute f
 
 -- a message must belong to a channel of its own group, so a client cannot post
 -- into another group's channel by guessing an id
+-- The fallback is the group's first channel by position, never a channel found
+-- by name: both clients insert with no channel_id, and channel_rename lets the
+-- name change, so a name lookup would take every insert down with it.
 create or replace function guard_channel_belongs()
 returns trigger language plpgsql security definer set search_path = public, extensions as $$
 declare ok boolean;
 begin
   if new.channel_id is null then
-    select id into new.channel_id from group_channels where group_id = new.group_id and name = 'general' limit 1;
+    select id into new.channel_id from group_channels
+     where group_id = new.group_id
+     order by position, name limit 1;
   end if;
   select exists(select 1 from group_channels c where c.id = new.channel_id and c.group_id = new.group_id) into ok;
   if not ok then
@@ -109,9 +114,12 @@ begin
   return true;
 end $$;
 
+-- Deleting a channel used to take its whole history with it: the foreign key on
+-- group_messages.channel_id cascades. Messages are moved to the group's first
+-- remaining channel first, so a delete never destroys anything anyone wrote.
 create or replace function channel_delete(p_channel uuid)
 returns boolean language plpgsql security definer set search_path = public, extensions as $$
-declare gid uuid; n int;
+declare gid uuid; n int; keep uuid;
 begin
   select group_id into gid from group_channels where id = p_channel;
   if gid is null then raise exception 'No such channel.'; end if;
@@ -120,6 +128,13 @@ begin
   end if;
   select count(*) into n from group_channels where group_id = gid;
   if n <= 1 then raise exception 'A group needs at least one channel.'; end if;
+
+  select id into keep from group_channels
+   where group_id = gid and id <> p_channel
+   order by position, name limit 1;
+  if keep is null then raise exception 'A group needs at least one channel.'; end if;
+
+  update group_messages set channel_id = keep where channel_id = p_channel;
   delete from group_channels where id = p_channel;
   return true;
 end $$;

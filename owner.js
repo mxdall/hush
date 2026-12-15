@@ -154,6 +154,8 @@ async function render() {
     else if (S.tab === 'growth') html = await tabGrowth();
     else if (S.tab === 'safety') html = await tabSafety();
     else if (S.tab === 'platforms') html = await tabPlatforms();
+    else if (S.tab === 'console') html = await tabConsole();
+    else if (S.tab === 'fun') html = funTab();
     else if (S.tab === 'system') html = await tabSystem();
     else html = await tabAudit();
   } catch (e) {
@@ -1151,6 +1153,169 @@ document.addEventListener('click', async (e) => {
       return;
     }
 
+
+    if (act === 'cmhide') { await call('owner_comment_hide', { p_session: S.session, p_id: hit.dataset.id, p_on: hit.dataset.on === '1' }); await render(); flash('Comment updated.'); return; }
+    if (act === 'cmdel') { await call('owner_comment_delete', { p_session: S.session, p_id: hit.dataset.id }); await render(); flash('Comment deleted.'); return; }
+    if (act === 'cmoff') {
+      const uid = await resolvePeer(null, '#op-cm-user');
+      if (!uid) { flash('No such username.', 'bad'); await render(); return; }
+      await call('owner_comments_off', { p_session: S.session, p_user: uid, p_days: 7, p_reason: 'from the panel' });
+      await render(); flash('Commenting off for 7 days.'); return;
+    }
+    if (act === 'tpladd') {
+      const label = ($('#op-tpl-label').value || '').trim();
+      const body = ($('#op-tpl-body').value || '').trim();
+      if (!label || !body) { flash('Need a label and text.', 'bad'); await render(); return; }
+      await call('owner_template_add', { p_session: S.session, p_label: label, p_body: body });
+      await render(); flash('Reply saved.'); return;
+    }
+    if (act === 'tpldel') { await call('owner_template_del', { p_session: S.session, p_id: hit.dataset.id }); await render(); flash('Reply deleted.'); return; }
+    if (act === 'schedmsg') {
+      const uid = await resolvePeer(null, '#op-sm-user');
+      const at = $('#op-sm-at').value;
+      const body = ($('#op-sm-body').value || '').trim();
+      if (!uid || !at || !body) { flash('Need a person, a time and text.', 'bad'); await render(); return; }
+      await call('owner_sched_msg', { p_session: S.session, p_user: uid, p_body: body, p_at: new Date(at).toISOString() });
+      await render(); flash('Message scheduled.'); return;
+    }
+    if (act === 'schmsgcancel') { await call('owner_sched_msg_cancel', { p_session: S.session, p_id: hit.dataset.id }); await render(); flash('Cancelled.'); return; }
+    if (act === 'setrate') {
+      const uid = await resolvePeer(null, '#op-rate-user');
+      const n = Number($('#op-rate-n').value || 20);
+      if (!uid) { flash('No such username.', 'bad'); await render(); return; }
+      await call('owner_set_rate', { p_session: S.session, p_user: uid, p_per_minute: n });
+      await render(); flash('Limit set to ' + n + ' a minute.'); return;
+    }
+    if (act === 'blockip') {
+      const ip = ($('#op-ip').value || '').trim();
+      if (!ip) { flash('Type an address.', 'bad'); await render(); return; }
+      const n = await call('owner_block_ip', { p_session: S.session, p_ip: ip, p_reason: ($('#op-ip-why').value || '').trim() || null });
+      await render(); flash('Blocked ' + ip + ', signed out ' + num(n) + ' sessions.'); return;
+    }
+    if (act === 'unblockip') { await call('owner_unblock_ip', { p_session: S.session, p_ip: hit.dataset.ip }); await render(); flash('Unblocked.'); return; }
+    if (act === 'setword') {
+      const w = ($('#op-w-word').value || '').trim();
+      if (!w) { flash('Type a word.', 'bad'); await render(); return; }
+      await call('owner_set_word', { p_session: S.session, p_word: w, p_severity: $('#op-w-sev').value, p_action: null });
+      await render(); flash('Saved ' + w + '.'); return;
+    }
+    if (act === 'setthresh') {
+      await call('owner_set_setting', { p_session: S.session, p_key: 'strikes_auto_ban', p_value: ($('#op-thresh').value || '3').trim() });
+      await render(); flash('Threshold saved.'); return;
+    }
+    if (act === 'bulkgo') {
+      const raw = ($('#op-bulk-ids').value || '').split(/[\s,]+/).filter(Boolean);
+      const ids = [];
+      for (const r of raw) {
+        const id = await resolvePeer(r, null) || (raw.length === 1 ? await resolvePeer(null, '#op-bulk-ids') : null);
+        if (id) ids.push(id);
+      }
+      if (!ids.length) { say('#op-bulk-msg', 'No accounts matched.', 'bad'); return; }
+      const action = $('#op-bulk-act').value;
+      const val = ($('#op-bulk-val').value || '').trim() || null;
+      const n = await call('owner_bulk', { p_session: S.session, p_action: action, p_ids: ids, p_value: val });
+      say('#op-bulk-msg', action + ' applied to ' + num(n) + ' accounts.', 'good');
+      return;
+    }
+    if (act === 'csv') {
+      const table = $('#op-csv-table').value;
+      const out = await call('owner_csv', { p_session: S.session, p_table: table });
+      const blob = new Blob([out], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hush-' + table + '.json.csv';
+      a.click();
+      flash('Downloaded ' + table + '.');
+      return;
+    }
+    if (act === 'runquery') {
+      const q = ($('#op-sql').value || '').trim();
+      const box = $('#op-sql-out');
+      if (!q) { if (box) box.innerHTML = '<div class="op-msg is-bad">Type a select.</div>'; return; }
+      try {
+        const rows = await call('owner_query', { p_session: S.session, p_sql: q, p_limit: 50 });
+        const keys = rows.length ? Object.keys(rows[0]) : [];
+        box.innerHTML = '<div class="op-note">' + rows.length + ' rows</div><div class="op-card is-flat" style="overflow-x:auto">'
+          + '<table style="width:100%;border-collapse:collapse;font-size:11.5px">'
+          + '<tr>' + keys.map((k) => '<th style="text-align:left;padding:4px;color:#8b8b93">' + esc(k) + '</th>').join('') + '</tr>'
+          + rows.slice(0, 50).map((r) => '<tr>' + keys.map((k) => '<td style="padding:4px;border-top:1px solid rgba(255,255,255,.06)">' + esc(String(r[k]).slice(0, 40)) + '</td>').join('') + '</tr>').join('')
+          + '</table></div>';
+      } catch (err) {
+        box.innerHTML = '<div class="op-msg is-bad">' + esc(err.message) + '</div>';
+      }
+      return;
+    }
+    if (act === 'backup') {
+      const table = $('#op-bk-table').value;
+      const rows = await call('owner_backup', { p_session: S.session, p_table: table });
+      downloadJson(rows, 'hush-backup-' + table + '.json');
+      say('#op-bk-msg', 'Backed up ' + (rows.length || 0) + ' rows of ' + table + '.', 'good');
+      return;
+    }
+    if (act === 'ping') {
+      const box = $('#op-ping');
+      const r = await call('owner_ping', { p_session: S.session });
+      if (box) box.innerHTML = '<div class="op-kv"><span>database</span><b>' + r.db_ms + ' ms</b></div>'
+        + '<div class="op-kv"><span>storage</span><b>' + r.storage_ms + ' ms</b></div>'
+        + '<div class="op-kv"><span>objects</span><b>' + num(r.storage_objects) + '</b></div>';
+      return;
+    }
+
+    if (act === 'dice') { funSay('<div class="op-t" style="font-size:26px">🎲 d20: ' + (1 + Math.floor(Math.random() * 20)) + ' · d6: ' + (1 + Math.floor(Math.random() * 6)) + '</div>'); return; }
+    if (act === 'randomuser') {
+      const list = await call('owner_users', { p_session: S.session, p_limit: 100 });
+      if (!list.length) { funSay('Nobody here.'); return; }
+      const p = list[Math.floor(Math.random() * list.length)];
+      funSay('<div class="op-t" style="font-size:18px">@' + esc(p.username || p.id) + '</div><div class="op-s">' + num(p.sent) + ' messages sent</div>');
+      return;
+    }
+    if (act === 'eightball') { funSay('<div class="op-t" style="font-size:18px">🎱 ' + esc(ANSWERS[Math.floor(Math.random() * ANSWERS.length)]) + '</div>'); return; }
+    if (act === 'quote') {
+      const q = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+      funSay('<div class="op-t">' + esc(q) + '</div><div class="op-s">Copy it into Broadcast.</div>');
+      return;
+    }
+    if (act === 'countdown') {
+      let n = 10;
+      funSay('<div class="op-t" style="font-size:26px">10</div>');
+      const iv = setInterval(() => {
+        n -= 1;
+        funSay('<div class="op-t" style="font-size:26px">' + n + '</div>');
+        if (n <= 0) { clearInterval(iv); funSay('<div class="op-t" style="font-size:22px">Time.</div>'); }
+      }, 1000);
+      return;
+    }
+    if (act === 'beep') {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.frequency.value = 660; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.15, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        o.start(); o.stop(ctx.currentTime + 0.36);
+        funSay('Beeped.');
+      } catch (e) { funSay('This browser will not play a sound.'); }
+      return;
+    }
+    if (act === 'confetti') { confetti(); funSay('Confetti.'); return; }
+    if (act === 'fakeload') {
+      funSay('<div style="height:10px;background:#1d1d24;border-radius:6px;overflow:hidden"><div id="op-bar" style="height:100%;width:0;background:var(--accent);transition:width 1.4s"></div></div>');
+      requestAnimationFrame(() => { const b = $('#op-bar'); if (b) b.style.width = '100%'; });
+      return;
+    }
+    if (act === 'theme') {
+      const list = ['#ffb86b', '#43d98a', '#8ecae6'];
+      S.themeIx = ((S.themeIx || 0) + 1) % list.length;
+      document.documentElement.style.setProperty('--accent', list[S.themeIx]);
+      funSay('Accent is now ' + list[S.themeIx] + '.');
+      return;
+    }
+    if (act === 'ticker') {
+      const st = await call('owner_stats', { p_session: S.session });
+      funSay('<div class="op-t" style="font-size:22px">' + num(st.online) + ' online</div><div class="op-s">' + num(st.messages_24h) + ' messages today</div>');
+      return;
+    }
+
     if (act === 'warn') {
       const user = hit.dataset.user;
       const reason = ($('#op-warn-reason').value || '').trim();
@@ -1303,6 +1468,15 @@ document.addEventListener('input', (e) => {
   }
   if (t.id === 'op-word') S.word = t.value;
   if (t.id === 'op-msgq') S.msgq = t.value;
+  if (t.id === 'op-find') {
+    const q = t.value.trim().toLowerCase();
+    const box = $('#op-find-out');
+    if (box) {
+      const hits = DIRECTORY.filter((d) => !q || (d[0] + ' ' + d[2]).toLowerCase().includes(q));
+      box.innerHTML = hits.length ? hits.map((d) => '<button class="op-chip" data-act="tab" data-tab="' + d[1] + '">' + esc(d[0]) + '</button>').join(' ')
+        : '<div class="op-empty">Nothing by that name.</div>';
+    }
+  }
   if (t.id === 'op-search') {
     S.search = t.value.trim();
     clearTimeout(window.__opSearch);
@@ -1352,3 +1526,212 @@ document.addEventListener('keydown', (e) => {
   }
   $('#op-pass').focus();
 })();
+
+/* ---------------------------------------------------------------- console
+   Every backend added in the fourth pass, as real controls. Nothing here is
+   decorative: each button calls a function that exists and is granted. */
+
+const DIRECTORY = [
+  ['Numbers', 'numbers', 'accounts, messages, growth, health'],
+  ['People', 'people', 'find a person, roles, ban, notes, chat'],
+  ['Roles', 'roles', '35 roles and who holds them'],
+  ['Moderation', 'moderation', 'reports, message search, blocked words'],
+  ['Content', 'content', 'announcements, stories, clips, groups'],
+  ['Growth', 'growth', 'invite codes, reach'],
+  ['Safety', 'safety', 'switches, lockdown, security log, errors'],
+  ['Platforms', 'platforms', 'versions, maintenance, export'],
+  ['Console', 'console', 'comments, replies, schedules, limits, notes, bulk, csv, query, backup'],
+  ['Fun', 'fun', 'toys, harmless'],
+  ['System', 'system', 'tables, slow queries, busiest, silent, handles'],
+  ['Audit', 'audit', 'every action taken']
+];
+
+async function tabConsole() {
+  const [cm, tpl, sch, rates, ips, words, st] = await Promise.all([
+    call('owner_comments', { p_session: S.session, p_limit: 20 }),
+    call('owner_templates', { p_session: S.session }),
+    call('owner_sched_msgs', { p_session: S.session }),
+    call('owner_rates', { p_session: S.session }),
+    call('owner_blocked_ips', { p_session: S.session }),
+    call('owner_words', { p_session: S.session }),
+    call('owner_settings', { p_session: S.session })
+  ]);
+
+  const commentRows = cm.length ? cm.map((c) => `
+    <div class="op-row"><div class="op-grow"><div class="op-t">${esc(String(c.body || '').slice(0, 60))}</div>
+    <div class="op-s">@${esc(c.username || '?')} on ${esc(String(c.caption || c.video_id || '').slice(0, 26))} · ${when(c.at)}${c.hidden ? ' · hidden' : ''}</div></div>
+    <div class="op-acts"><button class="op-btn" data-act="cmhide" data-id="${c.id}" data-on="${c.hidden ? '0' : '1'}">${c.hidden ? 'Show' : 'Hide'}</button>
+    <button class="op-btn is-danger" data-act="cmdel" data-id="${c.id}">Delete</button></div></div>`).join('') : '<div class="op-empty">No comments yet.</div>';
+
+  const tplRows = tpl.length ? tpl.map((t) => `<div class="op-row"><div class="op-grow"><div class="op-t">${esc(t.label)}</div><div class="op-s">${esc(String(t.body).slice(0, 70))}</div></div>
+    <div class="op-acts"><button class="op-btn is-danger" data-act="tpldel" data-id="${t.id}">Delete</button></div></div>`).join('') : '<div class="op-empty">No saved replies.</div>';
+
+  const schRows = sch.length ? sch.map((x) => `<div class="op-row"><div class="op-grow"><div class="op-t">${esc(String(x.body).slice(0, 50))}</div>
+    <div class="op-s">to @${esc(x.username || '?')} · ${new Date(x.at).toLocaleString()}</div></div>
+    <div class="op-acts">${x.done ? '' : `<button class="op-btn is-danger" data-act="schmsgcancel" data-id="${x.id}">Cancel</button>`}</div></div>`).join('') : '<div class="op-empty">Nothing scheduled.</div>';
+
+  const rateRows = rates.length ? rates.map((r) => `<div class="op-kv"><span>@${esc(r.username || r.user_id)}</span><b>${r.per_minute} / minute</b></div>`).join('') : '<div class="op-empty">No per-account limits.</div>';
+  const ipRows = ips.length ? ips.map((i) => `<div class="op-row"><div class="op-grow"><div class="op-t">${esc(i.ip)}</div><div class="op-s">${esc(i.reason || '')} · ${when(i.at)}</div></div>
+    <div class="op-acts"><button class="op-btn" data-act="unblockip" data-ip="${esc(i.ip)}">Unblock</button></div></div>`).join('') : '<div class="op-empty">No addresses blocked.</div>';
+  const wordRows = words.length ? words.map((w) => `<div class="op-kv"><span>${esc(w.word)}</span><b>${esc(w.severity || 'block')}${w.auto_action ? ' · ' + esc(w.auto_action) : ''}</b></div>`).join('') : '<div class="op-empty">No words.</div>';
+
+  return `
+  <div class="op-kicker">Find a tool</div>
+  <div class="op-card">
+    <input class="op-input" id="op-find" placeholder="type a word: comments, invite, ban, query…" />
+    <div id="op-find-out" style="margin-top:10px"></div>
+  </div>
+
+  <div class="op-kicker">Comments</div>
+  <div class="op-card">${commentRows}
+    <div class="op-two" style="margin-top:10px">
+      <input class="op-input" id="op-cm-user" placeholder="username" />
+      <button class="op-btn" data-act="cmoff">Turn commenting off</button>
+    </div>
+  </div>
+
+  <div class="op-kicker">Saved replies</div>
+  <div class="op-card">
+    <div class="op-field"><label>Label</label><input class="op-input" id="op-tpl-label" placeholder="welcome" /></div>
+    <div class="op-field"><label>Text</label><textarea class="op-text" id="op-tpl-body" placeholder="the reply"></textarea></div>
+    <button class="op-btn is-go op-btn-wide" data-act="tpladd">Save the reply</button>
+    <div style="margin-top:12px">${tplRows}</div>
+  </div>
+
+  <div class="op-kicker">Scheduled messages</div>
+  <div class="op-card">
+    <div class="op-field"><label>To (username)</label><input class="op-input" id="op-sm-user" placeholder="nour" /></div>
+    <div class="op-field"><label>When</label><input class="op-input" id="op-sm-at" type="datetime-local" /></div>
+    <div class="op-field"><label>Text</label><textarea class="op-text" id="op-sm-body" placeholder="what they get"></textarea></div>
+    <button class="op-btn is-go op-btn-wide" data-act="schedmsg">Schedule it</button>
+    <div style="margin-top:12px">${schRows}</div>
+  </div>
+
+  <div class="op-kicker">Rate limits</div>
+  <div class="op-card">
+    <div class="op-two">
+      <input class="op-input" id="op-rate-user" placeholder="username" />
+      <input class="op-input" id="op-rate-n" inputmode="numeric" placeholder="per minute" value="20" />
+    </div>
+    <button class="op-btn op-btn-wide" style="margin-top:10px" data-act="setrate">Set the limit</button>
+    <div style="margin-top:12px">${rateRows}</div>
+  </div>
+
+  <div class="op-kicker">Addresses</div>
+  <div class="op-card">
+    <div class="op-two">
+      <input class="op-input" id="op-ip" placeholder="203.0.113.9" />
+      <input class="op-input" id="op-ip-why" placeholder="reason" />
+    </div>
+    <button class="op-btn is-danger op-btn-wide" style="margin-top:10px" data-act="blockip">Block and sign out</button>
+    <div style="margin-top:12px">${ipRows}</div>
+  </div>
+
+  <div class="op-kicker">Words with severity</div>
+  <div class="op-card">
+    <div class="op-two">
+      <input class="op-input" id="op-w-word" placeholder="word" />
+      <select class="op-input" id="op-w-sev"><option value="block">block</option><option value="warn">warn</option><option value="flag">flag</option></select>
+    </div>
+    <button class="op-btn is-go op-btn-wide" style="margin-top:10px" data-act="setword">Add or update</button>
+    <div style="margin-top:12px">${wordRows}</div>
+  </div>
+
+  <div class="op-kicker">Thresholds</div>
+  <div class="op-card">
+    <div class="op-note">Warnings before an account is suspended automatically. Currently ${esc(st.strikes_auto_ban || '3')}.</div>
+    <input class="op-input" id="op-thresh" inputmode="numeric" value="${esc(st.strikes_auto_ban || '3')}" />
+    <button class="op-btn op-btn-wide" style="margin-top:10px" data-act="setthresh">Save threshold</button>
+  </div>
+
+  <div class="op-kicker">Bulk</div>
+  <div class="op-card">
+    <div class="op-note">Paste usernames or ids, one per line.</div>
+    <textarea class="op-text" id="op-bulk-ids" placeholder="nour&#10;qaweb1"></textarea>
+    <div class="op-two" style="margin-top:10px">
+      <select class="op-input" id="op-bulk-act"><option value="notify">notice</option><option value="ban">suspend</option><option value="unban">unsuspend</option><option value="verify">verify</option><option value="role">give a role</option></select>
+      <input class="op-input" id="op-bulk-val" placeholder="text or role" />
+    </div>
+    <button class="op-btn is-go op-btn-wide" style="margin-top:10px" data-act="bulkgo">Run on all of them</button>
+    <div class="op-msg" id="op-bulk-msg"></div>
+  </div>
+
+  <div class="op-kicker">CSV, query, backup</div>
+  <div class="op-card">
+    <div class="op-two">
+      <select class="op-input" id="op-csv-table"><option>profiles</option><option>messages</option><option>videos</option><option>stories</option><option>groups</option><option>comments</option><option>reports</option><option>invite_codes</option><option>owner_audit</option></select>
+      <button class="op-btn" data-act="csv">Download CSV</button>
+    </div>
+    <div class="op-field" style="margin-top:10px"><label>Read-only query</label><textarea class="op-text" id="op-sql" placeholder="select count(*) from messages"></textarea></div>
+    <button class="op-btn op-btn-wide" data-act="runquery">Run it</button>
+    <div id="op-sql-out" style="margin-top:10px"></div>
+    <div class="op-two" style="margin-top:12px">
+      <select class="op-input" id="op-bk-table"><option>feature_flags</option><option>app_config</option><option>owner_settings</option><option>roles</option><option>invite_codes</option></select>
+      <button class="op-btn" data-act="backup">Back up</button>
+    </div>
+    <div class="op-msg" id="op-bk-msg"></div>
+  </div>
+
+  <div class="op-kicker">Health check</div>
+  <div class="op-card">
+    <button class="op-btn op-btn-wide" data-act="ping">Ping the database and storage</button>
+    <div id="op-ping" style="margin-top:10px"></div>
+  </div>`;
+}
+
+/* ---------------------------------------------------------------- fun
+   Harmless toys. None of them writes to the database. */
+
+const QUOTES = [
+  'Small app, quiet rooms, good company.',
+  'Ship it, then listen.',
+  'The best notification is no notification.',
+  'Slow is smooth, smooth is fast.',
+  'Nobody reads the changelog. Everybody notices the bug.'
+];
+const ANSWERS = ['Yes', 'No', 'Ask again after coffee', 'Definitely', 'Not today', 'Ship it and see', 'Read the logs first'];
+
+function funTab() {
+  return `
+  <div class="op-kicker">Toys</div>
+  <div class="op-card">
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Database dice</div><div class="op-s">rolls a d20 and a d6</div></div>
+      <button class="op-btn" data-act="dice">Roll</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Random person</div><div class="op-s">picks one account at random</div></div>
+      <button class="op-btn" data-act="randomuser">Pick</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Magic 8-ball</div><div class="op-s">for feature decisions</div></div>
+      <button class="op-btn" data-act="eightball">Shake</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Quote for an announcement</div><div class="op-s">fills the broadcast box</div></div>
+      <button class="op-btn" data-act="quote">Draw one</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Countdown</div><div class="op-s">ten second timer</div></div>
+      <button class="op-btn" data-act="countdown">Start</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Sound test</div><div class="op-s">a short beep</div></div>
+      <button class="op-btn" data-act="beep">Beep</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Confetti</div><div class="op-s">harmless</div></div>
+      <button class="op-btn" data-act="confetti">Throw</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Fake loading bar</div><div class="op-s">purely decorative</div></div>
+      <button class="op-btn" data-act="fakeload">Load</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Panel theme</div><div class="op-s">amber, mint or ice</div></div>
+      <button class="op-btn" data-act="theme">Switch</button></div>
+    <div class="op-switch"><div class="op-grow"><div class="op-t">Online ticker</div><div class="op-s">how many are here right now</div></div>
+      <button class="op-btn" data-act="ticker">Check</button></div>
+  </div>
+  <div class="op-card" id="op-fun-out"><div class="op-empty">Press something.</div></div>`;
+}
+
+function funSay(html) { const el = $('#op-fun-out'); if (el) el.innerHTML = html; }
+
+function confetti() {
+  for (let i = 0; i < 40; i++) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;z-index:9999;width:8px;height:8px;border-radius:2px;pointer-events:none;'
+      + 'left:' + Math.random() * 100 + 'vw;top:-10px;background:' + ['#ffb86b', '#43d98a', '#8ecae6', '#c792ea', '#ff6b6b'][i % 5]
+      + ';transition:transform 1.6s ease-in, opacity 1.6s';
+    document.body.appendChild(d);
+    requestAnimationFrame(() => {
+      d.style.transform = 'translateY(' + (60 + Math.random() * 40) + 'vh) rotate(' + Math.random() * 720 + 'deg)';
+      d.style.opacity = '0';
+    });
+    setTimeout(() => d.remove(), 1800);
+  }
+}

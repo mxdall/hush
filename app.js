@@ -1999,7 +1999,7 @@ async function sendMessage() {
   if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
   if (node) {
     const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
-    if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); }
+    if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); node.classList.add('is-sent'); }
   }
   if (S.effect) { S.effect = null; paintEffectBtn(); }
   sendFeedback();

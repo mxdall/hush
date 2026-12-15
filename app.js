@@ -4108,6 +4108,7 @@ async function sendGroupMessage(body) {
 
 /* --- channels: a group's rooms, the Discord idea in Hush's shape --- */
 const CH_PIN_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s6-5.4 6-10a6 6 0 1 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="11" r="2"/></svg>';
+const CH_TICK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 7"/></svg>';
 const CH_LOCK_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
 function channelsOf(gid) { return S.groupChannels.get(gid) || []; }
 
@@ -4213,6 +4214,49 @@ function openGroupPinsSheet() {
   });
 }
 
+/* Who may use a channel. The server rule is "no rows means everyone"; once a
+   channel names roles, only those roles get in. So this is a list of roles to
+   tick, and nothing ticked means the channel is open to the whole group. */
+async function openChannelLockSheet(channelId, name) {
+  const [{ data: catalog }, { data: current }] = await Promise.all([
+    db.rpc('roles_catalog'),
+    db.rpc('channel_perms', { p_channel: channelId })
+  ]);
+  const rows = Array.isArray(catalog) ? catalog : [];
+  const allowed = new Set((Array.isArray(current) ? current : []).filter((r) => r.can_read).map((r) => r.role));
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  const paint = () => {
+    el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Who can use #' + esc(name) + '</p>'
+      + '<p class="ch-empty">' + (allowed.size
+        ? 'Only these roles get in. Everyone else cannot read or post here.'
+        : 'Nobody ticked: everyone in this group can read and post here.') + '</p>'
+      + rows.map((r) => '<button class="sheet-opt ch-pick' + (allowed.has(r.key) ? ' is-on' : '') + '" type="button" data-role="' + esc(r.key) + '">'
+        + '<span class="ch-name">' + esc(r.label) + '</span>'
+        + (allowed.has(r.key) ? '<span class="ch-tick" aria-hidden="true">' + CH_TICK_SVG + '</span>' : '') + '</button>').join('')
+      + '<button class="sheet-opt sheet-cancel" type="button" data-ch-cancel="1">Done</button></div>';
+  };
+  paint();
+  document.body.appendChild(el);
+  el.addEventListener('click', async (ev) => {
+    if (ev.target === el || ev.target.closest('[data-ch-cancel]')) {
+      el.remove();
+      await reloadChannels();
+      return;
+    }
+    const b = ev.target.closest('[data-role]');
+    if (!b) return;
+    const role = b.getAttribute('data-role');
+    const on = !allowed.has(role);
+    const res = on
+      ? await db.rpc('channel_perm_set', { p_channel: channelId, p_role: role, p_can_read: true, p_can_post: true })
+      : await db.rpc('channel_perm_clear', { p_channel: channelId, p_role: role });
+    if (res.error) { console.warn('hush: lock', res.error); toast(res.error.message || 'Could not change that.'); return; }
+    if (on) allowed.add(role); else allowed.delete(role);
+    paint();
+  });
+}
+
 function confirmSheet(title, note, onYes) {
   const el = document.createElement('div');
   el.className = 'sheet';
@@ -4267,6 +4311,7 @@ function openChannelSheet() {
     + list.map((c) => '<div class="ch-row"><button class="sheet-opt ch-pick" type="button" data-ch-open="' + esc(c.id) + '">'
       + (c.locked ? CH_LOCK_SVG + ' ' : '# ') + esc(c.name) + '</button>'
       + '<button class="ch-mini" type="button" data-ch-rename="' + esc(c.id) + '">Rename</button>'
+      + '<button class="ch-mini" type="button" data-ch-lock="' + esc(c.id) + '">Who</button>'
       + (list.length > 1 ? '<button class="ch-mini" type="button" data-ch-del="' + esc(c.id) + '">Delete</button>' : '')
       + '</div>').join('')
     + '<button class="sheet-opt" type="button" data-ch-new="1">+ New channel</button>'
@@ -4286,6 +4331,14 @@ function openChannelSheet() {
     }
     const open = ev.target.closest('[data-ch-open]');
     if (open) { const id = open.getAttribute('data-ch-open'); el.remove(); await switchChannel(id); return; }
+    const lock = ev.target.closest('[data-ch-lock]');
+    if (lock) {
+      const id = lock.getAttribute('data-ch-lock');
+      const c = list.find((x) => x.id === id);
+      el.remove();
+      openChannelLockSheet(id, c ? c.name : '');
+      return;
+    }
     const ren = ev.target.closest('[data-ch-rename]');
     if (ren) {
       const id = ren.getAttribute('data-ch-rename');

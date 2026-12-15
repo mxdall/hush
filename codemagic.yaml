@@ -3,6 +3,8 @@ workflows:
     name: Hush unsigned IPA
     max_build_duration: 60
     environment:
+      groups:
+        - github
       xcode: latest
       vars:
         TARGET: Hush

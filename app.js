@@ -726,6 +726,11 @@ async function loadMe() {
         .select().single();
       if (ins.error) throw ins.error;
       data = ins.data;
+      /* a Google sign-in with no Hush account behind it: say so once, before
+         he wonders where his chats went */
+      if (realEmail) {
+        try { localStorage.setItem('hush.freshGoogle', realEmail); } catch {}
+      }
     }
   }
   S.me = data;
@@ -1134,6 +1139,18 @@ async function linkGoogle() {
   if (hasGoogleIdentity()) { toast('Google is already connected to this account.'); return; }
   if (!db.auth.linkIdentity) { toast('This browser cannot link Google.'); return; }
   try {
+    /* remember the session we are leaving with: if the Google account turns
+       out to belong to someone else, we put this one back */
+    const cur = await db.auth.getSession();
+    const sess = cur && cur.data ? cur.data.session : null;
+    if (sess) {
+      localStorage.setItem('hush.oauthBefore', JSON.stringify({
+        id: sess.user.id,
+        access_token: sess.access_token,
+        refresh_token: sess.refresh_token
+      }));
+      localStorage.setItem('hush.linking', '1');
+    }
     const { error } = await db.auth.linkIdentity({
       provider: 'google',
       options: { redirectTo: location.origin + location.pathname + '?from=oauth' }
@@ -4302,14 +4319,47 @@ function lockZoom() {
 
 /* ---------------- boot ---------------- */
 /* Google and Apple sign-in come back with the session in the URL hash */
+/* Supabase hands the session back in the URL fragment. Two rules here:
+   a provider error must be shown, not swallowed, and a session that belongs to
+   a different user must never replace the one that was already signed in -
+   that is how an account looks like it broke. */
 async function consumeOAuthHash() {
   const h = location.hash || '';
-  if (h.indexOf('access_token=') === -1) return;
+  if (!h || h.length < 2) return;
   const p = new URLSearchParams(h.replace(/^#/, ''));
+  const describe = p.get('error_description') || p.get('error') || '';
+
+  /* what the user was signed in as before this round trip, if anything */
+  let before = null;
+  try { before = JSON.parse(localStorage.getItem('hush.oauthBefore') || 'null'); } catch {}
+  const linking = !!localStorage.getItem('hush.linking');
+
+  if (describe) {
+    try { localStorage.removeItem('hush.linking'); localStorage.removeItem('hush.oauthBefore'); } catch {}
+    try { localStorage.setItem('hush.oauthError', describe.replace(/\+/g, ' ')); } catch {}
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+    return;
+  }
+
   const access_token = p.get('access_token');
   const refresh_token = p.get('refresh_token') || '';
   if (!access_token) return;
-  try { await db.auth.setSession({ access_token, refresh_token }); } catch (err) { console.warn('hush: oauth session', err); }
+
+  try {
+    const res = await db.auth.setSession({ access_token, refresh_token });
+    const now = res && res.data && res.data.user ? res.data.user.id : null;
+    if (linking && before && now && now !== before.id) {
+      /* the Google account belongs to somebody else: put the old session back */
+      if (before.access_token && before.refresh_token) {
+        try { await db.auth.setSession({ access_token: before.access_token, refresh_token: before.refresh_token }); } catch {}
+      }
+      try { localStorage.setItem('hush.oauthError', 'That Google account is already tied to a different Hush account.'); } catch {}
+    }
+  } catch (err) {
+    console.warn('hush: oauth session', err);
+    try { localStorage.setItem('hush.oauthError', 'Google sent you back without a session. Try again.'); } catch {}
+  }
+  try { localStorage.removeItem('hush.linking'); localStorage.removeItem('hush.oauthBefore'); } catch {}
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 }
 
@@ -4382,11 +4432,35 @@ async function afterAuth() {
     /* the cache is already on screen; this is the offline case */
     setOffline(true, outbox().length);
   }
+  try {
+    const fresh = localStorage.getItem('hush.freshGoogle');
+    if (fresh) {
+      localStorage.removeItem('hush.freshGoogle');
+      toast('Signed in with Google as ' + fresh + '. If you already had a Hush account, sign out, sign in with your username, then use Connect Google.');
+    }
+  } catch {}
   if (S.activePeer) renderThread();
   setOffline(!navigator.onLine, outbox().length);
   flushOutbox().catch(() => {});
   subscribe();
   consumeInvite().catch(() => {});
+}
+
+function waitForSession(ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (s) => { if (!done) { done = true; try { sub.data.subscription.unsubscribe(); } catch {} resolve(s || null); } };
+    const sub = db.auth.onAuthStateChange((event, session) => {
+      if (session) finish(session);
+    });
+    const started = Date.now();
+    const iv = setInterval(async () => {
+      const { data } = await db.auth.getSession();
+      if (data.session) { clearInterval(iv); finish(data.session); }
+      else if (Date.now() - started > ms) { clearInterval(iv); finish(null); }
+    }, 250);
+    setTimeout(() => { clearInterval(iv); finish(null); }, ms + 500);
+  });
 }
 
 async function init() {
@@ -4397,11 +4471,28 @@ async function init() {
   wire();
   lockZoom();
   setAuthMode('in');
+  const cameBack = /[?&]from=oauth/.test(location.search) || (location.hash || '').length > 1;
   try {
     await consumeOAuthHash();
-    const { data: { session } } = await db.auth.getSession();
-    if (session) await afterAuth();
-    else showAuth();
+    let { data: { session } } = await db.auth.getSession();
+    if (!session && cameBack) {
+      /* the client finishes reading the URL on its own schedule: wait for it
+         rather than deciding "no session" too early */
+      session = await waitForSession(5000);
+    }
+    if (session) {
+      await afterAuth();
+    } else {
+      showAuth();
+      let oauthError = '';
+      try { oauthError = localStorage.getItem('hush.oauthError') || ''; } catch {}
+      if (oauthError) {
+        try { localStorage.removeItem('hush.oauthError'); } catch {}
+        authError(oauthError);
+      } else if (cameBack) {
+        authError('Google did not sign you in. Try again, or use your username.');
+      }
+    }
   } catch {
     showAuth();
   } finally {

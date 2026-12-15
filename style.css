@@ -727,6 +727,8 @@ body.is-offline .scroll{padding-bottom:56px}
 .bubble.is-gone{opacity:.8}
 .bubble.is-flash{animation:flashBubble 1.2s ease}
 @keyframes flashBubble{0%,100%{box-shadow:0 0 0 0 rgba(255,184,107,0)}30%{box-shadow:0 0 0 3px rgba(255,184,107,.55)}}
+.bubble.is-fresh:not([class*=fx-]){animation:bubbleIn .22s ease-out}
+@keyframes bubbleIn{0%{opacity:0;transform:translateY(6px) scale(.985)}100%{opacity:1;transform:translateY(0) scale(1)}}
 .bubble.fx-slam{animation:fxSlam .45s cubic-bezier(.2,1.6,.4,1)}
 @keyframes fxSlam{0%{transform:scale(.6);opacity:.25}60%{transform:scale(1.06)}100%{transform:scale(1)}}
 .bubble.fx-loud{animation:fxLoud .6s ease}
@@ -908,3 +910,21 @@ body::before{
   background:var(--glass);border:1px solid var(--line);border-radius:18px;box-shadow:var(--inner-light);
 }
 .push-banner .btn,.notice-banner .btn{height:36px;border-radius:12px;font-size:13px}
+
+/* --- one motion language across the app: quick, consistent, never in the way --- */
+@keyframes viewIn{0%{opacity:0;transform:translateY(4px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes sheetUp{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes rowIn{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{0%{opacity:0}100%{opacity:1}}
+.view{animation:viewIn .18s ease-out}
+.sheet-panel{animation:sheetUp .2s cubic-bezier(.2,.9,.3,1)}
+.sheet{animation:fadeIn .14s ease-out}
+.row{animation:rowIn .18s ease-out both}
+.btn,.row,.sheet-opt,.chip,.rail-btn,.theme-pick,.status-chip,.banner-pick{transition:transform .12s ease,background-color .12s ease,opacity .12s ease}
+.btn:active,.row:active,.sheet-opt:active,.chip:active,.rail-btn:active,.theme-pick:active,.status-chip:active{transform:scale(.98)}
+.pcard{transition:transform .16s ease}
+.pcard:active{transform:scale(.994)}
+@media (prefers-reduced-motion: reduce){
+  .view,.sheet,.sheet-panel,.row,.bubble.is-fresh{animation:none!important}
+  .btn:active,.row:active,.sheet-opt:active,.chip:active,.rail-btn:active,.theme-pick:active,.status-chip:active,.pcard:active{transform:none}
+}

@@ -1436,7 +1436,11 @@ function oneBubble(m, st, opts) {
   const fwd = (!gone && m.forwarded_from) ? '<span class="bubble-fwd">Forwarded</span>' : '';
   const edited = (!gone && m.edited_at) ? '<span class="bubble-edited">edited</span>' : '';
   const fromOwner = !mine && isOwner(S.profiles.get(m.sender));
-  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}${gone ? ' is-gone' : ''}${fx}`;
+  /* A bubble animates in once, the first time this device draws it, so a
+     re-render of the whole thread does not replay every animation. */
+  const fresh = !drawnBubbles.has(m.id);
+  if (fresh) drawnBubbles.add(m.id);
+  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}${gone ? ' is-gone' : ''}${fresh ? ' is-fresh' : ''}${fx}`;
   out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${fwd}${quoted}${media}${text}${edited}<span class="rx-strip" data-rx="${esc(m.id)}" hidden></span></li>`);
   st.lastSender = m.sender; st.lastTime = t;
   return out.join('');
@@ -5008,6 +5012,10 @@ function openChatSearch(peer) {
 }
 
 /* --- message effects: the animation rides on the bubble and travels with it --- */
+/* ids whose bubble has already been drawn on this device, so the entrance
+   animation plays once per message and not on every re-render */
+const drawnBubbles = new Set();
+
 const EFFECTS = [['slam', 'Slam'], ['loud', 'Loud'], ['gentle', 'Gentle'], ['confetti', 'Confetti'], ['invisible', 'Invisible']];
 
 /* Invisible ink: the bubble arrives blurred and clears when it is tapped. The

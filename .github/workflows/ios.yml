@@ -1,17 +1,11 @@
 name: ios
 
+# Manual only. Codemagic is the release path he presses. This workflow used to
+# run on every push and mint ios-build-NN releases nobody installed, while
+# holding the scarce macOS runners. Run it by hand when the simulator
+# screenshots or the smoke suite are wanted.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios.yml"
-  push:
-    branches: [main, calls]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios.yml"
 
 permissions:
   contents: write

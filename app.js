@@ -5315,6 +5315,14 @@ async function loadStories() {
     (mine || []).forEach((v) => seen.add(v.story_id));
   }
   S.storySeen = seen;
+
+  /* the row shows people, so make sure every story owner has a profile loaded
+     even when they are not a friend whose profile we already fetched */
+  const missing = [...new Set(S.stories.map((s) => s.owner))].filter((id) => !S.profiles.get(id));
+  if (missing.length) {
+    const { data: people } = await db.from('profiles').select('*').in('id', missing);
+    (people || []).forEach((p) => S.profiles.set(p.id, p));
+  }
   renderStories();
   if (S.storyOpen) paintStoryViewer();
 }

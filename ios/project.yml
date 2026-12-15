@@ -46,6 +46,10 @@ targets:
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mxdall.hush
+            CFBundleURLSchemes:
+              - hush
         NSMicrophoneUsageDescription: Hush uses the microphone for voice notes and calls.
         NSCameraUsageDescription: Hush uses the camera for video calls.
         NSAppTransportSecurity:

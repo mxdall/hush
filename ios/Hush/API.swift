@@ -100,6 +100,17 @@ final class API {
 
     // MARK: - data
 
+    /// The signed-in user, straight from Supabase Auth. Used after an OAuth
+    /// sign-in, where the tokens arrive without a user object.
+    func authUser(token: String) async throws -> (id: String, email: String?) {
+        let data = try await call("auth/v1/user", token: token)
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = object["id"] as? String else {
+            throw APIError(message: "Google sign-in did not return an account.")
+        }
+        return (id, object["email"] as? String)
+    }
+
     func profile(id: String, token: String) async throws -> Profile? {
         let data = try await call("rest/v1/profiles", "select=*&id=eq.\(id)&limit=1", token: token)
         let rows = try decode([Profile].self, data)

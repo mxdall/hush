@@ -53,6 +53,33 @@ struct SignInView: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 15) {
+            Button {
+                Task { await session.signInWithGoogle() }
+            } label: {
+                HStack(spacing: 10) {
+                    GoogleGlyph()
+                        .frame(width: 18, height: 18)
+                    Text("Continue with Google")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(HushTheme.text)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(HushTheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+            }
+            .disabled(session.busy)
+            .accessibilityIdentifier("googleSignIn")
+
+            HStack(spacing: 10) {
+                Rectangle().fill(HushTheme.line).frame(height: 1)
+                Text("or use a username")
+                    .font(.system(size: 12))
+                    .foregroundColor(HushTheme.muted2)
+                Rectangle().fill(HushTheme.line).frame(height: 1)
+            }
+            .padding(.vertical, 4)
+
             labelled("Username") {
                 TextField("", text: $username)
                     .textInputAutocapitalization(.never)
@@ -226,6 +253,22 @@ struct HushMark: View {
                     .offset(x: 51 * s - 2.4 * s, y: 32 * s - 2.4 * s)
             }
             .shadow(color: Color(red: 1.0, green: 184.0 / 255.0, blue: 107.0 / 255.0).opacity(0.22), radius: 12, x: 0, y: 8)
+        }
+    }
+}
+
+
+/// The four-colour G, drawn rather than shipped as an asset.
+struct GoogleGlyph: View {
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                Circle().fill(Color.white)
+                Text("G")
+                    .font(.system(size: side * 0.78, weight: .bold))
+                    .foregroundColor(Color(hex: 0x4285F4))
+            }
         }
     }
 }

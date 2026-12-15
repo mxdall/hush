@@ -45,6 +45,7 @@ final class Session: ObservableObject {
     @Published var callMinimized = false
     /// Whether the full call screen is on screen.
     @Published var callPresented = false
+    @Published var googleNote = ""
     @Published var incomingCall: CallRow?
 
     private var extraProfiles: [String: Profile] = [:]
@@ -110,6 +111,99 @@ final class Session: ObservableObject {
             Keychain.remove("user")
             phase = .signedOut
         }
+    }
+
+    // MARK: - google
+
+    /// Google sign-in. The provider is configured on the project; the redirect
+    /// hush://auth-callback has to be allowed in Supabase for the sheet to
+    /// come back here.
+    func signInWithGoogle() async {
+        guard !Session.demoMode else { return }
+        busy = true
+        error = nil
+        do {
+            let tokens = try await GoogleAuth.shared.signIn()
+            try await adopt(tokens: tokens, createProfileIfMissing: true)
+        } catch let failure as GoogleAuth.Failure {
+            busy = false
+            error = failure.errorDescription
+        } catch let api as APIError {
+            busy = false
+            error = api.message
+        } catch {
+            busy = false
+            error = error.localizedDescription
+        }
+    }
+
+    /// Attach Google to the account that is already signed in. Needs manual
+    /// linking switched on for the project, or Supabase refuses it.
+    func linkGoogle() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        busy = true
+        error = nil
+        do {
+            let t = try await token()
+            let tokens = try await GoogleAuth.shared.link(accessToken: t)
+            try await adopt(tokens: tokens, createProfileIfMissing: false)
+            if let p = try await API.shared.profile(id: uid, token: t) { me = p }
+            busy = false
+            googleNote = "Google is connected."
+        } catch let failure as GoogleAuth.Failure {
+            busy = false
+            error = failure.errorDescription
+        } catch let api as APIError {
+            busy = false
+            error = api.message
+        } catch {
+            busy = false
+            error = error.localizedDescription
+        }
+    }
+
+    private func adopt(tokens: GoogleAuth.Tokens, createProfileIfMissing: Bool) async throws {
+        accessToken = tokens.access
+        refreshToken = tokens.refresh
+        expiresAt = Date().addingTimeInterval(TimeInterval(tokens.expiresIn))
+        Keychain.set(tokens.refresh, for: "refresh")
+
+        let user = try await API.shared.authUser(token: tokens.access)
+        Keychain.set(user.id, for: "user")
+        if me?.id != user.id { me = Profile(id: user.id) }
+        let t = try await token()
+
+        if let p = try await API.shared.profile(id: user.id, token: t) {
+            me = p
+        } else if createProfileIfMissing {
+            let handle = Session.handle(from: user.email)
+            if let p = try await API.shared.createProfile(id: user.id, username: handle, token: t) {
+                me = p
+            }
+        }
+
+        await loadAll()
+        busy = false
+        phase = .signedIn
+        startRealtime()
+        startPresence()
+        BackgroundKeeper.shared.start()
+        Notifier.shared.requestPermission()
+    }
+
+    /// A Google account has no Hush username, so the email's first half becomes
+    /// one: lowercase letters, numbers, dots and underscores, 3-20 characters.
+    static func handle(from email: String?) -> String {
+        var base = (email ?? "").split(separator: "@").first.map(String.init) ?? ""
+        base = base.lowercased()
+        base = String(base.map { ch in
+            if ch.isLetter || ch.isNumber || ch == "." || ch == "_" { return ch }
+            return "."
+        })
+        base = base.trimmingCharacters(in: CharacterSet(charactersIn: "._"))
+        if base.count < 3 { base = "hush" + String(Int.random(in: 1000...9999)) }
+        if base.count > 20 { base = String(base.prefix(20)) }
+        return base
     }
 
     // MARK: - realtime

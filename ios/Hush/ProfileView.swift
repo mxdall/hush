@@ -93,6 +93,26 @@ struct ProfileView: View {
                         .padding(.top, 9)
 
                     Button {
+                        Task { await session.linkGoogle() }
+                    } label: {
+                        HStack(spacing: 9) {
+                            GoogleGlyph()
+                                .frame(width: 18, height: 18)
+                            Text(session.googleNote.isEmpty ? "Connect Google" : session.googleNote)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(HushTheme.text)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(HushTheme.panel))
+                        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+                    }
+                    .disabled(session.busy)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .accessibilityIdentifier("connectGoogle")
+
+                    Button {
                         session.signOut()
                     } label: {
                         Text("Sign out")

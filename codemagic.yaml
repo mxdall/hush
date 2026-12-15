@@ -117,6 +117,37 @@ workflows:
           git commit -m "ci: simulator previews [skip ci]"
           git push
           echo "previews pushed: $(git log --oneline -1)"
+      - name: Publish the IPA where a plain link can fetch it
+        script: |
+          set -uo pipefail
+          cd "$CM_BUILD_DIR/ios"
+          IPA=$(ls out/*.ipa 2>/dev/null | head -1)
+          if [ -z "$IPA" ]; then echo "FATAL: no IPA in ios/out to publish"; exit 1; fi
+          cp "$IPA" out/Hush.ipa
+          ls -lh out/Hush.ipa
+          TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+          if [ -n "$TOKEN" ] && command -v gh >/dev/null 2>&1; then
+            export GH_TOKEN="$TOKEN"
+            gh release view ios >/dev/null 2>&1 || gh release create ios \
+              --title "Hush iOS, latest unsigned build" \
+              --notes "Unsigned device IPA, rebuilt by Codemagic."
+            gh release upload ios out/Hush.ipa --clobber
+            gh release edit ios --notes "Unsigned device IPA. Built from ${CM_COMMIT:-unknown} on $(date -u +%Y-%m-%d)."
+            echo "PLAIN_URL=https://github.com/mxdall/hush/releases/download/ios/Hush.ipa"
+          else
+            echo "No GITHUB_TOKEN in the Codemagic app variables, so publishing to a branch instead of a release."
+            cd "$CM_BUILD_DIR"
+            git config user.name "hush-ci"
+            git config user.email "ci@users.noreply.github.com"
+            git checkout --orphan ios-artifact-build >/dev/null 2>&1
+            git rm -rf --cached . >/dev/null 2>&1 || true
+            git add -f ios/out/Hush.ipa
+            git commit -q -m "ci: Hush.ipa from ${CM_COMMIT:-unknown}"
+            git push -f origin HEAD:ios-artifact
+            echo "PLAIN_URL=https://raw.githubusercontent.com/mxdall/hush/ios-artifact/Hush.ipa"
+            git checkout "${CM_BRANCH:-main}" >/dev/null 2>&1 || true
+          fi
+          echo "Send him that PLAIN_URL: it downloads the ipa with curl -L -o Hush.ipa <url>"
     artifacts:
       - ios/out/*.ipa
       - ios/build.log

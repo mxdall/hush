@@ -198,6 +198,8 @@ final class CallController: NSObject, ObservableObject {
     /// Why a call stopped. Shown on the call screen so a failed call is never
     /// just a frozen "Calling...".
     @Published var detail = ""
+    @Published var screenFrames = 0
+    @Published var remoteVideo = false
 
     private var factory: RTCPeerConnectionFactory?
     private var pc: RTCPeerConnection?
@@ -240,6 +242,8 @@ final class CallController: NSObject, ObservableObject {
         seconds = 0
         state = .idle
         detail = ""
+        screenFrames = 0
+        remoteVideo = false
         pendingCandidates = []
         localCandidates = []
         configureAudio()
@@ -523,28 +527,94 @@ final class CallController: NSObject, ObservableObject {
     /// Share the Hush screen itself. Whole-phone sharing needs a broadcast
     /// extension and an app group, which a free Apple ID cannot sign.
     func startScreenShare() {
-        guard kind == "video", !sharingScreen, let factory else { return }
+        guard !sharingScreen else { return }
+        guard kind == "video" else {
+            detail = "Screen sharing needs a video call."
+            return
+        }
+        guard let factory, let pc else {
+            detail = "Screen sharing needs a live call."
+            return
+        }
+        let recorder = RPScreenRecorder.shared()
+        guard recorder.isAvailable else {
+            detail = "Screen sharing is not available on this device."
+            return
+        }
+        /* Capture audio would fight the call's own audio. */
+        recorder.isMicrophoneEnabled = false
+
         let source = factory.videoSource()
         let capturer = ScreenCapturer(delegate: source)
         let track = factory.videoTrack(with: source, trackId: "screen0")
+
+        /* Swap the camera out of the video sender. If the call has no video
+           sender yet there is nothing to swap, so add one and renegotiate -
+           the old code did nothing here and still showed the button as on. */
+        if let sender = pc.senders.first(where: { ($0.track as? RTCVideoTrack) != nil }) {
+            sender.track = track
+            cameraSender = sender
+        } else {
+            pc.add(track, streamIds: ["hush"])
+            cameraSender = pc.senders.first(where: { ($0.track as? RTCVideoTrack) != nil })
+            renegotiate()
+        }
         screenCapturer = capturer
         screenTrack = track
-        cameraSender = pc?.senders.first(where: { ($0.track as? RTCVideoTrack) != nil })
-        cameraSender?.track = track
-        RPScreenRecorder.shared().startCapture { [weak self] sample, type, error in
-            guard error == nil, type == .video else { return }
-            self?.screenCapturer?.capture(sample)
+
+        recorder.startCapture { [weak self] sample, type, error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    self.detail = "Screen sharing stopped: \(error.localizedDescription)"
+                    self.sharingScreen = false
+                    return
+                }
+                guard type == .video else { return }
+                self.screenFrames += 1
+                self.screenCapturer?.capture(sample)
+            }
+        } completionHandler: { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let error {
+                    self.sharingScreen = false
+                    self.detail = "Screen sharing did not start: \(error.localizedDescription)"
+                } else {
+                    self.sharingScreen = true
+                }
+            }
         }
-        sharingScreen = true
+    }
+
+    /// Used when the call has no video sender to swap into (an audio call that
+    /// turned on the camera, or a sender that was never negotiated).
+    private func renegotiate() {
+        guard let pc else { return }
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        pc.offer(for: constraints) { [weak self] sdp, error in
+            Task { @MainActor in
+                guard let self, let sdp, error == nil else { return }
+                pc.setLocalDescription(sdp) { setError in
+                    Task { @MainActor in
+                        guard setError == nil else { return }
+                        self.channel?.broadcast("offer", ["type": "offer", "sdp": sdp.sdp])
+                    }
+                }
+            }
+        }
     }
 
     func stopScreenShare() {
         guard sharingScreen else { return }
         RPScreenRecorder.shared().stopCapture { _ in }
-        if let camera = localVideo {
-            cameraSender?.track = camera
+        if let camera = localVideo, let sender = cameraSender {
+            sender.track = camera
         }
         sharingScreen = false
+        screenCapturer = nil
+        screenTrack = nil
+        detail = ""
     }
 
     func toggleScreenShare() {
@@ -646,21 +716,24 @@ extension CallController: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         Task { @MainActor in
             if let track = stream.videoTracks.first {
-                let view = RTCMTLVideoView(frame: .zero)
-                view.videoContentMode = .scaleAspectFill
-                track.add(view)
-                remoteView = view
+                self.attachRemote(track)
             }
         }
+    }
+
+    private func attachRemote(_ track: RTCVideoTrack) {
+        let view = RTCMTLVideoView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        view.videoContentMode = .scaleAspectFill
+        view.clipsToBounds = true
+        track.add(view)
+        remoteView = view
+        remoteVideo = true
     }
 
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
         Task { @MainActor in
             if let track = rtpReceiver.track as? RTCVideoTrack {
-                let view = RTCMTLVideoView(frame: .zero)
-                view.videoContentMode = .scaleAspectFill
-                track.add(view)
-                remoteView = view
+                self.attachRemote(track)
             }
         }
     }
@@ -699,7 +772,7 @@ struct CallView: View {
             )
             .ignoresSafeArea()
 
-            if call.kind == "video", let remote = call.remoteView {
+            if let remote = call.remoteView {
                 VideoBox(view: remote)
                     .ignoresSafeArea()
             }
@@ -707,7 +780,7 @@ struct CallView: View {
             VStack(spacing: 18) {
                 Spacer(minLength: 40)
 
-                if call.kind != "video" || call.remoteView == nil {
+                if call.remoteView == nil {
                     Text(call.peerEmoji)
                         .font(.system(size: 64))
                         .frame(width: 132, height: 132)
@@ -731,6 +804,21 @@ struct CallView: View {
                         .padding(.horizontal, 12)
                 }
 
+                if call.kind == "video", call.state == .live, !call.remoteVideo {
+                    Text("Their video has not arrived yet.")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+
+                if Session.callLog {
+                    Text(callDiagnostics)
+                        .font(.system(size: 10, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(.white.opacity(0.45))
+                        .padding(.horizontal, 12)
+                        .accessibilityIdentifier("callDiagnostics")
+                }
+
                 Spacer()
 
                 if call.kind == "video", let local = call.localView {
@@ -747,12 +835,20 @@ struct CallView: View {
         }
     }
 
+    private var callDiagnostics: String {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized ? "mic ok" : "mic no"
+        let cam = AVCaptureDevice.authorizationStatus(for: .video) == .authorized ? "cam ok" : "cam no"
+        let remote = call.remoteVideo ? "remote on" : "remote off"
+        let share = call.sharingScreen ? "share on \(call.screenFrames)f" : "share off"
+        return "\(mic) · \(cam) · \(remote) · \(share)"
+    }
+
     private var statusText: String {
         switch call.state {
         case .calling: return "Calling…"
         case .ringing: return "Ringing…"
         case .connecting: return "Connecting…"
-        case .live: return call.clock
+        case .live: return call.sharingScreen ? "Sharing screen · \(call.clock)" : call.clock
         case .ended: return "Call ended"
         case .failed: return "Call failed"
         case .idle: return ""
@@ -813,8 +909,22 @@ struct CallView: View {
 struct VideoBox: UIViewRepresentable {
     let view: UIView
 
-    func makeUIView(context: Context) -> UIView { view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .clear
+        container.addSubview(view)
+        return container
+    }
+
+    /* updateUIView used to be empty, so when the peer connection handed over a
+       different renderer the old one stayed on screen and the new track was
+       never shown. */
+    func updateUIView(_ container: UIView, context: Context) {
+        if view.superview !== container {
+            view.removeFromSuperview()
+            container.addSubview(view)
+        }
+    }
 }
 
 struct IncomingCallSheet: View {

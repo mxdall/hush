@@ -55,6 +55,10 @@ const S = {
   stickers: [],
   streaks: {},
   streaksToday: {},
+  stories: [],
+  storySeen: new Set(),
+  storyViews: new Map(),
+  storyOpen: null,
   failed: new Map(),
   editing: null,
   effect: null,
@@ -803,7 +807,7 @@ async function loadStreaks() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers(), loadStreaks()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers(), loadStreaks(), loadStories()]);
   saveCache();
   renderAll();
 }
@@ -4318,8 +4322,10 @@ function wire() {
 
   document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-open-thread],[data-open-group],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick],[data-report],[data-search-open]');
+    const t = e.target.closest('[data-open-thread],[data-open-group],[data-add],[data-accept],[data-decline],[data-cancel],[data-remove],[data-goto],[data-emoji],[data-swatch],[data-ring],[data-banner],[data-block],[data-unblock],[data-nickname],[data-chatbg],[data-theme-pick],[data-report],[data-search-open],[data-story-mine],[data-story-open]');
     if (!t) return;
+    if (t.dataset.storyMine) { if (S.me) openStoryFor(S.me.id); return; }
+    if (t.dataset.storyOpen) { openStoryFor(t.dataset.storyOpen); return; }
     if (t.dataset.openThread) {
       $('#peek').hidden = true;
       const r = t.getBoundingClientRect();
@@ -5270,3 +5276,255 @@ window.addEventListener('offline', function () {
 
 fitShell();
 init();
+
+
+/* ---------------- stories: 24 hours, then gone ---------------- */
+
+const STORY_AUDIENCES = [['everyone', 'Everyone'], ['friends', 'Friends'], ['only_me', 'Only me']];
+
+function storyAudienceLabel(a) {
+  return a === 'only_me' ? 'Only me' : a === 'friends' ? 'Friends' : 'Everyone';
+}
+
+async function loadStories() {
+  if (!S.me) return;
+  const { data, error } = await db.from('stories')
+    .select('*')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: true });
+  if (error) { console.warn('hush: stories', error); return; }
+  S.stories = data || [];
+  S.storyViews = new Map();
+  const seen = new Set();
+
+  const mineIds = S.stories.filter((s) => s.owner === S.me.id).map((s) => s.id);
+  if (mineIds.length) {
+    /* the owner may read every view row for their own stories: that is the
+       viewer list */
+    const { data: rows } = await db.from('story_views').select('story_id,viewer,seen_at').in('story_id', mineIds);
+    (rows || []).forEach((v) => {
+      const list = S.storyViews.get(v.story_id) || [];
+      list.push(v);
+      S.storyViews.set(v.story_id, list);
+      if (v.viewer === S.me.id) seen.add(v.story_id);
+    });
+  }
+  const otherIds = S.stories.filter((s) => s.owner !== S.me.id).map((s) => s.id);
+  if (otherIds.length) {
+    const { data: mine } = await db.from('story_views').select('story_id').in('story_id', otherIds).eq('viewer', S.me.id);
+    (mine || []).forEach((v) => seen.add(v.story_id));
+  }
+  S.storySeen = seen;
+  renderStories();
+  if (S.storyOpen) paintStoryViewer();
+}
+
+function storiesByOwner() {
+  const map = new Map();
+  (S.stories || []).forEach((s) => {
+    if (!map.has(s.owner)) map.set(s.owner, []);
+    map.get(s.owner).push(s);
+  });
+  return map;
+}
+
+function renderStories() {
+  const row = document.getElementById('stories-row');
+  if (!row || !S.me) return;
+  const byOwner = storiesByOwner();
+  const mine = byOwner.get(S.me.id) || [];
+  const others = [...byOwner.keys()].filter((id) => id !== S.me.id);
+  const parts = [];
+
+  const myUnseen = mine.some((s) => !S.storySeen.has(s.id));
+  parts.push(`<button class="story-bub${mine.length ? (myUnseen ? ' is-unseen' : ' is-seen') : ' is-add'}" data-story-mine="1" aria-label="Your story">
+      <span class="story-ring">${avatarHTML(S.me, 'av-56', false)}${mine.length ? '' : '<span class="story-plus">+</span>'}</span>
+      <span class="story-name">Your story</span>
+    </button>`);
+
+  others.forEach((ownerId) => {
+    const p = S.profiles.get(ownerId) || { id: ownerId, username: 'unknown' };
+    const list = byOwner.get(ownerId) || [];
+    const unseen = list.some((s) => !S.storySeen.has(s.id));
+    parts.push(`<button class="story-bub ${unseen ? 'is-unseen' : 'is-seen'}" data-story-open="${esc(ownerId)}" aria-label="${esc(nameOf(p))}'s story">
+        <span class="story-ring">${avatarHTML(p, 'av-56', false)}</span>
+        <span class="story-name">${esc(nameOf(p))}</span>
+      </button>`);
+  });
+
+  row.innerHTML = parts.join('');
+  row.hidden = !S.me;
+}
+
+function openStoryFor(ownerId) {
+  const list = storiesByOwner().get(ownerId) || [];
+  if (!list.length) { pickStoryMedia(); return; }
+  const firstUnseen = list.findIndex((s) => !S.storySeen.has(s.id));
+  S.storyOpen = { ownerId, index: firstUnseen < 0 ? 0 : firstUnseen };
+  paintStoryViewer();
+}
+
+function closeStoryViewer() {
+  S.storyOpen = null;
+  const el = document.getElementById('story-viewer');
+  if (el) el.remove();
+}
+
+function storyStep(delta) {
+  if (!S.storyOpen) return;
+  const list = storiesByOwner().get(S.storyOpen.ownerId) || [];
+  const next = S.storyOpen.index + delta;
+  if (next < 0) return;
+  if (next >= list.length) { closeStoryViewer(); return; }
+  S.storyOpen.index = next;
+  paintStoryViewer();
+}
+
+async function markStorySeen(story) {
+  if (!S.me || story.owner === S.me.id || S.storySeen.has(story.id)) return;
+  S.storySeen.add(story.id);
+  const { error } = await db.from('story_views').insert({ story_id: story.id, viewer: S.me.id });
+  if (error) { console.warn('hush: story view', error); return; }
+  renderStories();
+}
+
+function paintStoryViewer() {
+  const open = S.storyOpen;
+  if (!open || !S.me) return;
+  const list = storiesByOwner().get(open.ownerId) || [];
+  const story = list[open.index];
+  if (!story) { closeStoryViewer(); return; }
+  const owner = S.profiles.get(story.owner) || S.me;
+  const mine = story.owner === S.me.id;
+
+  let el = document.getElementById('story-viewer');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'story-viewer';
+    el.className = 'story-viewer';
+    document.body.appendChild(el);
+  }
+
+  const bars = list.map((s, i) => `<span class="story-bar${i < open.index ? ' is-done' : ''}"><i style="width:${i === open.index ? '100' : '0'}%"></i></span>`).join('');
+  const media = story.kind === 'video'
+    ? `<video class="story-media" src="${esc(story.media_url)}" autoplay playsinline muted loop></video>`
+    : `<img class="story-media" src="${esc(story.media_url)}" alt="">`;
+
+  const viewers = mine ? (S.storyViews.get(story.id) || []) : [];
+  const viewerList = mine
+    ? `<div class="story-viewers"><p class="story-viewers-title">Seen by ${viewers.length}</p>${viewers.length ? viewers.map((v) => {
+        const p = S.profiles.get(v.viewer) || { id: v.viewer, username: 'someone' };
+        return `<div class="story-viewer-row"><span>${esc(nameOf(p))}</span><b>${esc(fmtListTime(v.seen_at))}</b></div>`;
+      }).join('') : '<p class="hint-block">No one yet.</p>'}</div>`
+    : '';
+
+  el.innerHTML = `
+    <div class="story-top">
+      <div class="story-bars">${bars}</div>
+      <div class="story-head">
+        <span class="story-who">${avatarHTML(owner, 'av-36', false)}<b>${esc(mine ? 'Your story' : nameOf(owner))}</b></span>
+        <span class="story-actions">
+          <span class="story-aud">${esc(storyAudienceLabel(story.audience))}</span>
+          ${mine ? '<button class="icon-btn" id="story-delete" aria-label="Delete story"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg></button>' : ''}
+          <button class="icon-btn" id="story-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </span>
+      </div>
+    </div>
+    <div class="story-stage">
+      <button class="story-hit is-left" id="story-prev" aria-label="Previous"></button>
+      ${media}
+      <button class="story-hit is-right" id="story-next" aria-label="Next"></button>
+      ${story.caption ? `<p class="story-caption">${esc(story.caption)}</p>` : ''}
+    </div>
+    ${viewerList}`;
+
+  el.querySelector('#story-close').onclick = closeStoryViewer;
+  el.querySelector('#story-next').onclick = () => storyStep(1);
+  el.querySelector('#story-prev').onclick = () => storyStep(-1);
+  const del = el.querySelector('#story-delete');
+  if (del) del.onclick = () => deleteStory(story);
+  markStorySeen(story);
+}
+
+async function deleteStory(story) {
+  if (!S.me || story.owner !== S.me.id) return;
+  /* remove the media too, so a deleted story does not leave its photo behind */
+  try {
+    const marker = '/storage/v1/object/public/media/';
+    const at = (story.media_url || '').indexOf(marker);
+    if (at >= 0) {
+      const path = story.media_url.slice(at + marker.length);
+      await db.storage.from('media').remove([path]);
+    }
+  } catch (err) { console.warn('hush: story media delete', err); }
+  const { error } = await db.from('stories').delete().eq('id', story.id);
+  if (error) { toast('Could not delete that story.'); return; }
+  S.stories = S.stories.filter((s) => s.id !== story.id);
+  toast('Story deleted');
+  const list = storiesByOwner().get(S.me.id) || [];
+  if (!list.length) closeStoryViewer(); else storyStep(0);
+  renderStories();
+}
+
+function pickStoryMedia() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*,video/*';
+  input.onchange = () => {
+    const file = input.files && input.files[0];
+    if (file) openStoryPost(file);
+  };
+  input.click();
+}
+
+function openStoryPost(file) {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.id = 'story-post-sheet';
+  const isVideo = (file.type || '').startsWith('video');
+  el.innerHTML = `<div class="sheet-panel">
+      <p class="sheet-cap">New story</p>
+      <p class="hint-block">It disappears after 24 hours.</p>
+      <div class="story-aud-pick">${STORY_AUDIENCES.map(([k, l]) =>
+        `<button class="status-chip${k === 'friends' ? ' is-on' : ''}" type="button" data-story-aud="${k}">${l}</button>`).join('')}</div>
+      <button class="btn btn-primary btn-block" id="story-post-go" type="button">Post story</button>
+      <button class="sheet-opt sheet-cancel" id="story-post-cancel" type="button">Cancel</button>
+    </div>`;
+  document.body.appendChild(el);
+  let audience = 'friends';
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('#story-post-cancel')) { el.remove(); return; }
+    const aud = ev.target.closest('[data-story-aud]');
+    if (aud) {
+      audience = aud.getAttribute('data-story-aud');
+      el.querySelectorAll('[data-story-aud]').forEach((b) => b.classList.toggle('is-on', b === aud));
+      return;
+    }
+    if (ev.target.closest('#story-post-go')) {
+      el.remove();
+      publishStory(file, audience, isVideo);
+    }
+  });
+}
+
+async function publishStory(file, audience, isVideo) {
+  if (!S.me) return;
+  toast('Posting your story…');
+  try {
+    const ext = isVideo ? 'mp4' : (file.type === 'image/png' ? 'png' : 'jpg');
+    const path = S.me.id + '/story-' + Date.now() + '.' + ext;
+    const url = await uploadMedia(path, file);
+    const { error } = await db.from('stories').insert({
+      owner: S.me.id,
+      kind: isVideo ? 'video' : 'image',
+      media_url: url,
+      audience
+    });
+    if (error) { toast('Could not post that story.'); console.warn('hush: story post', error); return; }
+    await loadStories();
+    toast(audience === 'only_me' ? 'Posted, only you can see it' : audience === 'friends' ? 'Posted for friends' : 'Posted');
+  } catch (err) {
+    console.warn('hush: story failed', err);
+    toast('Could not post that story.');
+  }
+}

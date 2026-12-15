@@ -4718,8 +4718,10 @@ function paintThreadExtras() {
     const top = pinned.slice(-1)[0];
     if (top) {
       bar.hidden = false;
+      const pinText = top.deleted_at ? 'Message deleted'
+        : (top.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 80);
       bar.innerHTML = '<span class="pin-ico" aria-hidden="true">\ud83d\udccc</span><span class="pin-text">'
-        + esc((top.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 80)) + '</span><span class="pin-count">' + pinned.length + '</span>';
+        + esc(pinText) + '</span><span class="pin-count">' + pinned.length + '</span>';
     } else { bar.hidden = true; bar.innerHTML = ''; }
   }
   const streak = $('#thread-streak');

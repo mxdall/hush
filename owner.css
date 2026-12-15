@@ -316,3 +316,11 @@ body { padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
 
 .op-audit .op-row { align-items: flex-start; }
 .op-audit .op-at { font-size: 11px; color: var(--muted-2); white-space: nowrap; }
+
+/* role picker inside the person sheet: a list, not a native popup, so a tap
+   on it can never be mistaken for a click outside the sheet */
+.op-rolelist { max-height: 250px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; padding: 6px; background: var(--bg-2); }
+.op-rolelist .op-role { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; margin-bottom: 4px; }
+.op-rolelist .op-role.is-sel { border-color: var(--accent); background: rgba(255, 184, 107, .12); }
+.op-rolelist .op-role.is-held { border-color: rgba(255, 184, 107, .35); }
+.op-rolelist .op-role:active { transform: scale(.99); }

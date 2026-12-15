@@ -20,14 +20,23 @@ struct APIError: LocalizedError {
 final class API {
     static let shared = API()
 
-    private let base = "https://qgdicbumwnqahjxunlma.supabase.co"
+    /// Overridable at launch so a test can point the app at a host that
+    /// refuses connections, which is what "no network" looks like from here.
+    private let base: String = {
+        if let arg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-hushBase=") }) {
+            return String(arg.dropFirst("-hushBase=".count))
+        }
+        return "https://qgdicbumwnqahjxunlma.supabase.co"
+    }()
     private let anonKey = "sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx"
     private let session: URLSession
 
     private init() {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 20
-        cfg.waitsForConnectivity = true
+        /* false, so a request with no network fails at once instead of waiting
+           for connectivity - that wait is what held the app on the splash */
+        cfg.waitsForConnectivity = false
         session = URLSession(configuration: cfg)
     }
 

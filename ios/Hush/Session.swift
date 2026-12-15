@@ -99,35 +99,76 @@ final class Session: ObservableObject {
             seedDemo()
             return
         }
-        guard let savedRefresh = Keychain.get("refresh"), Keychain.get("user") != nil else {
+        guard Keychain.get("refresh") != nil, Keychain.get("user") != nil else {
             phase = .signedOut
             return
         }
+
+        /* Nothing above this line touches the network, and nothing below it is
+           awaited before the first frame: a launch with no signal paints what
+           is on disk and the refresh happens behind it. */
+        if restoreOffline() {
+            phase = .signedIn
+            offline = true
+        }
+        Task { await self.refreshBoot() }
+
+        /* The splash is dismissed on a timer, never on a network result. */
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if self.phase == .booting { self.phase = .signedOut }
+        }
+    }
+
+    /// The launch refresh. Every step is time limited, so a dead network can
+    /// never hold the app on the splash screen.
+    private func refreshBoot() async {
+        guard let savedRefresh = Keychain.get("refresh") else { return }
         do {
-            let resp = try await API.shared.refresh(savedRefresh)
+            let resp = try await withDeadline(6) { try await API.shared.refresh(savedRefresh) }
             try adopt(resp)
             let t = try await token()
             if let uid = me?.id, let p = try await API.shared.profile(id: uid, token: t) {
                 me = p
             }
             await loadAll()
-            phase = .signedIn
+            offline = false
+            if phase != .signedIn { phase = .signedIn }
             startRealtime()
             startPresence()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
         } catch let e as APIError where e.network {
-            /* no signal is not a signed-out user: show what is on disk */
+            /* no signal is not a signed-out user: keep what is on disk */
             if restoreOffline() {
-                phase = .signedIn
                 offline = true
-            } else {
+                if phase != .signedIn { phase = .signedIn }
+            } else if phase != .signedIn {
                 phase = .signedOut
             }
         } catch {
-            Keychain.remove("refresh")
-            Keychain.remove("user")
-            phase = .signedOut
+            if phase == .signedIn {
+                /* already showing cached chats: leave them alone */
+                offline = true
+            } else {
+                Keychain.remove("refresh")
+                Keychain.remove("user")
+                phase = .signedOut
+            }
+        }
+    }
+
+    /// Runs work with a hard ceiling; a request that hangs counts as a failure.
+    private func withDeadline<T>(_ seconds: Double, _ work: @escaping () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw APIError(message: "Timed out.", network: true)
+            }
+            let result = try await group.next()!
+            group.cancelAll()
+            return result
         }
     }
 

@@ -131,7 +131,7 @@ jobs:
           set +e
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
             -destination "platform=iOS Simulator,id=$DEVICE" \
-            -only-testing:HushUITests/GestureTests \
+            -only-testing:HushUITests/GestureTests -only-testing:HushUITests/OfflineBootTests \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             > /tmp/gestures.log 2>&1
           STATUS=$?

@@ -423,6 +423,7 @@ final class API {
         var video_url: String? = nil
         var caption: String? = nil
         var created_at: String? = nil
+        var audience: String? = nil
     }
 
     struct PairRow: Codable {
@@ -450,8 +451,8 @@ final class API {
         _ = try await call("rest/v1/" + table, "video_id=eq.\(videoId)&user_id=eq.\(userId)", method: "DELETE", token: token)
     }
 
-    func postVideo(owner: String, url: String, caption: String?, token: String) async throws {
-        var payload: [String: Any] = ["owner": owner, "video_url": url, "audience": "friends"]
+    func postVideo(owner: String, url: String, caption: String?, audience: String, token: String) async throws {
+        var payload: [String: Any] = ["owner": owner, "video_url": url, "audience": audience]
         if let caption, !caption.isEmpty { payload["caption"] = caption }
         _ = try await post("rest/v1/videos", payload, token: token, prefer: "return=minimal")
     }

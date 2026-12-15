@@ -1425,6 +1425,7 @@ final class Session: ObservableObject {
             for row in rows {
                 guard let owner = row.owner, let raw = row.video_url else { continue }
                 var item = VideoItem(id: row.id, owner: owner, url: raw, caption: row.caption, created_at: row.created_at)
+                item.audience = row.audience
                 item.likes = likes.filter { $0.video_id == row.id }.count
                 item.saves = saves.filter { $0.video_id == row.id }.count
                 item.liked = likes.contains { $0.video_id == row.id && $0.user_id == uid }
@@ -1473,13 +1474,13 @@ final class Session: ObservableObject {
         return next
     }
 
-    func postVideo(_ data: Data, caption: String) async -> Bool {
+    func postVideo(_ data: Data, caption: String, audience: String = "friends") async -> Bool {
         guard let uid = me?.id, !Session.demoMode else { return false }
         do {
             let t = try await token()
             let path = "\(uid)/video-\(Int(Date().timeIntervalSince1970)).mp4"
             let url = try await API.shared.uploadMedia(path: path, data: data, contentType: "video/mp4", token: t)
-            try await API.shared.postVideo(owner: uid, url: url, caption: caption, token: t)
+            try await API.shared.postVideo(owner: uid, url: url, caption: caption, audience: audience, token: t)
             return true
         } catch {
             self.error = error.localizedDescription

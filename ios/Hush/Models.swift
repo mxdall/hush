@@ -144,6 +144,7 @@ struct GroupMessage: Identifiable, Hashable {
 struct VideoItem: Identifiable, Hashable {
     let id: String
     var owner: String
+    var audience: String? = nil
     var url: String
     var caption: String?
     var created_at: String?

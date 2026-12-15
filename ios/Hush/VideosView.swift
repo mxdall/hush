@@ -11,6 +11,7 @@ struct VideosView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var uploading = false
     @State private var caption = ""
+    @State private var audience = "friends"
     @State private var posting = false
 
     private let columns = [
@@ -118,6 +119,30 @@ struct VideosView: View {
                     .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(HushTheme.panel))
                     .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
 
+                Text("WHO CAN SEE IT")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
+
+                HStack(spacing: 8) {
+                    ForEach([("everyone", "Everyone"), ("friends", "Friends"), ("only_me", "Only me")], id: \.0) { option in
+                        Button {
+                            audience = option.0
+                        } label: {
+                            Text(option.1)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(audience == option.0 ? HushTheme.accentDeep : HushTheme.text)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 9)
+                                .background(
+                                    Capsule().fill(audience == option.0 ? AnyShapeStyle(HushTheme.accentButton) : AnyShapeStyle(HushTheme.glass))
+                                )
+                                .overlay(Capsule().stroke(HushTheme.glassStroke, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .accessibilityIdentifier("audiencePicker")
+
                 Spacer(minLength: 0)
             }
             .padding(20)
@@ -137,7 +162,7 @@ struct VideosView: View {
                         guard let data = pendingVideo else { return }
                         uploading = true
                         Task { @MainActor in
-                            let ok = await session.postVideo(data, caption: caption)
+                            let ok = await session.postVideo(data, caption: caption, audience: audience)
                             uploading = false
                             if ok {
                                 caption = ""
@@ -166,6 +191,18 @@ struct VideosView: View {
                 .foregroundColor(.white.opacity(0.85))
 
             VStack {
+                if item.owner == session.me?.id, let aud = item.audience, aud != "everyone" {
+                    HStack {
+                        Text(aud == "only_me" ? "Only me" : "Friends")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(HushTheme.accentDeep)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(HushTheme.accentButton))
+                        Spacer()
+                    }
+                    .padding(6)
+                }
                 Spacer()
                 HStack(spacing: 8) {
                     Label("\(item.likes)", systemImage: "heart.fill")

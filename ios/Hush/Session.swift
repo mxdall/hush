@@ -48,6 +48,9 @@ final class Session: ObservableObject {
     @Published var googleNote = ""
     /// True when the app is running on what it has on disk.
     @Published var offline = false
+    @Published var marks: Set<String> = []
+    @Published var prefs: [String: ChatPref] = [:]
+    @Published var effect: String?
     /// Ids of messages waiting for a connection.
     @Published var pendingIds: Set<String> = []
     @Published var incomingCall: CallRow?
@@ -660,6 +663,7 @@ final class Session: ObservableObject {
         if Session.demoMode { return }
         chatMessages = []
         await loadChat(peer)
+        await loadExtras()
         if let t = try? await token() {
             try? await API.shared.markSeen(peer: peer, token: t)
         }
@@ -723,7 +727,11 @@ final class Session: ObservableObject {
         let reply = replyTo?.id
         do {
             let t = try await token()
-            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, replyTo: reply, token: t)
+            let wait = disappearSeconds(peer)
+            let expiry = wait > 0 ? ISO8601DateFormatter().string(from: Date().addingTimeInterval(Double(wait))) : nil
+            let fx = effect
+            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, replyTo: reply, token: t, expiresAt: expiry, effect: fx)
+            effect = nil
             if openPeer == peer, !chatMessages.contains(where: { $0.id == m.id }) {
                 chatMessages.append(m)
             }

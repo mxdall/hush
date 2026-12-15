@@ -1,0 +1,193 @@
+import Foundation
+
+/* Message actions on the iPhone: edit, delete, forward, pin, star, and the
+   per-chat settings (mute, archive, disappearing messages).
+
+   The tables are the same ones the web app writes: message_marks, chat_prefs,
+   and the edited_at / deleted_at / expires_at / forwarded_from columns on
+   messages. Nothing here needs a new migration. */
+
+extension Session {
+
+    static func hushStamp(_ d: Date) -> String {
+        ISO8601DateFormatter().string(from: d)
+    }
+
+    func hushDate(_ raw: String) -> Date? {
+        let a = ISO8601DateFormatter()
+        a.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = a.date(from: raw) { return d }
+        let b = ISO8601DateFormatter()
+        b.formatOptions = [.withInternetDateTime]
+        return b.date(from: raw)
+    }
+
+    // MARK: - marks
+
+    func markKey(_ id: String, _ kind: String) -> String { kind + ":" + id }
+
+    func isMarked(_ id: String, _ kind: String) -> Bool {
+        marks.contains(markKey(id, kind))
+    }
+
+    func toggleMark(_ id: String, kind: String) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        let on = isMarked(id, kind)
+        if on { marks.remove(markKey(id, kind)) } else { marks.insert(markKey(id, kind)) }
+        do {
+            let t = try await token()
+            if on {
+                try await API.shared.removeMark(messageId: id, uid: uid, kind: kind, token: t)
+            } else {
+                try await API.shared.addMark(messageId: id, uid: uid, kind: kind, token: t)
+            }
+        } catch {
+            if on { marks.insert(markKey(id, kind)) } else { marks.remove(markKey(id, kind)) }
+            self.error = "Could not save that."
+        }
+    }
+
+    func pinnedInChat() -> [Message] {
+        chatMessages.filter { isMarked($0.id, "pin") && $0.deleted_at == nil }
+    }
+
+    // MARK: - chat settings
+
+    func prefFor(_ peer: String) -> ChatPref? { prefs[peer] }
+
+    func isMuted(_ peer: String) -> Bool {
+        guard let raw = prefFor(peer)?.muted_until, let d = hushDate(raw) else { return false }
+        return d > Date()
+    }
+
+    func isArchived(_ peer: String) -> Bool {
+        (prefFor(peer)?.archived_at ?? nil) != nil
+    }
+
+    func disappearSeconds(_ peer: String) -> Int {
+        prefFor(peer)?.disappear_seconds ?? 0
+    }
+
+    func setPref(_ peer: String, fields: [String: Any]) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        var next = prefFor(peer) ?? ChatPref(user_id: uid, peer: peer)
+        if let v = fields["muted_until"] { next.muted_until = v as? String }
+        if let v = fields["archived_at"] { next.archived_at = v as? String }
+        if let v = fields["disappear_seconds"] { next.disappear_seconds = v as? Int }
+        prefs[peer] = next
+        do {
+            let t = try await token()
+            try await API.shared.setChatPref(uid: uid, peer: peer, fields: fields, token: t)
+        } catch {
+            self.error = "Could not save that."
+        }
+    }
+
+    func loadExtras() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        guard let t = try? await token() else { return }
+        if let rows = try? await API.shared.marks(uid: uid, token: t) {
+            marks = Set(rows.map { markKey($0.message_id, $0.kind) })
+        }
+        if let rows = try? await API.shared.chatPrefs(uid: uid, token: t) {
+            var next: [String: ChatPref] = [:]
+            rows.forEach { next[$0.peer] = $0 }
+            prefs = next
+        }
+    }
+
+    // MARK: - edit, delete, forward
+
+    func editMessage(_ message: Message, body: String) async {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let uid = me?.id, !Session.demoMode else { return }
+        let stamp = Session.hushStamp(Date())
+        if let i = chatMessages.firstIndex(where: { $0.id == message.id }) {
+            chatMessages[i].body = text
+            chatMessages[i].edited_at = stamp
+        }
+        do {
+            let t = try await token()
+            try await API.shared.editMessage(id: message.id, body: text, token: t)
+        } catch {
+            self.error = "Could not edit that message."
+        }
+        _ = uid
+    }
+
+    func deleteMessage(_ message: Message) async {
+        guard me?.id != nil, !Session.demoMode else { return }
+        let stamp = Session.hushStamp(Date())
+        if let i = chatMessages.firstIndex(where: { $0.id == message.id }) {
+            chatMessages[i].body = nil
+            chatMessages[i].attachment_url = nil
+            chatMessages[i].deleted_at = stamp
+        }
+        do {
+            let t = try await token()
+            try await API.shared.deleteMessage(id: message.id, token: t)
+        } catch {
+            self.error = "Could not delete that message."
+        }
+    }
+
+    func forward(_ message: Message, to peer: String) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let sent = try await API.shared.forwardMessage(
+                me: uid,
+                peer: peer,
+                body: message.body,
+                from: message.sender,
+                attachment: message,
+                token: t
+            )
+            lastByPeer[peer] = sent
+            if openPeer == peer, !chatMessages.contains(where: { $0.id == sent.id }) {
+                chatMessages.append(sent)
+            }
+        } catch {
+            self.error = "Could not forward that."
+        }
+    }
+
+    // MARK: - streaks
+
+    /// Days in a row with a message in either direction, counting back from
+    /// today (or yesterday, so the flame survives until he writes again).
+    func streak(with peer: String) -> Int {
+        guard let uid = me?.id else { return 0 }
+        let cal = Calendar.current
+        var days = Set<DateComponents>()
+        for m in allMessagesForStreak(peer: peer, uid: uid) {
+            guard let raw = m.created_at, let d = hushDate(raw) else { continue }
+            let c = cal.dateComponents([.year, .month, .day], from: d)
+            days.insert(c)
+        }
+        if days.isEmpty { return 0 }
+        var cursor = Date()
+        var first = cal.dateComponents([.year, .month, .day], from: cursor)
+        if !days.contains(first) {
+            cursor = cal.date(byAdding: .day, value: -1, to: cursor) ?? cursor
+            first = cal.dateComponents([.year, .month, .day], from: cursor)
+        }
+        var count = 0
+        while days.contains(first) {
+            count += 1
+            cursor = cal.date(byAdding: .day, value: -1, to: cursor) ?? cursor
+            first = cal.dateComponents([.year, .month, .day], from: cursor)
+        }
+        return count
+    }
+
+    private func allMessagesForStreak(peer: String, uid: String) -> [Message] {
+        var out = chatMessages.filter {
+            $0.sender == peer || $0.recipient == peer || $0.sender == uid || $0.recipient == uid
+        }
+        if let last = lastByPeer[peer], !out.contains(where: { $0.id == last.id }) {
+            out.append(last)
+        }
+        return out
+    }
+}

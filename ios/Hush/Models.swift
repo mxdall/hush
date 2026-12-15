@@ -16,6 +16,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var banner_url: String? = nil
     var banner_style: String? = nil
     var app_theme: String? = nil
+    var mood: String? = nil
 
     var name: String {
         if let d = display_name, !d.isEmpty { return d }
@@ -59,6 +60,10 @@ struct Message: Codable, Identifiable, Hashable {
     var attachment_meta: AttachmentMeta? = nil
     var reply_to: String? = nil
     var seen_at: String? = nil
+    var edited_at: String? = nil
+    var deleted_at: String? = nil
+    var expires_at: String? = nil
+    var forwarded_from: String? = nil
 
     var text: String {
         if let b = body, !b.isEmpty { return b }
@@ -77,6 +82,22 @@ struct AttachmentMeta: Codable, Hashable {
     var name: String? = nil
     var size: Int? = nil
     var duration: Int? = nil
+    var sticker: Bool? = nil
+    var effect: String? = nil
+}
+
+struct MessageMark: Codable, Hashable {
+    let message_id: String
+    let user_id: String
+    var kind: String
+}
+
+struct ChatPref: Codable, Hashable {
+    var user_id: String
+    var peer: String
+    var muted_until: String? = nil
+    var archived_at: String? = nil
+    var disappear_seconds: Int? = nil
 }
 
 struct Group: Identifiable, Hashable {

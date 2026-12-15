@@ -20,6 +20,8 @@ struct ChatView: View {
     @State private var pickingFile = false
     @State private var photoItem: PhotosPickerItem?
     @State private var working = false
+    @State private var editingMessage: Message?
+    @State private var forwarding: Message?
     @State private var showAttach = false
     @State private var bgPicker = false
     @StateObject private var recorder = VoiceRecorder()
@@ -47,6 +49,10 @@ struct ChatView: View {
         VStack(spacing: 0) {
             threadBar
             thread
+            if let editing = editingMessage {
+                editBar(editing)
+                    .accessibilityIdentifier("editBar")
+            }
             if let reply = session.replyTo {
                 replyBar(reply)
                     .accessibilityIdentifier("replyBar")
@@ -67,6 +73,9 @@ struct ChatView: View {
         }
         .overlay {
             reactionPicker
+        }
+        .sheet(item: $forwarding) { message in
+            forwardSheet(message)
         }
         .background(HushTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -114,6 +123,14 @@ struct ChatView: View {
                                 .padding(.top, 14)
                                 .padding(.bottom, 8)
                         case .message(let message, let gap):
+                            if message.deleted_at != nil {
+                                Text("Message deleted")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(HushTheme.muted2)
+                                    .frame(maxWidth: .infinity, alignment: message.sender == session.me?.id ? .trailing : .leading)
+                                    .padding(.top, gap ? 9 : 0)
+                                    .id(message.id)
+                            } else {
                             Bubble(
                                 message: message,
                                 mine: message.sender == session.me?.id,
@@ -131,7 +148,9 @@ struct ChatView: View {
                                 pending: session.pendingIds.contains(message.id)
                             )
                             .padding(.top, gap ? 9 : 0)
+                            .contextMenu { bubbleMenu(message) }
                             .id(message.id)
+                            }
                         case .seen(let key):
                             Text("Seen")
                                 .font(.system(size: 11, weight: .semibold))
@@ -236,6 +255,8 @@ struct ChatView: View {
                     .background(Circle().fill(HushTheme.panel))
                     .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
             }
+
+            chatMenu
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -502,7 +523,128 @@ struct ChatView: View {
     private func send() {
         let text = draft
         draft = ""
+        if let editing = editingMessage {
+            editingMessage = nil
+            Task { await session.editMessage(editing, body: text) }
+            return
+        }
         Task { await session.send(text, to: peer.id) }
+    }
+
+    // MARK: - message actions
+
+    @ViewBuilder private func bubbleMenu(_ message: Message) -> some View {
+        if message.sender == session.me?.id, (message.body ?? "").isEmpty == false {
+            Button {
+                editingMessage = message
+                draft = message.body ?? ""
+                typing = true
+            } label: {
+                Label("Edit", systemImage: "pencil")
+            }
+        }
+        Button {
+            forwarding = message
+        } label: {
+            Label("Forward", systemImage: "arrowshape.turn.up.right")
+        }
+        Button {
+            Task { await session.toggleMark(message.id, kind: "pin") }
+        } label: {
+            Label(session.isMarked(message.id, "pin") ? "Unpin" : "Pin", systemImage: "pin")
+        }
+        Button {
+            Task { await session.toggleMark(message.id, kind: "star") }
+        } label: {
+            Label(session.isMarked(message.id, "star") ? "Unstar" : "Star", systemImage: "star")
+        }
+        if message.sender == session.me?.id {
+            Button(role: .destructive) {
+                Task { await session.deleteMessage(message) }
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    private var chatMenu: some View {
+        Menu {
+            Menu("Disappearing messages") {
+                Button("Off") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 0]) } }
+                Button("1 hour") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 3600]) } }
+                Button("24 hours") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 86400]) } }
+                Button("7 days") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 604800]) } }
+            }
+            Menu("Effect for the next message") {
+                Button("None") { session.effect = nil }
+                Button("Slam") { session.effect = "slam" }
+                Button("Loud") { session.effect = "loud" }
+                Button("Gentle") { session.effect = "gentle" }
+                Button("Confetti") { session.effect = "confetti" }
+            }
+            Button(session.isMuted(peer.id) ? "Unmute" : "Mute for 8 hours") {
+                let next: Any = session.isMuted(peer.id) ? NSNull() : ISO8601DateFormatter().string(from: Date().addingTimeInterval(8 * 3600))
+                Task { await session.setPref(peer.id, fields: ["muted_until": next]) }
+            }
+            Button(session.isArchived(peer.id) ? "Unarchive" : "Archive") {
+                let next: Any = session.isArchived(peer.id) ? NSNull() : ISO8601DateFormatter().string(from: Date())
+                Task { await session.setPref(peer.id, fields: ["archived_at": next]) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(HushTheme.panel))
+                .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+        }
+        .accessibilityIdentifier("chatMenu")
+    }
+
+    @ViewBuilder private func editBar(_ message: Message) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "pencil")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(HushColor.accent(peer.profile.accent, alpha: 0.9))
+            Text("Editing message")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(HushTheme.text)
+            Spacer(minLength: 0)
+            Button {
+                editingMessage = nil
+                draft = ""
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(HushTheme.muted)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(HushTheme.panel)
+    }
+
+    private func forwardSheet(_ message: Message) -> some View {
+        NavigationStack {
+            List(session.friends) { friend in
+                Button {
+                    forwarding = nil
+                    Task { await session.forward(message, to: friend.id) }
+                } label: {
+                    HStack(spacing: 10) {
+                        AvatarView(profile: friend.profile, size: 32)
+                        Text(friend.profile.name)
+                            .foregroundColor(HushTheme.text)
+                    }
+                }
+            }
+            .navigationTitle("Forward to")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { forwarding = nil }
+                }
+            }
+        }
     }
 
     // MARK: - attachments

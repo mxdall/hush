@@ -170,13 +170,73 @@ final class API {
         return Array(rows.reversed())
     }
 
-    func sendMessage(me: String, peer: String, body: String, replyTo: String? = nil, token: String) async throws -> Message {
+    func sendMessage(me: String, peer: String, body: String, replyTo: String? = nil, token: String, expiresAt: String? = nil, effect: String? = nil) async throws -> Message {
         var payload: [String: Any] = ["sender": me, "recipient": peer, "body": body]
         if let replyTo { payload["reply_to"] = replyTo }
+        if let expiresAt { payload["expires_at"] = expiresAt }
+        if let effect { payload["attachment_meta"] = ["effect": effect] }
         let data = try await post("rest/v1/messages", payload, token: token, prefer: "return=representation")
         let rows = try decode([Message].self, data)
         guard let m = rows.first else { throw APIError(message: "Message did not send.") }
         return m
+    }
+
+    // MARK: - message actions
+
+    func editMessage(id: String, body: String, token: String) async throws {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        _ = try await patch("rest/v1/messages", "id=eq.\(id)", ["body": body, "edited_at": stamp], token: token, prefer: "return=minimal")
+    }
+
+    func deleteMessage(id: String, token: String) async throws {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        _ = try await patch("rest/v1/messages", "id=eq.\(id)", ["body": NSNull(), "deleted_at": stamp], token: token, prefer: "return=minimal")
+    }
+
+    func forwardMessage(me: String, peer: String, body: String?, from: String?, attachment: Message?, token: String) async throws -> Message {
+        var payload: [String: Any] = ["sender": me, "recipient": peer]
+        if let body, !body.isEmpty { payload["body"] = body }
+        if let from { payload["forwarded_from"] = from }
+        if let attachment {
+            if let url = attachment.attachment_url { payload["attachment_url"] = url }
+            if let type = attachment.attachment_type { payload["attachment_type"] = type }
+            if let meta = attachment.attachment_meta {
+                var m: [String: Any] = [:]
+                if let n = meta.name { m["name"] = n }
+                if let s = meta.size { m["size"] = s }
+                if let d = meta.duration { m["duration"] = d }
+                if !m.isEmpty { payload["attachment_meta"] = m }
+            }
+        }
+        let data = try await post("rest/v1/messages", payload, token: token, prefer: "return=representation")
+        let rows = try decode([Message].self, data)
+        guard let row = rows.first else { throw APIError(message: "Could not forward that.") }
+        return row
+    }
+
+    func marks(uid: String, token: String) async throws -> [MessageMark] {
+        let data = try await call("rest/v1/message_marks", "select=*&user_id=eq.\(uid)", token: token)
+        return try decode([MessageMark].self, data)
+    }
+
+    func addMark(messageId: String, uid: String, kind: String, token: String) async throws {
+        _ = try await post("rest/v1/message_marks", ["message_id": messageId, "user_id": uid, "kind": kind], token: token, prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func removeMark(messageId: String, uid: String, kind: String, token: String) async throws {
+        _ = try await call("rest/v1/message_marks", "message_id=eq.\(messageId)&user_id=eq.\(uid)&kind=eq.\(kind)", method: "DELETE", token: token, prefer: "return=minimal")
+    }
+
+    func chatPrefs(uid: String, token: String) async throws -> [ChatPref] {
+        let data = try await call("rest/v1/chat_prefs", "select=*&user_id=eq.\(uid)", token: token)
+        return try decode([ChatPref].self, data)
+    }
+
+    func setChatPref(uid: String, peer: String, fields: [String: Any], token: String) async throws {
+        var payload = fields
+        payload["user_id"] = uid
+        payload["peer"] = peer
+        _ = try await post("rest/v1/chat_prefs", payload, token: token, prefer: "resolution=merge-duplicates,return=minimal")
     }
 
     // MARK: - friends

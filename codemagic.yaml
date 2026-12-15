@@ -25,6 +25,7 @@ workflows:
           set -o pipefail
           cd ios
           xcodebuild -project Hush.xcodeproj -target "$TARGET" -configuration Release -sdk iphoneos \
+            CURRENT_PROJECT_VERSION="${BUILD_NUMBER:-1}" MARKETING_VERSION=1.0 \
             SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -120
@@ -35,6 +36,26 @@ workflows:
             echo "BUILD_LOG_URL=$URL"
             exit $STATUS
           fi
+      - name: Smoke suite in the simulator
+        ignore_failure: true
+        script: |
+          set +e
+          cd ios
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "simulator: $DEVICE"
+          xcodebuild test -project Hush.xcodeproj -scheme Hush \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:HushUITests/SmokeTests \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee smoke.log | grep -E "Test Case|Test Suite|error:" | tail -60
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "----- smoke suite failed: which assertion -----"
+            grep -E "error:|XCTAssert|failed" smoke.log | tail -40
+          fi
+          echo "SMOKE_STATUS=$STATUS"
+          exit 0
+
       - name: Package IPA
         script: |
           set -euo pipefail
@@ -161,8 +182,14 @@ workflows:
 
           URL="https://github.com/mxdall/hush/releases/download/ios/Hush.ipa"
           echo "== verifying the link actually serves the file: $URL =="
-          CODE=$(curl -sL -o /tmp/verify.ipa -w '%{http_code}' "$URL")
-          GOT=$(wc -c < /tmp/verify.ipa | tr -d ' ')
+          CODE=000; GOT=0
+          for attempt in 1 2 3 4 5 6; do
+            CODE=$(curl -sL -o /tmp/verify.ipa -w '%{http_code}' "$URL")
+            GOT=$(wc -c < /tmp/verify.ipa | tr -d ' ')
+            echo "verify attempt $attempt: http=$CODE bytes=$GOT"
+            if [ "$CODE" = "200" ] && [ "$GOT" = "$BUILT" ]; then break; fi
+            sleep 10
+          done
           echo "verify: http=$CODE bytes=$GOT"
           if [ "$CODE" != "200" ]; then echo "PUBLISH_FAILED: the link returned http $CODE"; exit 1; fi
           if [ "$GOT" != "$BUILT" ]; then echo "PUBLISH_FAILED: the link served $GOT bytes but the ipa is $BUILT bytes"; exit 1; fi
@@ -176,4 +203,5 @@ workflows:
     artifacts:
       - ios/out/*.ipa
       - ios/build.log
+      - ios/smoke.log
       - ios/preview/*.png

@@ -60,7 +60,7 @@ workflows:
         script: |
           set -euo pipefail
           cd ios
-          APP=$(find build -maxdepth 4 -name "Hush.app" -type d | head -1)
+          APP=$(find build -maxdepth 4 -name "Hush.app" -type d -print -quit)
           echo "found app: $APP"
           test -n "$APP"
           test -d "$APP"
@@ -79,7 +79,8 @@ workflows:
           test -d Payload || { echo "FATAL: no Payload directory in $(pwd)"; exit 1; }
           zip -qry "$NAME" Payload
           ls -lh "$WORK/$NAME"
-          unzip -l "$WORK/$NAME" | head -20
+          unzip -l "$WORK/$NAME" > "$WORK/list.txt" 2>&1
+          head -20 "$WORK/list.txt"
           echo "IPA_PATH=$WORK/$NAME"
       - name: Preview screenshots
         ignore_failure: true
@@ -193,8 +194,14 @@ workflows:
           echo "verify: http=$CODE bytes=$GOT"
           if [ "$CODE" != "200" ]; then echo "PUBLISH_FAILED: the link returned http $CODE"; exit 1; fi
           if [ "$GOT" != "$BUILT" ]; then echo "PUBLISH_FAILED: the link served $GOT bytes but the ipa is $BUILT bytes"; exit 1; fi
-          if ! unzip -l /tmp/verify.ipa 2>/dev/null | grep -q "Payload/.*\.app/"; then
+          if ! unzip -l /tmp/verify.ipa > /tmp/verify.list 2>/tmp/verify.err; then
+            echo "PUBLISH_FAILED: unzip could not read the download"
+            head -5 /tmp/verify.err
+            exit 1
+          fi
+          if ! grep -q 'Payload/.*\.app/' /tmp/verify.list; then
             echo "PUBLISH_FAILED: what came back is not an ipa with a Payload app inside"
+            head -5 /tmp/verify.list
             exit 1
           fi
           echo "PUBLISHED $URL"

@@ -113,6 +113,14 @@ end $$;
 
 -- The channel list carries the lock state so a client can draw it, rather than
 -- hiding the channel and leaving someone wondering where it went.
+--
+-- The membership check is inside the function on purpose. Postgres grants
+-- EXECUTE on a new function to PUBLIC, and granting it to authenticated as well
+-- does not take the PUBLIC grant away, so an anonymous caller with the
+-- publishable key could reach this function. It returned any group's channel
+-- names, counts and lock state. Every other channel function checks
+-- auth.uid() itself; this one only checked that the group id existed. A
+-- non-member now gets an empty array, a member is unchanged.
 create or replace function group_channels_for(p_group uuid)
 returns jsonb language sql stable security definer set search_path = public, extensions as $$
   select coalesce((select jsonb_agg(jsonb_build_object(
@@ -122,7 +130,10 @@ returns jsonb language sql stable security definer set search_path = public, ext
            'messages', (select count(*) from group_messages m where m.channel_id = c.id),
            'pins', (select count(*) from group_messages m where m.channel_id = c.id and m.pinned))
          order by c.position, c.name)
-       from group_channels c where c.group_id = p_group), '[]'::jsonb);
+       from group_channels c
+      where c.group_id = p_group
+        and exists (select 1 from group_members m
+                     where m.group_id = p_group and m.user_id = auth.uid())), '[]'::jsonb);
 $$;
 
 -- ---------------------------------------------------------------- writing

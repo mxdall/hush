@@ -6577,6 +6577,7 @@ async function publishStory(file, audience, isVideo) {
       const web = (data.platforms || {}).web || {};
       maintenance(!!web.maintenance, web.message);
       switches(data.flags || {});
+      if (!S.me) return;
       const { data: mine } = await db.rpc('my_notices');
       if (Array.isArray(mine) && mine.length) {
         const fresh = mine.filter((n) => !seen.has(n.id));

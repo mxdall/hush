@@ -13,8 +13,10 @@ struct SettingsSheet: View {
     ]
 
     private var visibleThemes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] {
-        let owner = session.me?.role == "owner"
-        return Palette.themes.filter { !$0.owner || owner }
+        /* testers get the owner-only themes too, by his call on 15 Dec */
+        let role = session.me?.role
+        let unlocked = role == "owner" || role == "tester"
+        return Palette.themes.filter { !$0.owner || unlocked }
     }
 
     var body: some View {

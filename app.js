@@ -192,6 +192,9 @@ function nameOf(p) {
 
 /* nickname for a friend, stored per account so it follows him to another device */
 function isOwner(p) { return !!(p && p.role === 'owner'); }
+/* testers get the owner-only themes too, by his call on 15 Dec */
+function isTester(p) { return !!(p && p.role === 'tester'); }
+function unlockedThemes(p) { return isOwner(p) || isTester(p); }
 function ownerBadge(p) {
   const r = p && p.role;
   if (r === 'owner') return '<span class="role-badge is-owner">OWNER</span>';
@@ -1204,7 +1207,7 @@ function settingsHTML() {
     </div>
     <div class="status-block">
       <p class="status-label">App theme</p>
-      <div class="theme-row" id="theme-row">${APP_THEMES.filter(([k, label, bg, panel, own]) => !own || isOwner(S.me)).map(([k, label, bg, panel, own]) =>
+      <div class="theme-row" id="theme-row">${APP_THEMES.filter(([k, label, bg, panel, own]) => !own || unlockedThemes(S.me)).map(([k, label, bg, panel, own]) =>
         `<button class="theme-pick${k === themeCur ? ' is-on' : ''}${own ? ' is-owner-theme' : ''}" data-theme-pick="${k}">
            <span class="theme-swatch" style="background:${bg}"><i style="background:${panel}"></i><b style="background:${panel}"></b></span>
            <span>${label}${own ? ' \ud83d\udc51' : ''}</span>

@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
-struct Friend: Identifiable, Hashable {
+struct Friend: Identifiable, Hashable, Codable {
     let id: String
     let profile: Profile
 }
@@ -46,6 +46,10 @@ final class Session: ObservableObject {
     /// Whether the full call screen is on screen.
     @Published var callPresented = false
     @Published var googleNote = ""
+    /// True when the app is running on what it has on disk.
+    @Published var offline = false
+    /// Ids of messages waiting for a connection.
+    @Published var pendingIds: Set<String> = []
     @Published var incomingCall: CallRow?
 
     private var extraProfiles: [String: Profile] = [:]
@@ -112,12 +116,79 @@ final class Session: ObservableObject {
             startPresence()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
+        } catch let e as APIError where e.network {
+            /* no signal is not a signed-out user: show what is on disk */
+            if restoreOffline() {
+                phase = .signedIn
+                offline = true
+            } else {
+                phase = .signedOut
+            }
         } catch {
             Keychain.remove("refresh")
             Keychain.remove("user")
             phase = .signedOut
         }
     }
+
+    // MARK: - offline
+
+    private func snapshot() -> OfflineSnapshot {
+        OfflineSnapshot(
+            me: me,
+            friends: friends,
+            profiles: Array(extraProfiles.values),
+            messages: chatMessages,
+            lastByPeer: lastByPeer,
+            pending: pendingSends,
+            savedAt: Date()
+        )
+    }
+
+    func saveOffline() {
+        guard !Session.demoMode else { return }
+        OfflineStore.save(snapshot())
+    }
+
+    @discardableResult
+    private func restoreOffline() -> Bool {
+        guard let saved = OfflineStore.load(), saved.me != nil else { return false }
+        me = saved.me
+        friends = saved.friends
+        extraProfiles = Dictionary(uniqueKeysWithValues: saved.profiles.map { ($0.id, $0) })
+        lastByPeer = saved.lastByPeer
+        pendingSends = saved.pending
+        pendingIds = Set(saved.pending.map { $0.id })
+        if chatMessages.isEmpty { chatMessages = saved.messages }
+        return true
+    }
+
+    /// Sends whatever was typed while there was no connection.
+    func flushPending() async {
+        guard !pendingSends.isEmpty, let uid = me?.id else { return }
+        var keep: [PendingSend] = []
+        for item in pendingSends {
+            do {
+                let t = try await token()
+                let m = try await API.shared.sendMessage(me: uid, peer: item.peer, body: item.body, replyTo: item.replyTo, token: t)
+                pendingIds.remove(item.id)
+                if openPeer == item.peer {
+                    chatMessages.removeAll { $0.id == item.id }
+                    if !chatMessages.contains(where: { $0.id == m.id }) { chatMessages.append(m) }
+                }
+                lastByPeer[item.peer] = m
+            } catch let e as APIError where e.network {
+                keep.append(item)
+            } catch {
+                /* the server refused it: drop it rather than keep retrying */
+                pendingIds.remove(item.id)
+            }
+        }
+        pendingSends = keep
+        saveOffline()
+    }
+
+    private var pendingSends: [PendingSend] = []
 
     // MARK: - google
 
@@ -369,6 +440,10 @@ final class Session: ObservableObject {
         replyTo = nil
         openPeer = nil
         error = nil
+        offline = false
+        pendingIds = []
+        pendingSends = []
+        OfflineStore.clear()
         phase = .signedOut
     }
 
@@ -519,6 +594,13 @@ final class Session: ObservableObject {
                 }
             }
             error = nil
+            offline = false
+            saveOffline()
+            await flushPending()
+        } catch let e as APIError where e.network {
+            /* keep the list that is already on screen and say why */
+            offline = true
+            restoreOffline()
         } catch {
             self.error = error.localizedDescription
         }
@@ -556,6 +638,16 @@ final class Session: ObservableObject {
                 chatMessages = list
             }
             await loadReactions(for: list)
+            offline = false
+            saveOffline()
+        } catch let e as APIError where e.network {
+            offline = true
+            if chatMessages.isEmpty, let saved = OfflineStore.load(), let peer = openPeer {
+                let mine = saved.messages.filter { m in
+                    (m.sender == peer && m.recipient == saved.me?.id) || (m.sender == saved.me?.id && m.recipient == peer)
+                }
+                if !mine.isEmpty { chatMessages = mine }
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -587,14 +679,43 @@ final class Session: ObservableObject {
             return
         }
         guard let uid = me?.id else { return }
+        let reply = replyTo?.id
         do {
             let t = try await token()
-            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, replyTo: replyTo?.id, token: t)
+            let m = try await API.shared.sendMessage(me: uid, peer: peer, body: body, replyTo: reply, token: t)
             if openPeer == peer, !chatMessages.contains(where: { $0.id == m.id }) {
                 chatMessages.append(m)
             }
             lastByPeer[peer] = m
             replyTo = nil
+            offline = false
+            saveOffline()
+        } catch let e as APIError where e.network {
+            /* keep it, mark it, send it when the connection comes back */
+            let pending = PendingSend(
+                id: "tmp-" + UUID().uuidString.lowercased(),
+                peer: peer,
+                body: body,
+                replyTo: reply,
+                createdAt: ISO8601DateFormatter().string(from: Date())
+            )
+            pendingSends.append(pending)
+            pendingIds.insert(pending.id)
+            if openPeer == peer {
+                let local = Message(
+                    id: pending.id,
+                    sender: uid,
+                    recipient: peer,
+                    body: body,
+                    created_at: pending.createdAt,
+                    reply_to: reply
+                )
+                chatMessages.append(local)
+                lastByPeer[peer] = local
+            }
+            replyTo = nil
+            offline = true
+            saveOffline()
         } catch {
             self.error = error.localizedDescription
         }

@@ -2,6 +2,8 @@ import Foundation
 
 struct APIError: LocalizedError {
     let message: String
+    /// The request never reached the server: worth keeping and retrying.
+    var network: Bool = false
     var errorDescription: String? { message }
 
     var isInvalidCredentials: Bool {
@@ -45,7 +47,15 @@ final class API {
         if let token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if let body { req.httpBody = body }
-        let (data, response) = try await session.data(for: req)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch is URLError {
+            throw APIError(message: "You are offline.", network: true)
+        } catch {
+            throw APIError(message: "You are offline.", network: true)
+        }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(code) {
             throw APIError(message: API.errorMessage(data, code))

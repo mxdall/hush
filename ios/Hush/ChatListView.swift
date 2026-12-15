@@ -45,6 +45,9 @@ struct ChatListView: View {
         VStack(spacing: 0) {
             if tab == .chats {
                 topBar
+                if session.offline {
+                    offlineBar
+                }
                 chatScroll
             } else if tab == .friends {
                 FriendsView()
@@ -220,6 +223,24 @@ struct ChatListView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     // MARK: - tab bar
+
+    private var offlineBar: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 11, weight: .bold))
+            Text(session.pendingIds.isEmpty
+                 ? "Offline · showing what you had"
+                 : "Offline · \(session.pendingIds.count) waiting to send")
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundColor(HushTheme.muted)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(HushTheme.panel)
+        .overlay(Rectangle().fill(HushTheme.line).frame(height: 1), alignment: .bottom)
+        .accessibilityIdentifier("offlineBar")
+    }
 
     private var tabBar: some View {
         HStack(spacing: 0) {

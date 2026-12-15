@@ -127,7 +127,8 @@ struct ChatView: View {
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
                                 onSlideEnd: { point in slideEnd(message.id, at: point) },
-                                onSwipeReply: { session.replyTo = message }
+                                onSwipeReply: { session.replyTo = message },
+                                pending: session.pendingIds.contains(message.id)
                             )
                             .padding(.top, gap ? 9 : 0)
                             .id(message.id)
@@ -648,6 +649,7 @@ struct Bubble: View {
     let onSlideMove: (CGPoint) -> Void
     let onSlideEnd: (CGPoint) -> Void
     let onSwipeReply: () -> Void
+    var pending: Bool = false
 
     @State private var holdTask: Task<Void, Never>?
     @State private var pressOrigin: CGPoint?
@@ -764,6 +766,14 @@ struct Bubble: View {
                     .font(.system(size: 10.5))
                     .foregroundColor(HushTheme.muted2)
                     .padding(.horizontal, 4)
+
+                if pending {
+                    Text("Waiting to send")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundColor(HushTheme.muted2)
+                        .padding(.horizontal, 4)
+                }
             }
 
             if !mine { Spacer(minLength: 44) }

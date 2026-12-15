@@ -16,6 +16,8 @@ struct CallRow: Codable, Identifiable, Hashable {
 }
 
 /// A Supabase Realtime broadcast channel, used for call signalling.
+/// The topic and the event names must match the web client exactly:
+/// topic realtime:hush-call-<id>, events offer / answer / ice / accept / end.
 @MainActor
 final class CallChannel {
     private let anonKey = "sb_publishable_NG2WJjrm8GZln2cGJtO0dA_Ik0KyUwx"
@@ -25,14 +27,20 @@ final class CallChannel {
     private var socket: URLSessionWebSocketTask?
     private var loop: Task<Void, Never>?
     private var refCount = 0
+    private var joinRef = ""
+    private var outbox: [[String: Any]] = []
+    private var ready = false
+    private var onReady: (() -> Void)?
 
     var onEvent: ((String, [String: Any]) -> Void)?
+    var onStatus: ((String) -> Void)?
 
     init(callId: String) {
-        topic = "realtime:call-" + callId
+        topic = "realtime:hush-call-" + callId
     }
 
-    func join(token: String) {
+    func join(token: String, onReady: @escaping () -> Void) {
+        self.onReady = onReady
         guard var parts = URLComponents(string: endpoint) else { return }
         parts.queryItems = [
             URLQueryItem(name: "apikey", value: anonKey),
@@ -42,6 +50,7 @@ final class CallChannel {
         let socket = session.webSocketTask(with: url)
         self.socket = socket
         socket.resume()
+        joinRef = nextRef()
 
         loop = Task { [weak self] in
             guard let self else { return }
@@ -49,7 +58,7 @@ final class CallChannel {
                 "topic": self.topic,
                 "event": "phx_join",
                 "payload": ["config": ["broadcast": ["self": false], "presence": ["key": ""]], "access_token": token],
-                "ref": self.nextRef()
+                "ref": self.joinRef
             ])
             while !Task.isCancelled {
                 do {
@@ -60,6 +69,14 @@ final class CallChannel {
                 }
             }
         }
+
+        /* Supabase drops a broadcast sent before the join reply lands. The web
+           client waits for SUBSCRIBED for the same reason. If the reply never
+           comes, send anyway rather than hang on "Calling...". */
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if !self.ready { self.becameReady() }
+        }
     }
 
     func leave() {
@@ -67,15 +84,31 @@ final class CallChannel {
         loop = nil
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
+        ready = false
+        outbox = []
     }
 
     func broadcast(_ event: String, _ payload: [String: Any]) {
-        send([
+        let message: [String: Any] = [
             "topic": topic,
             "event": "broadcast",
             "payload": ["type": "broadcast", "event": event, "payload": payload],
             "ref": nextRef()
-        ])
+        ]
+        if ready {
+            send(message)
+        } else {
+            outbox.append(message)
+        }
+    }
+
+    private func becameReady() {
+        guard !ready else { return }
+        ready = true
+        onReady?()
+        let queued = outbox
+        outbox = []
+        for message in queued { send(message) }
     }
 
     private func handle(_ message: URLSessionWebSocketTask.Message) {
@@ -88,7 +121,22 @@ final class CallChannel {
         guard let data,
               let parsed = try? JSONSerialization.jsonObject(with: data),
               let object = parsed as? [String: Any] else { return }
-        guard object["event"] as? String == "broadcast",
+        let event = object["event"] as? String ?? ""
+        if event == "phx_reply" {
+            guard (object["ref"] as? String) == joinRef else { return }
+            let payload = object["payload"] as? [String: Any] ?? [:]
+            if payload["status"] as? String == "ok" {
+                becameReady()
+            } else {
+                onStatus?("Could not reach the call server.")
+            }
+            return
+        }
+        if event == "phx_error" || event == "phx_close" {
+            onStatus?("Could not reach the call server.")
+            return
+        }
+        guard event == "broadcast",
               let payload = object["payload"] as? [String: Any] else { return }
         let name = payload["event"] as? String ?? ""
         let body = payload["payload"] as? [String: Any] ?? [:]
@@ -147,6 +195,9 @@ final class CallController: NSObject, ObservableObject {
     @Published var remoteView: RTCMTLVideoView?
     @Published var localView: RTCMTLVideoView?
     @Published var sharingScreen = false
+    /// Why a call stopped. Shown on the call screen so a failed call is never
+    /// just a frozen "Calling...".
+    @Published var detail = ""
 
     private var factory: RTCPeerConnectionFactory?
     private var pc: RTCPeerConnection?
@@ -160,17 +211,19 @@ final class CallController: NSObject, ObservableObject {
     private var me: String = ""
     private var peer: String = ""
     private var pendingCandidates: [RTCIceCandidate] = []
+    private var localCandidates: [RTCIceCandidate] = []
     private var screenCapturer: ScreenCapturer?
     private var screenTrack: RTCVideoTrack?
     private var cameraSender: RTCRtpSender?
+    private var connectTimer: Timer?
 
     var onFinish: (() -> Void)?
     var onStatus: ((String) -> Void)?
 
-    private let iceServers = [
-        "stun:stun.l.google.com:19302",
-        "stun:stun1.l.google.com:19302"
-    ]
+    /* Same relays as the web client. Egyptian mobile networks usually allow
+       only outbound 443 and drop UDP, so the TLS turn server comes first. */
+    private let turnUser = "a02be1ae-3aac-4d64-9c26-3853178196aa"
+    private let turnPass = "39bb63a8d144cf2f2da59f611dcc35d2"
 
     // MARK: - setup
 
@@ -186,7 +239,9 @@ final class CallController: NSObject, ObservableObject {
         videoOn = kind == "video"
         seconds = 0
         state = .idle
+        detail = ""
         pendingCandidates = []
+        localCandidates = []
         configureAudio()
     }
 
@@ -202,7 +257,13 @@ final class CallController: NSObject, ObservableObject {
         let factory = RTCPeerConnectionFactory()
         self.factory = factory
         let config = RTCConfiguration()
-        config.iceServers = iceServers.map { RTCIceServer(urlStrings: [$0]) }
+        config.iceServers = [
+            RTCIceServer(urlStrings: ["turns:eu-central.turnix.io:443?transport=tcp"], username: turnUser, credential: turnPass),
+            RTCIceServer(urlStrings: ["turn:eu-central.turnix.io:3478?transport=tcp"], username: turnUser, credential: turnPass),
+            RTCIceServer(urlStrings: ["turn:eu-central.turnix.io:3478?transport=udp"], username: turnUser, credential: turnPass),
+            RTCIceServer(urlStrings: ["stun:stun.turnix.io:3478"]),
+            RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"])
+        ]
         config.sdpSemantics = .unifiedPlan
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: ["OfferToReceiveAudio": "true", "OfferToReceiveVideo": kind == "video" ? "true" : "false"],
@@ -222,7 +283,10 @@ final class CallController: NSObject, ObservableObject {
             pc?.add(track, streamIds: ["hush"])
             let cap = RTCCameraVideoCapturer(delegate: source)
             capturer = cap
-            if let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }) ?? RTCCameraVideoCapturer.captureDevices().first,
+            /* Touching the camera without permission kills the process, so the
+               capture only starts once access is authorised. */
+            if AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+               let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }) ?? RTCCameraVideoCapturer.captureDevices().first,
                let format = RTCCameraVideoCapturer.supportedFormats(for: device).last {
                 let fps = min(30, Int(format.videoSupportedFrameRateRanges.first?.maxFrameRate ?? 30))
                 cap.startCapture(with: device, format: format, fps: fps) { _ in }
@@ -241,36 +305,98 @@ final class CallController: NSObject, ObservableObject {
         prepare(token: token, me: me, peer: peer, kind: kind, peerName: peerName, peerEmoji: peerEmoji)
         self.callId = callId
         state = .calling
-        buildPeer()
-        let channel = CallChannel(callId: callId)
-        self.channel = channel
-        channel.onEvent = { [weak self] name, body in
-            Task { @MainActor in self?.handleEvent(name, body) }
-        }
-        channel.join(token: token)
-        startTimer()
-
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            self.makeOffer()
+            /* The microphone prompt has to be answered before any capture, and
+               a denied permission must show on screen, not freeze the call. */
+            if let blocked = await ensureMediaAccess() {
+                fail(blocked)
+                return
+            }
+            guard self.state == .calling else { return }
+            self.buildPeer()
+            let channel = CallChannel(callId: callId)
+            self.channel = channel
+            channel.onEvent = { [weak self] name, body in
+                Task { @MainActor in self?.handleEvent(name, body) }
+            }
+            channel.onStatus = { [weak self] reason in
+                Task { @MainActor in self?.detail = reason }
+            }
+            self.startTimer()
+            self.startConnectTimeout()
+            channel.join(token: token) { [weak self] in
+                Task { @MainActor in self?.sendOffer() }
+            }
         }
     }
 
-    private func makeOffer() {
+    private func ensureMediaAccess() async -> String? {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            break
+        case .notDetermined:
+            if !(await AVCaptureDevice.requestAccess(for: .audio)) {
+                return "Microphone is off. Allow it in Settings \u{203A} Hush."
+            }
+        default:
+            return "Microphone is off. Allow it in Settings \u{203A} Hush."
+        }
+        if kind == "video" {
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized:
+                break
+            case .notDetermined:
+                if !(await AVCaptureDevice.requestAccess(for: .video)) {
+                    return "Camera is off. Allow it in Settings \u{203A} Hush."
+                }
+            default:
+                return "Camera is off. Allow it in Settings \u{203A} Hush."
+            }
+        }
+        return nil
+    }
+
+    private func fail(_ reason: String) {
+        detail = reason
+        state = .failed
+        channel?.broadcast("end", [:])
+        connectTimer?.invalidate()
+        connectTimer = nil
+    }
+
+    private func startConnectTimeout() {
+        connectTimer?.invalidate()
+        connectTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.state == .calling || self.state == .connecting else { return }
+                self.detail = "Could not connect."
+            }
+        }
+    }
+
+    private func sendOffer() {
         guard let pc else { return }
+        guard pc.localDescription == nil else { return }
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: ["OfferToReceiveAudio": "true", "OfferToReceiveVideo": kind == "video" ? "true" : "false"],
             optionalConstraints: nil
         )
         pc.offer(for: constraints) { [weak self] sdp, error in
             Task { @MainActor in
-                guard let self, let sdp else {
-                    self?.state = .failed
+                guard let self else { return }
+                guard let sdp, error == nil else {
+                    self.fail("Could not start the call.")
                     return
                 }
-                pc.setLocalDescription(sdp) { _ in
+                pc.setLocalDescription(sdp) { setError in
                     Task { @MainActor in
-                        self.channel?.broadcast("offer", ["sdp": sdp.sdp, "type": "offer"])
+                        guard setError == nil else {
+                            self.fail("Could not start the call.")
+                            return
+                        }
+                        self.channel?.broadcast("offer", ["type": "offer", "sdp": sdp.sdp])
+                        if self.state != .live { self.state = .calling }
                     }
                 }
             }
@@ -283,14 +409,27 @@ final class CallController: NSObject, ObservableObject {
         prepare(token: token, me: me, peer: peer, kind: kind, peerName: peerName, peerEmoji: peerEmoji)
         self.callId = callId
         state = .connecting
-        buildPeer()
-        let channel = CallChannel(callId: callId)
-        self.channel = channel
-        channel.onEvent = { [weak self] name, body in
-            Task { @MainActor in self?.handleEvent(name, body) }
+        Task { @MainActor in
+            if let blocked = await ensureMediaAccess() {
+                fail(blocked)
+                return
+            }
+            guard self.state == .connecting else { return }
+            self.buildPeer()
+            let channel = CallChannel(callId: callId)
+            self.channel = channel
+            channel.onEvent = { [weak self] name, body in
+                Task { @MainActor in self?.handleEvent(name, body) }
+            }
+            channel.onStatus = { [weak self] reason in
+                Task { @MainActor in self?.detail = reason }
+            }
+            self.startTimer()
+            self.startConnectTimeout()
+            channel.join(token: token) { [weak self] in
+                Task { @MainActor in self?.channel?.broadcast("accept", ["from": me]) }
+            }
         }
-        channel.join(token: token)
-        startTimer()
     }
 
     private func handleEvent(_ name: String, _ body: [String: Any]) {
@@ -328,10 +467,14 @@ final class CallController: NSObject, ObservableObject {
                     self?.flushCandidates()
                 }
             }
-        case "candidate":
-            guard let sdp = body["sdp"] as? String else { return }
-            let mid = body["mid"] as? String
-            let index = (body["index"] as? NSNumber)?.int32Value ?? 0
+        case "ice", "candidate":
+            /* The web sends {candidate, sdpMid, sdpMLineIndex}. Accept the
+               older {sdp, mid, index} shape too so neither side breaks. */
+            guard let sdp = (body["candidate"] as? String) ?? (body["sdp"] as? String) else { return }
+            let mid = (body["sdpMid"] as? String) ?? (body["mid"] as? String)
+            let index = (body["sdpMLineIndex"] as? NSNumber)?.int32Value
+                ?? (body["index"] as? NSNumber)?.int32Value
+                ?? 0
             let candidate = RTCIceCandidate(sdp: sdp, sdpMLineIndex: index, sdpMid: mid)
             if pc?.remoteDescription == nil {
                 pendingCandidates.append(candidate)
@@ -339,7 +482,16 @@ final class CallController: NSObject, ObservableObject {
                 pc?.add(candidate) { _ in }
             }
         case "accept":
-            state = .connecting
+            if state != .live { state = .connecting }
+            /* The callee only joins the channel when it accepts, so an offer
+               sent before that is dropped. Re-send it with the candidates we
+               already gathered; the web caller offers here for the same reason. */
+            if let local = pc?.localDescription {
+                channel?.broadcast("offer", ["type": "offer", "sdp": local.sdp])
+                for candidate in localCandidates { broadcast(candidate) }
+            } else {
+                sendOffer()
+            }
         case "end":
             finish(status: "ended")
         default:
@@ -420,6 +572,8 @@ final class CallController: NSObject, ObservableObject {
         }
         timer?.invalidate()
         timer = nil
+        connectTimer?.invalidate()
+        connectTimer = nil
         capturer?.stopCapture()
         capturer = nil
         pc?.close()
@@ -475,12 +629,18 @@ extension CallController: RTCPeerConnectionDelegate {
 
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         Task { @MainActor in
-            channel?.broadcast("candidate", [
-                "sdp": candidate.sdp,
-                "mid": candidate.sdpMid ?? "",
-                "index": Int(candidate.sdpMLineIndex)
-            ])
+            self.localCandidates.append(candidate)
+            self.broadcast(candidate)
         }
+    }
+
+    private func broadcast(_ candidate: RTCIceCandidate) {
+        channel?.broadcast("ice", [
+            "candidate": candidate.sdp,
+            "sdpMid": candidate.sdpMid ?? "",
+            "sdpMLineIndex": Int(candidate.sdpMLineIndex),
+            "usernameFragment": NSNull()
+        ])
     }
 
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
@@ -562,6 +722,14 @@ struct CallView: View {
                 Text(statusText)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.white.opacity(0.75))
+
+                if !call.detail.isEmpty {
+                    Text(call.detail)
+                        .font(.system(size: 13))
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(HushTheme.danger)
+                        .padding(.horizontal, 12)
+                }
 
                 Spacer()
 

@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Hush" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png" />
-  <link rel="stylesheet" href="style.css?v=99" />
+  <link rel="stylesheet" href="style.css?v=100" />
 </head>
 <body>
 
@@ -436,7 +436,39 @@
   } catch (e) {}
 })();
 </script>
+<script>
+/* The update has to happen without him doing anything, and it has to happen
+   from a file that is never stale. index.html is fetched from the network on
+   every visit, so the update logic lives here rather than in app.js, which is
+   exactly the file an old cache would be serving. A worker that finishes
+   installing while a page is already controlled means the page is running old
+   code: reload once, immediately, without asking. */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var reloading = false;
+  function reloadOnce() {
+    if (reloading) return;
+    reloading = true;
+    try { location.reload(); } catch (e) {}
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+  navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' }).then(function (reg) {
+    if (reg.waiting && navigator.serviceWorker.controller) reloadOnce();
+    reg.addEventListener('updatefound', function () {
+      var w = reg.installing;
+      if (!w) return;
+      w.addEventListener('statechange', function () {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) reloadOnce();
+      });
+    });
+    /* ask for a new worker on every load instead of waiting for the browser's
+       own schedule, which can be a day */
+    reg.update().catch(function () {});
+    setInterval(function () { reg.update().catch(function () {}); }, 60 * 60 * 1000);
+  }).catch(function () {});
+})();
+</script>
 <script src="vendor/supabase.js?v=97"></script>
-<script type="module" src="app.js?v=99"></script>
+<script type="module" src="app.js?v=100"></script>
 </body>
 </html>

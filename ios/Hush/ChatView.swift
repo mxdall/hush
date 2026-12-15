@@ -112,7 +112,8 @@ struct ChatView: View {
                                 owner: session.profileFor(message.sender).role == "owner",
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
-                                onSlideEnd: { point in slideEnd(message.id, at: point) }
+                                onSlideEnd: { point in slideEnd(message.id, at: point) },
+                                onSwipeReply: { session.replyTo = message }
                             )
                             .padding(.top, gap ? 9 : 0)
                             .id(message.id)
@@ -607,6 +608,7 @@ struct Bubble: View {
     let onSlideStart: () -> Void
     let onSlideMove: (CGPoint) -> Void
     let onSlideEnd: (CGPoint) -> Void
+    let onSwipeReply: () -> Void
 
     private var text: String {
         (message.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -648,7 +650,7 @@ struct Bubble: View {
                         }
                     )
                     .gesture(
-                        LongPressGesture(minimumDuration: 0.26)
+                        LongPressGesture(minimumDuration: 0.35, maximumDistance: 14)
                             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
                             .onChanged { value in
                                 switch value {
@@ -663,6 +665,16 @@ struct Bubble: View {
                             .onEnded { value in
                                 if case .second(true, let drag?) = value {
                                     onSlideEnd(drag.location)
+                                }
+                            }
+                    )
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 24)
+                            .onEnded { value in
+                                let dx = value.translation.width
+                                let dy = value.translation.height
+                                if dx > 64, abs(dy) < abs(dx) * 0.6 {
+                                    onSwipeReply()
                                 }
                             }
                     )
@@ -710,7 +722,22 @@ struct Bubble: View {
     }
 
     @ViewBuilder private var media: some View {
-        if let url = mediaURL {
+        if message.attachment_type == "audio" {
+            if let url = mediaURL {
+                VoiceBubble(url: url, seconds: message.attachment_meta?.duration, tint: accent)
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.slash")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(HushTheme.muted)
+                    Text("Voice note could not load")
+                        .font(.system(size: 13))
+                        .foregroundColor(HushTheme.muted)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+        } else if let url = mediaURL {
             if message.attachment_type == "image" {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -739,8 +766,6 @@ struct Bubble: View {
                     .padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
-            } else if message.attachment_type == "audio" {
-                VoiceBubble(url: url, seconds: message.attachment_meta?.duration, tint: accent)
             } else {
                 Link(destination: url) {
                     Text("🎥 Video")

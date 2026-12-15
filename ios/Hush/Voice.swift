@@ -95,12 +95,16 @@ struct VoiceBubble: View {
                     .overlay(Circle().stroke(HushColor.accent(tint, alpha: 0.5), lineWidth: 1))
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playing ? "Playing…" : "Voice note")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(HushTheme.text)
-                Text("\(seconds ?? 0)s")
-                    .font(.system(size: 11))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 2) {
+                    ForEach(0..<14, id: \.self) { index in
+                        Capsule()
+                            .fill(HushColor.accent(tint, alpha: playing ? 0.95 : 0.55))
+                            .frame(width: 2.5, height: barHeight(index))
+                    }
+                }
+                Text(playing ? "Playing… \(seconds ?? 0)s" : "Voice note · \(seconds ?? 0)s")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundColor(HushTheme.muted)
             }
         }
@@ -110,6 +114,11 @@ struct VoiceBubble: View {
             player?.pause()
             playing = false
         }
+    }
+
+    private func barHeight(_ index: Int) -> CGFloat {
+        let heights: [CGFloat] = [8, 14, 20, 12, 18, 24, 16, 10, 20, 14, 22, 12, 18, 9]
+        return heights[index % heights.count]
     }
 
     private func toggle() {

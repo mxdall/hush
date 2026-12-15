@@ -120,34 +120,32 @@ workflows:
       - name: Publish the IPA where a plain link can fetch it
         script: |
           set -uo pipefail
-          cd "$CM_BUILD_DIR/ios"
+          echo "== publish step start =="
+          echo "commit: ${CM_COMMIT:-unknown}  branch: ${CM_BRANCH:-unknown}"
+          cd "$CM_BUILD_DIR/ios" || { echo "PUBLISH_FAILED: no ios directory"; exit 0; }
           IPA=$(ls out/*.ipa 2>/dev/null | head -1)
-          if [ -z "$IPA" ]; then echo "FATAL: no IPA in ios/out to publish"; exit 1; fi
+          if [ -z "$IPA" ]; then echo "PUBLISH_FAILED: no ipa in ios/out"; exit 0; fi
+          echo "ipa: $IPA"
           cp "$IPA" out/Hush.ipa
-          ls -lh out/Hush.ipa
-          TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-          if [ -n "$TOKEN" ] && command -v gh >/dev/null 2>&1; then
-            export GH_TOKEN="$TOKEN"
-            gh release view ios >/dev/null 2>&1 || gh release create ios \
-              --title "Hush iOS, latest unsigned build" \
-              --notes "Unsigned device IPA, rebuilt by Codemagic."
-            gh release upload ios out/Hush.ipa --clobber
-            gh release edit ios --notes "Unsigned device IPA. Built from ${CM_COMMIT:-unknown} on $(date -u +%Y-%m-%d)."
-            echo "PLAIN_URL=https://github.com/mxdall/hush/releases/download/ios/Hush.ipa"
+          echo "size: $(wc -c < out/Hush.ipa) bytes"
+          echo "codemagic artifact links: ${CM_ARTIFACT_LINKS:-unset}"
+          cd "$CM_BUILD_DIR" || exit 0
+          echo "remote: $(git remote -v | head -1)"
+          echo "head: $(git rev-parse --short HEAD 2>&1)  branch: $(git rev-parse --abbrev-ref HEAD 2>&1)"
+          git config user.name "hush-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q --orphan ios-artifact-build 2>&1 || echo "note: checkout --orphan said the above"
+          git rm -rfq --cached . 2>&1 || true
+          git add -f ios/out/Hush.ipa 2>&1 || echo "note: add said the above"
+          git commit -q -m "ci: Hush.ipa from ${CM_COMMIT:-unknown}" 2>&1 || echo "note: commit said the above"
+          echo "== pushing to origin refs/heads/ios-artifact =="
+          if git push -f origin HEAD:refs/heads/ios-artifact 2>&1; then
+            echo "PUBLISHED https://raw.githubusercontent.com/mxdall/hush/ios-artifact/Hush.ipa"
           else
-            echo "No GITHUB_TOKEN in the Codemagic app variables, so publishing to a branch instead of a release."
-            cd "$CM_BUILD_DIR"
-            git config user.name "hush-ci"
-            git config user.email "ci@users.noreply.github.com"
-            git checkout --orphan ios-artifact-build >/dev/null 2>&1
-            git rm -rf --cached . >/dev/null 2>&1 || true
-            git add -f ios/out/Hush.ipa
-            git commit -q -m "ci: Hush.ipa from ${CM_COMMIT:-unknown}"
-            git push -f origin HEAD:ios-artifact
-            echo "PLAIN_URL=https://raw.githubusercontent.com/mxdall/hush/ios-artifact/Hush.ipa"
-            git checkout "${CM_BRANCH:-main}" >/dev/null 2>&1 || true
+            echo "PUBLISH_FAILED: the git push above is the reason, read its last line"
           fi
-          echo "Send him that PLAIN_URL: it downloads the ipa with curl -L -o Hush.ipa <url>"
+          git checkout -q "${CM_BRANCH:-main}" 2>/dev/null || true
+          echo "== publish step end =="
     artifacts:
       - ios/out/*.ipa
       - ios/build.log

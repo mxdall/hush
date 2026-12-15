@@ -2,7 +2,7 @@
    The shell is precached under a versioned cache so a launch with no network
    opens the app instead of the browser's error page. Bump VERSION with each
    release: install fills the new cache, activate deletes the old ones. */
-const VERSION = 'v95';
+const VERSION = 'v96';
 const CACHE = 'hush-' + VERSION;
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SHELL = [
@@ -69,12 +69,14 @@ self.addEventListener('fetch', function (e) {
       const cache = await caches.open(CACHE);
       try {
         const fresh = await withTimeout(fetch(req), 4000);
-        if (fresh && fresh.ok) cache.put('/hush/index.html', fresh.clone());
-        return fresh;
-      } catch (err) {
-        const page = (await cache.match('/hush/index.html')) || (await cache.match('/hush/'));
-        return page || Response.error();
-      }
+        /* a 404 or a 5xx is not the app: fall through to what we stored */
+        if (fresh && fresh.ok) {
+          cache.put('/hush/index.html', fresh.clone());
+          return fresh;
+        }
+      } catch (err) {}
+      const page = (await cache.match('/hush/index.html')) || (await cache.match('/hush/'));
+      return page || Response.error();
     })());
     return;
   }

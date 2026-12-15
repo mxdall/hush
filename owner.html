@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#040405" />
+<title>Hush owner panel</title>
+<link rel="stylesheet" href="style.css?v=124" />
+<style>
+  .op-wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 80px; }
+  .op-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .op-title { font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+  .op-sub { color: var(--muted, #8b8b93); font-size: 13px; }
+  .op-card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .op-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .op-num { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 12px; }
+  .op-num b { display: block; font-size: 22px; color: #ffb86b; }
+  .op-num span { font-size: 12px; color: #9a9aa2; }
+  .op-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 14px; }
+  .op-tab { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.12); background: transparent; color: #d8d8de; padding: 8px 14px; border-radius: 999px; font-size: 13px; }
+  .op-tab.is-on { background: #ffb86b; border-color: #ffb86b; color: #14100a; font-weight: 700; }
+  .op-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .op-row:last-child { border-bottom: 0; }
+  .op-row .who { font-size: 14px; }
+  .op-row .meta { font-size: 12px; color: #8b8b93; }
+  .op-btn { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: #e9e9ef; border-radius: 10px; padding: 7px 12px; font-size: 13px; }
+  .op-btn.is-danger { border-color: #e01b24; color: #ff8b90; }
+  .op-btn.is-go { background: #ffb86b; border-color: #ffb86b; color: #14100a; font-weight: 700; }
+  .op-input, .op-text { width: 100%; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #f2f2f6; border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+  .op-text { min-height: 84px; resize: vertical; }
+  .op-gate { max-width: 420px; margin: 12vh auto 0; text-align: center; }
+  .op-gate .op-card { text-align: left; }
+  .op-msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .op-msg.is-bad { color: #ff8b90; }
+  .op-msg.is-good { color: #7ee787; }
+  .op-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b8b93; margin-bottom: 8px; }
+  .op-audit { font-size: 13px; }
+  .op-audit .at { color: #8b8b93; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="op-wrap">
+  <div class="op-head">
+    <div>
+      <div class="op-title">Owner panel</div>
+      <div class="op-sub" id="op-who">locked</div>
+    </div>
+    <button class="op-btn" id="op-lock" hidden>Lock</button>
+  </div>
+
+  <div id="op-gate" class="op-gate">
+    <div class="op-card">
+      <p class="op-label">Second factor</p>
+      <p class="op-sub" style="margin:0 0 12px">This panel is not part of the app. It needs the owner passphrase even though you are signed in as the owner.</p>
+      <input class="op-input" id="op-pass" type="password" autocomplete="current-password" placeholder="Owner passphrase" />
+      <div style="display:flex; gap:10px; margin-top:12px">
+        <button class="op-btn is-go" id="op-open" style="flex:1">Unlock</button>
+      </div>
+      <div class="op-msg" id="op-gate-msg"></div>
+    </div>
+  </div>
+
+  <div id="op-panel" hidden>
+    <div class="op-tabs" id="op-tabs">
+      <button class="op-tab is-on" data-tab="numbers">Numbers</button>
+      <button class="op-tab" data-tab="people">People</button>
+      <button class="op-tab" data-tab="broadcast">Broadcast</button>
+      <button class="op-tab" data-tab="switches">Switches</button>
+      <button class="op-tab" data-tab="platforms">Platforms</button>
+      <button class="op-tab" data-tab="audit">Audit</button>
+    </div>
+    <div id="op-body"></div>
+  </div>
+</div>
+<script src="vendor/supabase.js?v=97"></script>
+<script type="module" src="owner.js?v=1"></script>
+</body>
+</html>

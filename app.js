@@ -1350,7 +1350,7 @@ function openSettings() {
       if (e.target.closest('#set-signout')) { el.hidden = true; signOut(); return; }
       if (e.target.closest('#set-sound')) { setSound(!soundOn()); renderSettings(); }
       if (e.target.closest('#set-link-google')) { linkGoogle(); return; }
-      if (e.target.closest('#set-owner-panel')) { openOwnerPanel(); return; }
+      if (e.target.closest('#set-owner-panel')) { window.location.href = 'owner.html'; return; }
       if (e.target.closest('#set-recovery')) { createRecoveryCode(); return; }
       if (e.target.closest('#own-reset')) { openResetSheet('owner'); return; }
       if (e.target.closest('#set-push')) { if (S.pushState === 'on') disablePush(); else enablePush(); return; }

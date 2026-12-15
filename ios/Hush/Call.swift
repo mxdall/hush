@@ -265,6 +265,9 @@ final class CallController: NSObject, ObservableObject {
     @Published var muted = false
     @Published var speaker = false
     @Published var videoOn = false
+    /// Which camera is capturing. The local preview is mirrored only for the
+    /// front one, so the transform follows this.
+    @Published var usingFront = true
     @Published var seconds = 0
     @Published var remoteView: RTCMTLVideoView?
     @Published var localView: RTCMTLVideoView?
@@ -361,6 +364,7 @@ final class CallController: NSObject, ObservableObject {
             pc?.add(track, streamIds: ["hush"])
             let cap = RTCCameraVideoCapturer(delegate: source)
             capturer = cap
+            usingFront = true
             /* Touching the camera without permission kills the process, so the
                capture only starts once access is authorised. */
             if AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
@@ -699,6 +703,23 @@ final class CallController: NSObject, ObservableObject {
         }
     }
 
+    /// Front to back and back to front during a video call. The same video
+    /// track keeps going and only the capture device changes, so the other side
+    /// sees no renegotiation and no black frame beyond the switch itself.
+    func flipCamera() {
+        guard kind == "video", let cap = capturer else { return }
+        let devices = RTCCameraVideoCapturer.captureDevices()
+        guard devices.count > 1 else { return }
+        let want: AVCaptureDevice.Position = usingFront ? .back : .front
+        guard let device = devices.first(where: { $0.position == want }) else { return }
+        guard let format = RTCCameraVideoCapturer.supportedFormats(for: device).last else { return }
+        let fps = min(30, Int(format.videoSupportedFrameRateRanges.first?.maxFrameRate ?? 30))
+        usingFront = !usingFront
+        cap.stopCapture()
+        cap.startCapture(with: device, format: format, fps: fps) { _ in }
+        localView?.transform = usingFront ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+    }
+
     func toggleVideo() {
         videoOn.toggle()
         localVideo?.isEnabled = videoOn
@@ -948,7 +969,9 @@ struct CallView: View {
 
     private var controls: some View {
         VStack(spacing: 22) {
-            HStack(spacing: 26) {
+            /* a video call has six controls, so they get tighter and smaller or
+               the last one falls off the edge of a phone */
+            HStack(spacing: call.kind == "video" ? 12 : 26) {
                 circleButton(call.muted ? "mic.slash.fill" : "mic.fill", active: call.muted) {
                     call.toggleMute()
                 }
@@ -958,14 +981,19 @@ struct CallView: View {
                 }
 
                 RoutePicker()
-                    .frame(width: 34, height: 34)
-                    .padding(14)
+                    .frame(width: call.kind == "video" ? 30 : 34, height: call.kind == "video" ? 30 : 34)
+                    .padding(call.kind == "video" ? 11 : 14)
                     .background(Circle().fill(Color.white.opacity(0.12)))
 
                 if call.kind == "video" {
                     circleButton(call.videoOn ? "video.fill" : "video.slash.fill", active: !call.videoOn) {
                         call.toggleVideo()
                     }
+
+                    circleButton("camera.rotate", active: false) {
+                        call.flipCamera()
+                    }
+                    .accessibilityIdentifier("flipCamera")
 
                     circleButton("rectangle.on.rectangle", active: call.sharingScreen) {
                         call.toggleScreenShare()
@@ -991,7 +1019,7 @@ struct CallView: View {
             Image(systemName: icon)
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(width: 62, height: 62)
+                .frame(width: call.kind == "video" ? 52 : 62, height: call.kind == "video" ? 52 : 62)
                 .background(Circle().fill(active ? Color.white.opacity(0.30) : Color.white.opacity(0.12)))
         }
     }

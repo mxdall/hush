@@ -70,7 +70,7 @@ jobs:
               xcrun simctl io "$DEVICE" screenshot "ios/preview/$NAME.png"
               SIZE=$(stat -f%z "ios/preview/$NAME.png" 2>/dev/null || echo 0)
               echo "attempt $attempt for $NAME: $SIZE bytes"
-              if [ "$SIZE" -gt 60000 ] && [ "$SIZE" -lt 2000000 ]; then break; fi
+              if [ "$SIZE" -gt 150000 ] && [ "$SIZE" -lt 2000000 ]; then break; fi
               sleep 5
             done
             echo "----- console output for $NAME -----"

@@ -2199,8 +2199,6 @@ const ICE_SERVERS = [
   { urls: ['turn:eu-central.turnix.io:3478?transport=udp'], username: TURN_USER, credential: TURN_PASS },
   { urls: ['stun:stun.turnix.io:3478'] },
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'turns:freeturn.net:5349', username: 'free', credential: 'free' },
-  { urls: 'turn:freeturn.net:3478?transport=tcp', username: 'free', credential: 'free' },
 ];
 let ringCtx = null, ringTimer = null;
 function ensureAudio() {
@@ -2234,7 +2232,7 @@ function stopRing() {
   if (navigator.vibrate) { try { navigator.vibrate(0); } catch {} }
 }
 
-const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, pc: null, local: null, remoteDesc: false, iceQ: [], live: false, connected: false };
+const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, chReady: false, pc: null, local: null, remoteDesc: false, iceQ: [], live: false, connected: false, remoteCands: 0, makingOffer: false, path: null, reconnect: null };
 
 function ensureCallButtons() {
   const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
@@ -2385,14 +2383,76 @@ function candSummary() {
   if (c.relay) bits.push('relay ' + c.relay);
   if (c.srflx) bits.push('public ' + c.srflx);
   if (c.host) bits.push('local ' + c.host);
-  return bits.length ? bits.join(' · ') : 'no network routes found';
+  return bits.length ? bits.join(' · ') : 'no routes found';
 }
 
+/* Shows what each side actually gathered and whether anything arrived from
+   the other peer. "no routes found" plus "from them: 0" is a firewall, not a
+   slow connection, and it used to look identical to a hang. */
 function updateIceLine(state) {
   const el = document.getElementById('call-ice');
   if (!el) return;
-  if (state === 'connected') { el.textContent = ''; return; }
-  el.textContent = 'network: ' + (state || 'checking') + ' · ' + candSummary();
+  if (state === 'connected' || state === 'completed') return;
+  el.textContent = 'network: ' + (state || 'checking') + ' · ' + candSummary() + ' · from them: ' + (Call.remoteCands || 0);
+}
+
+/* Which pair won: direct, or relayed through TURN. Relay means both sides are
+   behind a firewall and every byte is going through Nuremberg. */
+async function noteSelectedPath(pc) {
+  try {
+    const stats = await pc.getStats();
+    let local = null, remote = null;
+    stats.forEach((r) => {
+      if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) {
+        local = stats.get(r.localCandidateId);
+        remote = stats.get(r.remoteCandidateId);
+      }
+    });
+    if (!local) return;
+    Call.path = (local.candidateType || '?') + '→' + (remote && remote.candidateType ? remote.candidateType : '?');
+    setCallIce('on ' + Call.path);
+    console.log('hush path', Call.path);
+  } catch (e) {}
+}
+
+/* Keeps the encoder inside a mobile uplink. Without this the browser sends
+   whatever the camera gives it, the bandwidth estimate collapses, and the
+   picture stutters instead of scaling down. */
+async function capSenders(pc) {
+  if (!pc) return;
+  const caps = { audio: { maxBitrate: 64000 }, video: { maxBitrate: 700000, maxFramerate: 24 } };
+  const senders = pc.getSenders();
+  for (let i = 0; i < senders.length; i++) {
+    const sender = senders[i];
+    const kind = sender.track && sender.track.kind;
+    const cap = caps[kind];
+    if (!cap) continue;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      Object.assign(params.encodings[0], cap);
+      if (kind === 'video') params.degradationPreference = 'maintain-framerate';
+      await sender.setParameters(params);
+    } catch (e) { console.log('hush cap', kind, e && e.message); }
+  }
+}
+
+/* Supabase drops a broadcast sent before the channel finished joining. The
+   accept tap can land inside that window, which silently killed the call. */
+function sendCall(event, payload) {
+  const ch = Call.ch;
+  if (!ch) return Promise.resolve();
+  const fire = () => ch.send({ type: 'broadcast', event: event, payload: payload });
+  if (Call.chReady) return fire();
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const iv = setInterval(() => {
+      if (Call.chReady || Date.now() - started > 8000) {
+        clearInterval(iv);
+        fire().then(resolve, resolve);
+      }
+    }, 60);
+  });
 }
 
 function startIceTimeout() {
@@ -2409,12 +2469,29 @@ function startIceTimeout() {
   }, 12000);
 }
 
-function retryCall() {
-  const kind = Call.kind;
-  endCall(true, 'failed');
+/* Rebuilds the peer connection on the same channel, forcing the relay, instead
+   of hanging up and ringing the other person all over again. */
+async function retryCall() {
+  if (!Call.live || !Call.ch || !Call.local) return;
+  const stream = Call.local;
   Call.relayOnly = true;
   toast('Retrying through the relay');
-  startCall(kind);
+  const old = Call.pc;
+  Call.pc = null;
+  Call.remoteDesc = false;
+  Call.iceQ = [];
+  if (old) { try { old.close(); } catch (e) {} }
+  Call.pc = makePC();
+  stream.getTracks().forEach((t) => { try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {} Call.pc.addTrack(t, stream); });
+  capSenders(Call.pc);
+  Call.makingOffer = true;
+  try {
+    const offer = await Call.pc.createOffer({ iceRestart: true });
+    await Call.pc.setLocalDescription(offer);
+    sendCall('offer', { type: offer.type, sdp: offer.sdp });
+    setCallState('Connecting…');
+  } catch (e) { setCallState('Could not connect'); }
+  Call.makingOffer = false;
 }
 
 function playRemote() {
@@ -2460,55 +2537,62 @@ function joinCallChannel(id) {
   ch.on('broadcast', { event: 'answer' }, ({ payload }) => handleAnswer(payload));
   ch.on('broadcast', { event: 'ice' }, ({ payload }) => handleIce(payload));
   ch.on('broadcast', { event: 'end' }, () => endCall(false, 'ended'));
-  ch.subscribe();
   Call.ch = ch;
+  Call.chReady = false;
+  ch.subscribe((status, err) => {
+    if (status === 'SUBSCRIBED') { Call.chReady = true; return; }
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      console.log('hush call channel', status, err && err.message);
+      setCallState('Could not reach the call server');
+    }
+  });
 }
 
 function makePC() {
   Call.cands = { host: 0, srflx: 0, relay: 0 };
+  Call.remoteCands = 0;
+  Call.path = null;
   const pc = new RTCPeerConnection({
     iceServers: ICE_SERVERS,
     iceTransportPolicy: Call.relayOnly ? 'relay' : 'all',
+    iceCandidatePoolSize: 10,
   });
   pc.onicecandidate = (e) => {
     if (!e.candidate) return;
     const t = e.candidate.type;
     if (Call.cands && Call.cands[t] !== undefined) { Call.cands[t] += 1; updateIceLine(pc.iceConnectionState); }
-    if (Call.ch) Call.ch.send({ type: 'broadcast', event: 'ice', payload: e.candidate.toJSON() });
+    sendCall('ice', e.candidate.toJSON());
   };
   startIceTimeout();
   pc.ontrack = (e) => {
     const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
     Call.remote = stream;
-    Call.connected = true;
     console.log('hush ontrack', e.track && e.track.kind, e.streams && e.streams.length);
+    const r = document.getElementById('call-remote');
+    const a = document.getElementById('call-audio-el');
+    /* the partner's voice plays through #call-audio-el only. #call-remote stays
+       muted always: on an audio call it used to be left unmuted with the same
+       track, so the partner played twice, and iOS refuses to autoplay an
+       unmuted element anyway. Reassigning a live srcObject also re-buffers,
+       which is the hiccup heard when the camera is switched on mid-call. */
+    if (r) { r.muted = true; if (r.srcObject !== stream) r.srcObject = stream; }
+    if (a) { if (a.srcObject !== stream) a.srcObject = stream; }
     if (e.track && e.track.kind === 'video') {
       const ov = document.getElementById('call-overlay');
       if (ov) { ov.classList.add('is-video'); ov.classList.remove('is-mini'); }
-      const rv = document.getElementById('call-remote');
-      if (rv) {
-        rv.srcObject = stream;
-        /* the partner's voice already comes through #call-audio-el, so keep this
-           element muted: iOS blocks unmuted autoplay and the video stays frozen
-           on the self-view only */
-        rv.muted = true;
-        const kick = () => { rv.play().catch(() => {}); };
+      if (r) {
+        const kick = () => { r.play().catch(() => {}); };
         kick();
-        rv.addEventListener('loadedmetadata', kick, { once: true });
-        rv.addEventListener('canplay', kick, { once: true });
-        setTimeout(kick, 800);
+        r.addEventListener('loadedmetadata', kick, { once: true });
+        r.addEventListener('canplay', kick, { once: true });
       }
       setCallState('Connected');
     }
-    const r = document.getElementById('call-remote');
-    const a = document.getElementById('call-audio-el');
-    if (r) r.srcObject = stream;
-    if (a) a.srcObject = stream;
     playRemote();
   };
   pc.oniceconnectionstatechange = () => {
     const st = pc.iceConnectionState;
-    if (st === 'connected' || st === 'completed') { Call.connected = true; setCallIce(''); if (Call.live) setCallState('Connected'); return; }
+    if (st === 'connected' || st === 'completed') { Call.connected = true; if (Call.live) setCallState('Connected'); return; }
     updateIceLine(st);
     if (st === 'failed') {
       setCallState('Could not connect');
@@ -2522,17 +2606,30 @@ function makePC() {
     const st = pc.connectionState;
     if (st === 'connected') {
       clearTimeout(Call.timer);
+      clearTimeout(Call.reconnect); Call.reconnect = null;
       Call.connected = true;
       setCallState('Connected');
-      setCallIce('');
       const retry = document.getElementById('call-retry');
       if (retry) retry.hidden = true;
+      capSenders(pc);
+      noteSelectedPath(pc);
       playRemote();
     }
     /* a camera switched on mid-call renegotiates, which can dip the connection
        back to 'connecting'; never relabel a call that is already up */
     else if (st === 'connecting') setCallState(Call.connected ? 'Connected' : 'Connecting…');
-    else if (st === 'disconnected') setCallState('Reconnecting…');
+    else if (st === 'disconnected') {
+      setCallState('Reconnecting…');
+      /* a relayed path drops when the tunnel breaks. Nothing used to restart
+         it, so the call sat on "Reconnecting…" until someone hung up. */
+      if (!Call.reconnect) {
+        Call.reconnect = setTimeout(() => {
+          Call.reconnect = null;
+          if (Call.pc !== pc || pc.connectionState === 'connected') return;
+          if (Call.role === 'caller') retryCall();
+        }, 4000);
+      }
+    }
     else if (st === 'failed') setCallState('Could not connect');
     else if (st === 'closed') setCallState('Call ended');
   };
@@ -2550,17 +2647,48 @@ function setCallAudioSession(on) {
   } catch (e) { return false; }
 }
 
+const MEDIA_TIMEOUT_MS = 20000;
+const AUDIO_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+const VIDEO_CONSTRAINTS = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 24 }, facingMode: 'user' };
+
+/* getUserMedia can sit pending forever: a prompt the page cannot show because
+   there was no tap, a device another tab is holding, an in-app browser that
+   defers it. There was no timeout on it anywhere, and the offer was only
+   created after it resolved, so a pending prompt meant no offer, no ICE, no
+   error and no end to the call. It just said "Connecting". */
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error(label)); } }, ms);
+    promise.then(
+      (v) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v); } },
+      (e) => { if (!settled) { settled = true; clearTimeout(timer); reject(e); } }
+    );
+  });
+}
+
 async function getLocalMedia() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('unsupported');
   setCallAudioSession(true);
-  return navigator.mediaDevices.getUserMedia({ audio: true, video: Call.kind === 'video' });
+  const want = { audio: AUDIO_CONSTRAINTS };
+  if (Call.kind === 'video') want.video = VIDEO_CONSTRAINTS;
+  return withTimeout(navigator.mediaDevices.getUserMedia(want), MEDIA_TIMEOUT_MS, 'timeout');
 }
 
-async function attachLocal() {
-  const stream = await getLocalMedia().catch(() => null);
-  if (!stream) {
-    toast('Microphone' + (Call.kind === 'video' ? ' or camera' : '') + ' blocked. Allow access in your browser and try again.');
-    endCall(true, 'failed');
+/* Always called from a tap: the call button, the accept button, or the camera
+   button. Asking for the mic from a websocket callback is what hangs on iOS. */
+async function openLocal() {
+  const live = Call.local && Call.local.getTracks().some((t) => t.readyState === 'live');
+  if (live) return Call.local;
+  let stream = null;
+  try {
+    stream = await getLocalMedia();
+  } catch (err) {
+    const timedOut = err && err.message === 'timeout';
+    toast(timedOut
+      ? 'The microphone did not start. Tap call again and allow the microphone.'
+      : 'Microphone' + (Call.kind === 'video' ? ' or camera' : '') + ' blocked. Allow access in your browser and try again.');
+    console.log('hush media failed', err && err.message);
     return null;
   }
   Call.local = stream;
@@ -2575,61 +2703,92 @@ async function attachLocal() {
   return stream;
 }
 
+/* kept for the old call sites */
+function attachLocal() { return openLocal(); }
+
 async function startCall(kind) {
   if (!S.activePeer || !S.me) return;
   if (Call.live) { toast('Already in a call.'); return; }
   Call.kind = kind;
   Call.role = 'caller';
   Call.peer = S.activePeer;
-  Call.id = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now());
   Call.live = true;
-  const { error } = await db.from('calls').insert({ id: Call.id, caller: S.me.id, callee: Call.peer, kind, status: 'ringing' });
-  if (error) { Call.live = false; toast('Could not start the call.'); return; }
-  showCallUI('Calling…');
+  showCallUI('Starting…');
   ensureAudio();
   unlockRemoteAudio();
+  /* the mic is opened here, inside the tap, so the permission prompt has a
+     gesture behind it and the other person is not rung into a dead call */
+  const stream = await openLocal();
+  if (!stream) { endCall(false, 'failed'); return; }
+  Call.id = (crypto.randomUUID ? crypto.randomUUID() : 'c' + Date.now());
+  const { error } = await db.from('calls').insert({ id: Call.id, caller: S.me.id, callee: Call.peer, kind, status: 'ringing' });
+  if (error) { toast('Could not start the call.'); endCall(false, 'failed'); return; }
+  setCallState('Calling…');
   joinCallChannel(Call.id);
 }
 
 async function sendOffer() {
-  const stream = await attachLocal();
-  if (!stream) return;
+  const stream = await openLocal();
+  if (!stream) { endCall(true, 'failed'); return; }
   Call.pc = makePC();
-  stream.getTracks().forEach((t) => Call.pc.addTrack(t, stream));
-  const offer = await Call.pc.createOffer();
-  await Call.pc.setLocalDescription(offer);
-  Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
-  setCallState('Ringing…');
+  stream.getTracks().forEach((t) => {
+    try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {}
+    Call.pc.addTrack(t, stream);
+  });
+  capSenders(Call.pc);
+  Call.makingOffer = true;
+  try {
+    const offer = await Call.pc.createOffer();
+    await Call.pc.setLocalDescription(offer);
+    sendCall('offer', { type: offer.type, sdp: offer.sdp });
+    setCallState('Connecting…');
+  } catch (err) {
+    console.log('hush offer failed', err && err.message);
+    setCallState('Could not connect');
+  }
+  Call.makingOffer = false;
 }
 
 async function handleOffer(payload) {
   if (!payload || !payload.sdp) return;
   if (Call.pc) {
     /* mid-call upgrade (camera on) — renegotiate on the existing connection */
+    if (Call.makingOffer) {
+      /* our own offer is still in flight; answering now would collide */
+      if (!Call.offerRetry) {
+        Call.offerRetry = true;
+        setTimeout(() => { Call.offerRetry = false; if (Call.pc) handleOffer(payload); }, 600);
+        return;
+      }
+    }
     try {
       console.log('hush renegotiate: got offer, role', Call.role, 'sdp len', payload.sdp.length);
       await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
       while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
       const ans = await Call.pc.createAnswer();
       await Call.pc.setLocalDescription(ans);
-      Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: ans.type, sdp: ans.sdp } });
+      sendCall('answer', { type: ans.type, sdp: ans.sdp });
       const recv = Call.pc.getReceivers().map((r) => r.track && r.track.kind);
       console.log('hush renegotiate: answered, receivers', JSON.stringify(recv));
       setCallState(Call.connected || Call.pc.connectionState === 'connected' ? 'Connected' : 'Connecting…');
     } catch (err) { console.log('hush renegotiate failed', err && err.message); setCallState('Could not switch to video'); }
     return;
   }
-  const stream = await attachLocal();
-  if (!stream) return;
+  const stream = await openLocal();
+  if (!stream) { endCall(true, 'failed'); return; }
   Call.pc = makePC();
-  stream.getTracks().forEach((t) => Call.pc.addTrack(t, stream));
+  stream.getTracks().forEach((t) => {
+    try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {}
+    Call.pc.addTrack(t, stream);
+  });
+  capSenders(Call.pc);
   await Call.pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
   Call.remoteDesc = true;
   while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
   Call.accepted = true;
   const answer = await Call.pc.createAnswer();
   await Call.pc.setLocalDescription(answer);
-  Call.ch.send({ type: 'broadcast', event: 'answer', payload: { type: answer.type, sdp: answer.sdp } });
+  sendCall('answer', { type: answer.type, sdp: answer.sdp });
   setCallState('Connecting…');
 }
 
@@ -2639,15 +2798,22 @@ async function handleAnswer(payload) {
     await Call.pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
     Call.accepted = true;
     Call.remoteDesc = true;
-    while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
+    while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch (e) {} }
     setCallState('Connecting…');
-  } catch { setCallState('Could not connect'); }
+  } catch (err) {
+    console.log('hush answer failed', err && err.message);
+    /* a stale answer to an offer we already replaced is harmless */
+    if (/state/i.test(String(err && err.message))) return;
+    setCallState('Could not connect');
+  }
 }
 
 async function handleIce(payload) {
   if (!payload) return;
   if (!Call.pc || !Call.remoteDesc) { Call.iceQ.push(payload); return; }
-  try { await Call.pc.addIceCandidate(payload); } catch {}
+  Call.remoteCands = (Call.remoteCands || 0) + 1;
+  updateIceLine(Call.pc.iceConnectionState);
+  try { await Call.pc.addIceCandidate(payload); } catch (e) {}
 }
 
 function showIncoming(c) {
@@ -2681,13 +2847,15 @@ async function acceptCall() {
   stopRing();
   ensureAudio();
   unlockRemoteAudio();
-  Call.accepted = true;
   const el = callOverlay();
   el.querySelector('#call-incoming').hidden = true;
   el.querySelector('#call-bar').hidden = false;
   setCallState('Connecting…');
-  if (Call.ch) Call.ch.send({ type: 'broadcast', event: 'accept', payload: { from: S.me.id } });
-  await db.from('calls').update({ status: 'accepted' }).eq('id', Call.id);
+  const stream = await openLocal();
+  if (!stream) { endCall(true, 'failed'); return; }
+  Call.accepted = true;
+  sendCall('accept', { from: S.me.id });
+  db.from('calls').update({ status: 'accepted' }).eq('id', Call.id).then(() => {}).catch(() => {});
 }
 
 function toggleMute() {
@@ -2706,7 +2874,9 @@ async function addCamera() {
   const vt = s.getVideoTracks()[0];
   if (!Call.local) Call.local = new MediaStream();
   Call.local.addTrack(vt);
+  try { vt.contentHint = 'motion'; } catch (e) {}
   Call.pc.addTrack(vt, Call.local);
+  capSenders(Call.pc);
   const lv = document.getElementById('call-local');
   if (lv) { lv.srcObject = Call.local; lv.hidden = false; }
   const ov = document.getElementById('call-overlay');
@@ -2715,11 +2885,13 @@ async function addCamera() {
   if (flip) flip.hidden = false;
   setCallState('Turning camera on…');
   try {
+    Call.makingOffer = true;
     const offer = await Call.pc.createOffer();
     await Call.pc.setLocalDescription(offer);
-    Call.ch.send({ type: 'broadcast', event: 'offer', payload: { type: offer.type, sdp: offer.sdp } });
+    Call.makingOffer = false;
+    sendCall('offer', { type: offer.type, sdp: offer.sdp });
     console.log('hush camera on: sent offer, senders', JSON.stringify(Call.pc.getSenders().map((x) => x.track && x.track.kind)));
-  } catch (err) { console.log('hush camera on failed', err && err.message); setCallState('Could not switch to video'); }
+  } catch (err) { Call.makingOffer = false; console.log('hush camera on failed', err && err.message); setCallState('Could not switch to video'); }
 }
 
 let facing = 'user';
@@ -2766,7 +2938,8 @@ function endCall(notify, status) {
   const au = document.getElementById('call-audio-el'); if (au) au.srcObject = null;
   setCallIce('');
   const l = document.getElementById('call-local'); if (l) l.srcObject = null;
-  clearTimeout(Call.timer); Call.timer = null; Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false;
+  clearTimeout(Call.timer); Call.timer = null; clearTimeout(Call.reconnect); Call.reconnect = null;
+  Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.chReady = false; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false; Call.remoteCands = 0; Call.makingOffer = false; Call.offerRetry = false; Call.path = null;
   setCallAudioSession(false);
 }
 

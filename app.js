@@ -54,6 +54,7 @@ const S = {
   prefs: new Map(),
   stickers: [],
   streaks: {},
+  streaksToday: {},
   editing: null,
   effect: null,
   showArchived: false
@@ -787,14 +788,17 @@ async function loadBlocks() {
    and Android all read the same number instead of each counting messages. */
 async function loadStreaks() {
   if (!S.me) return;
-  const { data, error } = await db.from('chat_streaks').select('user_a,user_b,count');
+  const { data, error } = await db.from('chat_streaks').select('user_a,user_b,count,counted_today');
   if (error) { console.warn('hush: streaks', error); return; }
   const map = {};
+  const today = {};
   (data || []).forEach((r) => {
     const peer = r.user_a === S.me.id ? r.user_b : r.user_a;
     map[peer] = r.count;
+    today[peer] = !!r.counted_today;
   });
   S.streaks = map;
+  S.streaksToday = today;
 }
 
 async function refreshAll() {
@@ -4710,10 +4714,15 @@ function streakWith(peerId) {
   return (S.streaks && S.streaks[peerId]) || 0;
 }
 
+/* Grey flame means the streak is alive but today is not counted yet: nobody has
+   written back on both sides today. It only disappears when a whole day is skipped. */
 function streakChip(peerId) {
   const n = streakWith(peerId);
   if (n < 2) return '';
-  return '<span class="streak-chip" title="' + n + ' days in a row">\ud83d\udd25 ' + n + '</span>';
+  const counted = !!(S.streaksToday && S.streaksToday[peerId]);
+  return '<span class="streak-chip' + (counted ? '' : ' is-stale') + '" title="'
+    + (counted ? n + ' days in a row, today counted' : n + ' days in a row, today not counted yet')
+    + '">\ud83d\udd25 ' + n + '</span>';
 }
 
 function disappearLabel(s) {
@@ -4740,8 +4749,10 @@ function paintThreadExtras() {
   const streak = $('#thread-streak');
   if (streak) {
     const n = peer && !S.activeGroup ? streakWith(peer) : 0;
+    const counted = peer && S.streaksToday ? !!S.streaksToday[peer] : false;
     streak.hidden = n < 2;
     streak.textContent = n >= 2 ? '\ud83d\udd25 ' + n : '';
+    streak.classList.toggle('is-stale', n >= 2 && !counted);
   }
   const dis = $('#thread-disappear');
   if (dis) {

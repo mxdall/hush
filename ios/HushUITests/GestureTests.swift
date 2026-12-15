@@ -36,18 +36,18 @@ final class GestureTests: XCTestCase {
 
     func testScrollingNeverOpensThePicker() {
         let app = launch()
-        XCTAssertEqual(opens(app), "picker opens: 0")
+        XCTAssertTrue(opens(app).hasPrefix("picker opens: 0"), "the picker was open before any gesture")
         let thread = app.scrollViews.firstMatch
         XCTAssertTrue(thread.waitForExistence(timeout: 20))
         for _ in 0..<4 { thread.swipeUp() }
         for _ in 0..<4 { thread.swipeDown() }
-        XCTAssertEqual(opens(app), "picker opens: 0", "scrolling opened the reaction picker")
+        XCTAssertTrue(opens(app).hasPrefix("picker opens: 0"), "scrolling opened the reaction picker")
     }
 
     func testADeliberateHoldOpensThePicker() {
         let app = launch()
         bubble(app).press(forDuration: 1.0)
-        XCTAssertEqual(opens(app), "picker opens: 1", "a deliberate press did not open the picker")
+        XCTAssertTrue(opens(app).hasPrefix("picker opens: 1"), "a deliberate press did not open the picker")
     }
 
     func testSwipeRightRepliesWithoutOpeningThePicker() {

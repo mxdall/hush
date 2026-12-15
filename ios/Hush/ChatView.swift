@@ -691,13 +691,18 @@ struct Bubble: View {
                 media
             }
             if !text.isEmpty {
-                (owner ? Text("👑 ").font(.system(size: 11)) : Text("")) + Text(text)
-                    .font(.system(size: 15))
-                    .lineSpacing(3)
-                    .foregroundColor(HushTheme.text)
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, hasMedia ? 8 : 14)
-                    .padding(.vertical, hasMedia ? 2 : 9)
+                Group {
+                    if owner {
+                        Text("👑 ").font(.system(size: 11)) + Text(text).font(.system(size: 15))
+                    } else {
+                        Text(text).font(.system(size: 15))
+                    }
+                }
+                .lineSpacing(3)
+                .foregroundColor(HushTheme.text)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, hasMedia ? 8 : 14)
+                .padding(.vertical, hasMedia ? 2 : 9)
             }
         }
         .padding(hasMedia ? 5 : 0)

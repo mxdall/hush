@@ -987,3 +987,8 @@ body::before{
 .call-row .row-sub{font-size:12px}
 .call-row.is-missed .row-sub{color:#ff8f8f}
 .call-again{flex:0 0 auto}
+
+/* name over detail, not name inline with detail: row-main is a flex item, so
+   the two spans inside an arch or call row used to run together on one line */
+.arch-row .row-main,
+.call-row .row-main{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}

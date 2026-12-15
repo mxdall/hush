@@ -1,6 +1,104 @@
-/* Hush service worker: shows a notification when a push arrives */
-self.addEventListener('install', function (e) { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+/* Hush service worker: notifications, plus the offline app shell.
+   The shell is precached under a versioned cache so a launch with no network
+   opens the app instead of the browser's error page. Bump VERSION with each
+   release: install fills the new cache, activate deletes the old ones. */
+const VERSION = 'v95';
+const CACHE = 'hush-' + VERSION;
+const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const SHELL = [
+  '/hush/',
+  '/hush/index.html',
+  '/hush/app.js',
+  '/hush/style.css',
+  '/hush/manifest.webmanifest',
+  '/hush/icon-192.png',
+  '/hush/icon-512.png',
+  '/hush/apple-touch-icon-180.png',
+  CDN
+];
+
+function withTimeout(promise, ms) {
+  return new Promise(function (resolve, reject) {
+    const t = setTimeout(function () { reject(new Error('timeout')); }, ms);
+    promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+  });
+}
+
+self.addEventListener('install', function (e) {
+  e.waitUntil((async function () {
+    const cache = await caches.open(CACHE);
+    /* one at a time: a single miss must not sink the whole install */
+    await Promise.all(SHELL.map(async function (url) {
+      try { await cache.add(new Request(url, { cache: 'reload' })); } catch (err) {}
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil((async function () {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(function (k) {
+      return k.indexOf('hush-') === 0 && k !== CACHE;
+    }).map(function (k) { return caches.delete(k); }));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', function (e) {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const sameOrigin = url.origin === self.location.origin;
+
+  /* the supabase client module is what lets the app boot at all offline */
+  if (!sameOrigin) {
+    if (req.url !== CDN) return;
+    e.respondWith((async function () {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      try { return await fetch(req); } catch (err) { return Response.error(); }
+    })());
+    return;
+  }
+  if (url.pathname.indexOf('/hush/') !== 0) return;
+
+  if (req.mode === 'navigate') {
+    e.respondWith((async function () {
+      const cache = await caches.open(CACHE);
+      try {
+        const fresh = await withTimeout(fetch(req), 4000);
+        if (fresh && fresh.ok) cache.put('/hush/index.html', fresh.clone());
+        return fresh;
+      } catch (err) {
+        const page = (await cache.match('/hush/index.html')) || (await cache.match('/hush/'));
+        return page || Response.error();
+      }
+    })());
+    return;
+  }
+
+  e.respondWith((async function () {
+    const cache = await caches.open(CACHE);
+    /* the page asks for style.css?v=93: key on the path so a version bump in
+       the HTML still finds what install stored */
+    const key = url.origin + url.pathname;
+    const hit = await cache.match(key);
+    if (hit) {
+      /* serve what we have, refresh it quietly */
+      fetch(req).then(function (res) { if (res && res.ok) cache.put(key, res.clone()); }).catch(function () {});
+      return hit;
+    }
+    try {
+      const res = await fetch(req);
+      if (res && res.ok) cache.put(key, res.clone());
+      return res;
+    } catch (err) {
+      return Response.error();
+    }
+  })());
+});
 
 self.addEventListener('push', function (event) {
   let data = {};

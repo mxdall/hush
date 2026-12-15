@@ -52,6 +52,127 @@ const S = {
 /* ---------------- tiny utils ---------------- */
 function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch { return {}; } }
 function saveSeen() { try { localStorage.setItem(SEEN_KEY, JSON.stringify(S.seen)); } catch {} }
+
+/* ---------------- offline: last known data + a queue for sending ----------------
+   The app shell is precached by sw.js. This keeps the data itself on the
+   device so a cold start with no network paints the conversations he already
+   had instead of an empty list, and holds anything he sends until it can go. */
+const CACHE_KEY = 'hush.cache.v1';
+const OUTBOX_KEY = 'hush.outbox.v1';
+
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+
+function saveCache() {
+  if (!S.me) return;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      at: Date.now(),
+      me: S.me,
+      friendships: S.friendships,
+      profiles: Array.from(S.profiles.values()),
+      messages: S.messages.slice(-400),
+      blocks: Array.from(S.blocks || []),
+      groups: S.groups || [],
+      groupMessages: (S.groupMessages || []).slice(-400)
+    }));
+  } catch {}
+}
+
+function cachedAt() {
+  const c = readJSON(CACHE_KEY, null);
+  return c && c.at ? c.at : 0;
+}
+
+/* Paints what was stored, before any request is attempted. */
+function hydrateFromCache() {
+  const c = readJSON(CACHE_KEY, null);
+  if (!c || !c.me) return false;
+  if (!S.me) S.me = c.me;
+  if (!S.friendships || !S.friendships.length) S.friendships = c.friendships || [];
+  (c.profiles || []).forEach((p) => { if (p && p.id && !S.profiles.has(p.id)) S.profiles.set(p.id, p); });
+  if (!S.messages || !S.messages.length) S.messages = c.messages || [];
+  if (!S.blocks || !S.blocks.size) S.blocks = new Set(c.blocks || []);
+  if (!S.groups || !S.groups.length) S.groups = c.groups || [];
+  if (!S.groupMessages || !S.groupMessages.length) S.groupMessages = c.groupMessages || [];
+  return true;
+}
+
+function outbox() { return readJSON(OUTBOX_KEY, []); }
+function saveOutbox(list) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); } catch {} }
+
+function isNetworkError(err) {
+  if (!navigator.onLine) return true;
+  const m = (err && (err.message || err.error_description || err.toString())) || '';
+  return /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout/i.test(m);
+}
+
+function ensureOfflineBar() {
+  let el = document.getElementById('offline-bar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'offline-bar';
+    el.className = 'offline-bar';
+    el.hidden = true;
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function setOffline(on, pending) {
+  const el = ensureOfflineBar();
+  if (!on) { el.hidden = true; return; }
+  const n = pending || 0;
+  el.hidden = false;
+  el.textContent = n
+    ? 'Offline \u00b7 showing what you had \u00b7 ' + n + (n === 1 ? ' message' : ' messages') + ' waiting to send'
+    : 'Offline \u00b7 showing what you had';
+}
+
+/* Keeps the bubble on screen, marks it as waiting, and stores it for later. */
+function queueMessage(m) {
+  const list = outbox();
+  if (!list.some((x) => x.id === m.id)) list.push(m);
+  saveOutbox(list);
+  const node = document.querySelector('#bubble-list [data-mid="' + m.id + '"]');
+  if (node) { node.classList.remove('is-sending'); node.classList.add('is-waiting'); }
+  setOffline(true, list.length);
+  renderChats();
+}
+
+async function flushOutbox() {
+  const list = outbox();
+  if (!list.length) { setOffline(!navigator.onLine, 0); return; }
+  if (!S.me) return;
+  const keep = [];
+  for (const item of list) {
+    try {
+      const { data, error } = await db.from('messages')
+        .insert({ sender: item.sender, recipient: item.recipient, body: item.body, reply_to: item.reply_to || null })
+        .select().single();
+      if (error) throw error;
+      S.messages = S.messages.filter((m) => m.id !== item.id);
+      if (!S.messages.some((m) => m.id === data.id)) S.messages.push(data);
+      const node = document.querySelector('#bubble-list [data-mid="' + item.id + '"]');
+      if (node) {
+        const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
+        if (dup && dup !== node) node.remove();
+        else { node.dataset.mid = data.id; node.classList.remove('is-waiting', 'is-sending'); }
+      }
+    } catch (e) {
+      if (isNetworkError(e)) keep.push(item);
+    }
+  }
+  saveOutbox(keep);
+  saveCache();
+  setOffline(!navigator.onLine || keep.length > 0, keep.length);
+  renderThread();
+  renderChats();
+}
 function normalizeUsername(v) { return String(v || '').trim().toLowerCase().replace(/^@/, ''); }
 function emailFor(u) { return `${u}@${EMAIL_DOMAIN}`; }
 function nameOf(p) {
@@ -639,6 +760,7 @@ async function loadBlocks() {
 
 async function refreshAll() {
   await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups()]);
+  saveCache();
   renderAll();
 }
 
@@ -1706,11 +1828,33 @@ async function sendMessage() {
   if (replyTo) clearReply();
   renderChats();
 
-  const { data, error } = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: replyTo || null }).select().single();
+  if (!navigator.onLine) {
+    queueMessage(temp);
+    return;
+  }
+  let sent = null;
+  let error = null;
+  try {
+    const res = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: replyTo || null }).select().single();
+    sent = res.data;
+    error = res.error;
+  } catch (e) {
+    error = e;
+  }
   if (error) {
+    if (isNetworkError(error)) {
+      /* the connection went while he was typing: hold it, do not lose it */
+      queueMessage(temp);
+      return;
+    }
     S.messages = S.messages.filter((m) => m.id !== temp.id);
     if (node) node.remove();
     toast(/row-level security|policy/i.test(error.message || '') ? 'You can only message friends.' : 'Message did not send.');
+    return;
+  }
+  const data = sent;
+  if (!data) {
+    queueMessage(temp);
     return;
   }
   S.messages = S.messages.filter((m) => m.id !== temp.id);
@@ -4190,11 +4334,21 @@ async function shareInvite() {
 
 async function afterAuth() {
   fitShell();
-  await loadMe();
-  await loadIdentities();
-  await loadShouts();
-  await loadPresence();
-  beatPresence();
+  hydrateFromCache();
+  try {
+    await loadMe();
+    await loadIdentities();
+    await loadShouts();
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
+    setOffline(true, outbox().length);
+  }
+  try {
+    await loadPresence();
+    beatPresence();
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
+  }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/hush/sw.js', { scope: '/hush/' }).catch(() => {});
   }
@@ -4209,9 +4363,18 @@ async function afterAuth() {
   }
   showApp();
   setTab('chats');
-  await refreshAll();
-  await loadPresence();
+  renderAll();
+  try {
+    await refreshAll();
+    await loadPresence();
+  } catch (e) {
+    if (!isNetworkError(e)) throw e;
+    /* the cache is already on screen; this is the offline case */
+    setOffline(true, outbox().length);
+  }
   if (S.activePeer) renderThread();
+  setOffline(!navigator.onLine, outbox().length);
+  flushOutbox().catch(() => {});
   subscribe();
   consumeInvite().catch(() => {});
 }
@@ -4237,6 +4400,14 @@ async function init() {
     setTimeout(() => { boot.hidden = true; }, 400);
   }
 }
+
+window.addEventListener('online', function () {
+  setOffline(false, 0);
+  flushOutbox().catch(() => {});
+});
+window.addEventListener('offline', function () {
+  setOffline(true, outbox().length);
+});
 
 fitShell();
 init();

@@ -50,6 +50,7 @@ final class Session: ObservableObject {
     @Published var offline = false
     @Published var marks: Set<String> = []
     @Published var prefs: [String: ChatPref] = [:]
+    @Published var stickers: [Sticker] = []
     @Published var effect: String?
     /// Ids of messages waiting for a connection.
     @Published var pendingIds: Set<String> = []

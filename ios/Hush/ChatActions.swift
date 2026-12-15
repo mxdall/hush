@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /* Message actions on the iPhone: edit, delete, forward, pin, star, and the
    per-chat settings (mute, archive, disappearing messages).
@@ -93,6 +94,36 @@ extension Session {
             var next: [String: ChatPref] = [:]
             rows.forEach { next[$0.peer] = $0 }
             prefs = next
+        }
+        if let rows = try? await API.shared.stickers(owner: uid, token: t) {
+            stickers = rows
+        }
+    }
+
+    // MARK: - stickers
+
+    /// Sends one of the stickers the user made. Same row shape as the web:
+    /// an image attachment with attachment_meta.sticker, so the thread draws it
+    /// as a sticker rather than a photo card.
+    func sendSticker(_ url: String, to peer: String) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let sent = try await API.shared.sendAttachment(
+                me: uid,
+                peer: peer,
+                url: url,
+                type: "image",
+                caption: nil,
+                meta: ["sticker": true],
+                replyTo: nil,
+                token: t
+            )
+            if !chatMessages.contains(where: { $0.id == sent.id }) {
+                chatMessages.append(sent)
+            }
+        } catch {
+            self.error = "Could not send that sticker."
         }
     }
 
@@ -189,5 +220,69 @@ extension Session {
             out.append(last)
         }
         return out
+    }
+}
+
+
+/// The sticker picker: the same sheet the web shows, a grid of the stickers the
+/// user made from their own photos. Making a new sticker needs a real photo
+/// picker, which is the next piece of this.
+struct StickerSheet: View {
+    let stickers: [Sticker]
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private let columns = [GridItem(.adaptive(minimum: 84), spacing: 10)]
+
+    var body: some View {
+        ZStack {
+            HushTheme.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Stickers")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(HushTheme.text)
+                    Spacer()
+                    Button("Close") { dismiss() }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(HushTheme.accent)
+                }
+                if stickers.isEmpty {
+                    Text("No stickers yet. Make one from a photo on the web and it shows up here.")
+                        .font(.system(size: 14))
+                        .foregroundColor(HushTheme.muted)
+                        .padding(.top, 8)
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(stickers) { sticker in
+                                Button {
+                                    onPick(sticker.url)
+                                    dismiss()
+                                } label: {
+                                    AsyncImage(url: URL(string: sticker.url)) { phase in
+                                        if let image = phase.image {
+                                            image.resizable().scaledToFill()
+                                        } else {
+                                            HushTheme.panel
+                                        }
+                                    }
+                                    .frame(width: 84, height: 84)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(HushTheme.glassStroke, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -21,6 +21,7 @@ struct ChatView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var working = false
     @State private var editingMessage: Message?
+    @State private var showStickers = false
     @State private var chatSearch = false
     @State private var chatSearchText = ""
     @State private var forwarding: Message?
@@ -81,6 +82,11 @@ struct ChatView: View {
         }
         .sheet(isPresented: $chatSearch) {
             chatSearchSheet
+        }
+        .sheet(isPresented: $showStickers) {
+            StickerSheet(stickers: session.stickers) { url in
+                Task { await session.sendSticker(url, to: peer.id) }
+            }
         }
         .background(HushTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -518,6 +524,7 @@ struct ChatView: View {
         .confirmationDialog("Send", isPresented: $showAttach, titleVisibility: .hidden) {
             Button("Photo") { showPhotos = true }
             Button("File") { pickingFile = true }
+            Button("Sticker") { showStickers = true }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -1007,7 +1014,16 @@ struct Bubble: View {
         if message.attachment_type == "audio" {
             VoiceBubble(url: mediaURL, seconds: message.attachment_meta?.duration, tint: accent)
         } else if let url = mediaURL {
-            if message.attachment_type == "image" {
+            if message.attachment_type == "image", message.attachment_meta?.sticker == true {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFit()
+                    } else {
+                        placeholder("sticker")
+                    }
+                }
+                .frame(width: 150, height: 150)
+            } else if message.attachment_type == "image" {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()

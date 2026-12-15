@@ -92,6 +92,12 @@ struct MessageMark: Codable, Hashable {
     var kind: String
 }
 
+struct Sticker: Codable, Identifiable, Hashable {
+    let id: String
+    let owner: String
+    let url: String
+}
+
 struct ChatPref: Codable, Hashable {
     var user_id: String
     var peer: String

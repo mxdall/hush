@@ -55,6 +55,7 @@ const S = {
   stickers: [],
   streaks: {},
   streaksToday: {},
+  calls: [],
   stories: [],
   storySeen: new Set(),
   storyViews: new Map(),
@@ -806,8 +807,27 @@ async function loadStreaks() {
   S.streaksToday = today;
 }
 
+/* The calls table already holds every call, both directions, with the status
+   each side wrote. A missed call is a call the callee never accepted, which is
+   what the table says as status 'missed'. */
+async function loadCalls() {
+  if (!S.me) return;
+  const { data, error } = await db.from('calls')
+    .select('*')
+    .or(`caller.eq.${S.me.id},callee.eq.${S.me.id}`)
+    .order('created_at', { ascending: false })
+    .limit(60);
+  if (error) { console.warn('hush: calls', error); return; }
+  S.calls = data || [];
+  const missing = [...new Set(S.calls.flatMap((c) => [c.caller, c.callee]))].filter((id) => id && !S.profiles.get(id));
+  if (missing.length) {
+    const { data: rows } = await db.from('profiles').select('*').in('id', missing);
+    (rows || []).forEach((p) => S.profiles.set(p.id, p));
+  }
+}
+
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers(), loadStreaks(), loadStories()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers(), loadStreaks(), loadStories(), loadCalls()]);
   saveCache();
   renderAll();
 }
@@ -929,6 +949,19 @@ function renderChats() {
     </li>`;
   }).join('');
 
+  if (S.calls && S.calls.length) {
+    const last = S.calls[0];
+    const other = last.caller === S.me.id ? last.callee : last.caller;
+    const p = S.profiles.get(other) || { id: other, username: 'unknown' };
+    const missed = last.status === 'missed' || last.status === 'declined';
+    const when = fmtListTime(last.created_at);
+    list.insertAdjacentHTML('afterbegin', '<li class="arch-item"><button class="row arch-row calls-row' + (missed ? ' is-missed' : '') + '" type="button" data-calls-open="1">'
+      + '<span class="arch-ico call-ico' + (missed ? ' is-missed' : '') + '" aria-hidden="true">'
+      + (last.kind === 'video' ? '\u{1F4F9}' : '\u260E') + '</span>'
+      + '<span class="row-main"><span class="row-name">Calls</span>'
+      + '<span class="row-sub">' + (missed ? 'Missed call' : 'Last call') + ' \u00b7 ' + esc(nameOf(p)) + ' \u00b7 ' + esc(when) + '</span></span>'
+      + '<span class="arch-chev" aria-hidden="true">\u203a</span></button></li>');
+  }
   if (archivedCount) {
     /* at the top, as its own entry, not a footnote at the bottom of the list */
     list.insertAdjacentHTML('afterbegin', '<li class="arch-item"><button class="row arch-row" type="button" data-archived-toggle="1" aria-expanded="' + (S.showArchived ? 'true' : 'false') + '">'
@@ -1725,6 +1758,64 @@ async function checkPeerTyping() {
 
 /* ---------------- media messages ---------------- */
 let recorder = null, recChunks = [], recStart = 0, recTimer = null, recStream = null;
+
+/* The call list. Nothing on the web showed a missed call before this: the row
+   was written to the calls table and never read back, so a call he missed while
+   the page was shut left no trace anywhere. */
+function callsSheet() {
+  let el = document.getElementById('calls');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'calls';
+    el.className = 'overlay thread settings-sheet';
+    el.hidden = true;
+    el.innerHTML = '<header class="thread-bar"><button class="icon-btn" id="calls-close" aria-label="Close">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+      + '<span class="sheet-title">Calls</span></header><div class="scroll" id="calls-body"></div>';
+    document.body.appendChild(el);
+    el.querySelector('#calls-close').onclick = () => { el.hidden = true; };
+    el.querySelector('#calls-body').addEventListener('click', (e) => {
+      const back = e.target.closest('[data-call-back]');
+      if (back) {
+        const id = back.getAttribute('data-call-back');
+        const kind = back.getAttribute('data-call-kind') || 'audio';
+        el.hidden = true;
+        openThread(id);
+        startCall(kind === 'video' ? 'video' : 'audio');
+        return;
+      }
+      const row = e.target.closest('[data-call-peer]');
+      if (row) { el.hidden = true; openThread(row.getAttribute('data-call-peer')); }
+    });
+  }
+  renderCalls();
+  el.hidden = false;
+}
+
+function renderCalls() {
+  const body = document.getElementById('calls-body');
+  if (!body || !S.me) return;
+  if (!S.calls.length) {
+    body.innerHTML = '<p class="hint-block">No calls yet.</p>';
+    return;
+  }
+  body.innerHTML = S.calls.map((c) => {
+    const outgoing = c.caller === S.me.id;
+    const other = outgoing ? c.callee : c.caller;
+    const p = S.profiles.get(other) || { id: other, username: 'unknown' };
+    const missed = c.status === 'missed' || c.status === 'declined';
+    const label = missed ? (outgoing ? 'No answer' : 'Missed') : (outgoing ? 'Outgoing' : 'Incoming');
+    return '<div class="call-row' + (missed ? ' is-missed' : '') + '">'
+      + '<button class="call-main" type="button" data-call-peer="' + esc(other) + '">'
+      + avatarHTML(p, 'av-44', false)
+      + '<span class="row-main"><span class="row-name">' + esc(nameOf(p)) + '</span>'
+      + '<span class="row-sub">' + (c.kind === 'video' ? 'Video' : 'Voice') + ' \u00b7 ' + label + ' \u00b7 ' + esc(fmtListTime(c.created_at)) + '</span></span>'
+      + '</button>'
+      + '<button class="icon-btn call-again" type="button" data-call-back="' + esc(other) + '" data-call-kind="' + esc(c.kind || 'audio') + '" aria-label="Call back">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5c.7 0 1.3.4 1.6 1l1 2.1c.3.7.1 1.5-.5 2l-.9.7c.9 1.9 2.4 3.4 4.3 4.3l.7-.9c.5-.6 1.3-.8 2-.5l2.1 1c.6.3 1 .9 1 1.6v2c0 1-.8 1.8-1.8 1.7C9.7 18.7 5.3 14.3 4.9 6.3c0-1 .8-1.8 1.7-1.8z"/></svg></button>'
+      + '</div>';
+  }).join('');
+}
 
 function openSheet() { $('#sheet').hidden = false; }
 function closeSheet() { $('#sheet').hidden = true; }
@@ -3308,6 +3399,15 @@ function endCall(notify, status) {
   clearTimeout(Call.timer); Call.timer = null; clearTimeout(Call.reconnect); Call.reconnect = null;
   Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.chReady = false; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false; Call.remoteCands = 0; Call.makingOffer = false; Call.offerRetry = false; Call.path = null; Call.answeredAt = 0; Call.pendingAnswer = null;
   setCallAudioSession(false);
+  /* the call list and the row at the top of the chat list both come from the
+     calls table, so refresh them once the status write lands */
+  setTimeout(() => {
+    loadCalls().then(() => {
+      const sheetEl = document.getElementById('calls');
+      if (sheetEl && !sheetEl.hidden) renderCalls();
+      renderChats();
+    }).catch(() => {});
+  }, 500);
 }
 
 function watchIncomingCalls() {
@@ -5264,14 +5364,15 @@ async function setMood(mood) {
 
 /* --- wiring: one delegated handler keeps this out of the main wire() --- */
 document.addEventListener('click', (ev) => {
-  const t = ev.target.closest('[data-thread-menu],[data-mood-open],[data-pinned-open],[data-opt-sticker],[data-archived-toggle]');
+  const t = ev.target.closest('[data-thread-menu],[data-mood-open],[data-pinned-open],[data-opt-sticker],[data-archived-toggle],[data-calls-open]');
   if (!t) return;
   ev.preventDefault();
   if (t.hasAttribute('data-thread-menu')) { openThreadMenu(); return; }
   if (t.hasAttribute('data-mood-open')) { openMoodSheet(); return; }
   if (t.hasAttribute('data-pinned-open')) { if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages'); return; }
   if (t.hasAttribute('data-opt-sticker')) { closeSheet(); openStickerSheet(); return; }
-  if (t.hasAttribute('data-archived-toggle')) { S.showArchived = !S.showArchived; renderChats(); }
+  if (t.hasAttribute('data-archived-toggle')) { S.showArchived = !S.showArchived; renderChats(); return; }
+  if (t.hasAttribute('data-calls-open')) { callsSheet(); }
 });
 
 /* The chat menu is bound to its own button as well as to the delegated handler

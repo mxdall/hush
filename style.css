@@ -969,3 +969,21 @@ body::before{
 .story-viewer-row{display:flex;justify-content:space-between;font-size:13px;color:#e9e9ee;padding:5px 0}
 .story-viewer-row b{color:#7a7a86;font-weight:500;font-size:12px}
 .story-aud-pick{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap}
+
+/* call list: the calls table read back, so a missed call leaves a trace */
+.calls-row .call-ico{color:var(--muted)}
+.calls-row .call-ico.is-missed{color:#ff6b6b;background:rgba(255,107,107,.12)}
+.calls-row.is-missed .row-sub{color:#ff8f8f}
+.call-row{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:18px;
+  background:var(--glass);border:1px solid var(--line);
+  box-shadow:var(--inner-light);
+}
+.call-row + .call-row{margin-top:8px}
+.call-main{display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit}
+.call-row .row-main{min-width:0}
+.call-row .row-name{font-size:14.5px}
+.call-row .row-sub{font-size:12px}
+.call-row.is-missed .row-sub{color:#ff8f8f}
+.call-again{flex:0 0 auto}

@@ -21,6 +21,8 @@ struct ChatView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var working = false
     @State private var editingMessage: Message?
+    @State private var chatSearch = false
+    @State private var chatSearchText = ""
     @State private var forwarding: Message?
     @State private var showAttach = false
     @State private var bgPicker = false
@@ -76,6 +78,9 @@ struct ChatView: View {
         }
         .sheet(item: $forwarding) { message in
             forwardSheet(message)
+        }
+        .sheet(isPresented: $chatSearch) {
+            chatSearchSheet
         }
         .background(HushTheme.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -456,8 +461,8 @@ struct ChatView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(working ? HushTheme.muted2 : HushTheme.muted)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.panel))
-                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+                    .background(Circle().fill(HushTheme.glass))
+                    .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
             }
 
             Button {
@@ -471,8 +476,8 @@ struct ChatView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(HushTheme.muted)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.panel))
-                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+                    .background(Circle().fill(HushTheme.glass))
+                    .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
             }
 
             TextField("Message", text: $draft, axis: .vertical)
@@ -483,21 +488,22 @@ struct ChatView: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 11)
                 .frame(minHeight: 42)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(HushTheme.panel))
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(HushTheme.glass))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(typing ? Color.white.opacity(0.24) : HushTheme.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(typing ? Color.white.opacity(0.20) : HushTheme.glassStroke, lineWidth: 1)
                 )
 
             Button {
                 send()
             } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(HushTheme.text)
+                    .font(.system(size: 17, weight: .heavy))
+                    .foregroundColor(HushTheme.accentDeep)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushColor.mix(peer.profile.accent, into: HushColor.base17, 0.34)))
-                    .overlay(Circle().stroke(HushColor.accent(peer.profile.accent, alpha: 0.52), lineWidth: 1))
+                    .background(Circle().fill(HushTheme.accentButton))
+                    .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    .shadow(color: HushTheme.accent.opacity(0.35), radius: 14, x: 0, y: 6)
             }
             .disabled(!canSend)
             .opacity(canSend ? 1 : 0.4)
@@ -569,6 +575,12 @@ struct ChatView: View {
 
     private var chatMenu: some View {
         Menu {
+            Button {
+                chatSearchText = ""
+                chatSearch = true
+            } label: {
+                Label("Search in this chat", systemImage: "magnifyingglass")
+            }
             Menu("Disappearing messages") {
                 Button("Off") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 0]) } }
                 Button("1 hour") { Task { await session.setPref(peer.id, fields: ["disappear_seconds": 3600]) } }
@@ -599,6 +611,47 @@ struct ChatView: View {
                 .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
         }
         .accessibilityIdentifier("chatMenu")
+    }
+
+    private var chatSearchHits: [Message] {
+        let needle = chatSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if needle.isEmpty { return [] }
+        return session.chatMessages.filter { !$0.id.hasPrefix("tmp-") && ($0.body ?? "").lowercased().contains(needle) }
+    }
+
+    private var chatSearchSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                TextField("Search in this chat", text: $chatSearchText)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+                    .padding(14)
+                List(chatSearchHits) { hit in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(hit.sender == session.me?.id ? "You" : peer.profile.name)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(HushTheme.muted2)
+                        Text(hit.text)
+                            .font(.system(size: 14.5))
+                            .foregroundColor(HushTheme.text)
+                            .lineLimit(2)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+            .background(HushTheme.bg)
+            .navigationTitle("Search")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { chatSearch = false }
+                }
+            }
+        }
     }
 
     @ViewBuilder private func editBar(_ message: Message) -> some View {

@@ -14,7 +14,7 @@ struct Palette {
     var line2: Color
 
     static let themes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] = [
-        ("midnight", "Midnight", 0x0A0A0C, 0x14141A, false),
+        ("midnight", "Midnight", 0x040405, 0x0B0B0E, false),
         ("slate", "Slate", 0x101216, 0x1A1E24, false),
         ("ocean", "Ocean", 0x081420, 0x0E2130, false),
         ("forest", "Forest", 0x08150F, 0x0E2418, false),
@@ -52,8 +52,8 @@ struct Palette {
             text: light ? Color(hex: 0x14141A) : Color(hex: 0xF4F4F6),
             muted: light ? Color(hex: 0x5B5B66) : Color(hex: 0x8D8D99),
             muted2: light ? Color(hex: 0x8A8A96) : Color(hex: 0x6B6B76),
-            line: light ? Color.black.opacity(0.10) : Color.white.opacity(0.075),
-            line2: light ? Color.black.opacity(0.18) : Color.white.opacity(0.13)
+            line: light ? Color.black.opacity(0.10) : Color.white.opacity(0.065),
+            line2: light ? Color.black.opacity(0.18) : Color.white.opacity(0.11)
         )
     }
 }
@@ -72,6 +72,20 @@ enum HushTheme {
     static var muted2: Color { palette.muted2 }
     static var chrome: Color { palette.bg.opacity(0.94) }
     static var dotRing: Color { palette.bg }
+
+    /* the dark component-library look: one accent, glass cards with a hairline
+       border and a soft inner light, no heavy shadows */
+    static var glass: LinearGradient {
+        LinearGradient(colors: [Color.white.opacity(0.05), Color.white.opacity(0.012)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+    static var glassStroke: Color { Color.white.opacity(0.07) }
+    static var innerLight: Color { Color.white.opacity(0.07) }
+    static var accentButton: LinearGradient {
+        LinearGradient(colors: [Color(hex: 0xFFCB8F), Color(hex: 0xFFB86B)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+    static var accentDeep: Color { Color(hex: 0x1A1206) }
 
     static let accent = Color(hex: 0xFFB86B)
     static let danger = Color(hex: 0xFF6B6B)

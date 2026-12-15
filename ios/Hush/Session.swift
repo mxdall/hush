@@ -61,7 +61,7 @@ final class Session: ObservableObject {
     private var refreshToken: String?
     private var expiresAt = Date(timeIntervalSince1970: 0)
     private var didBoot = false
-    private var openPeer: String?
+    var openPeer: String?
     private let realtime = Realtime()
     private var refreshTask: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
@@ -573,7 +573,7 @@ final class Session: ObservableObject {
         }
     }
 
-    private func token() async throws -> String {
+    func token() async throws -> String {
         if let t = accessToken, Date().addingTimeInterval(60) < expiresAt { return t }
         guard let r = refreshToken else { throw APIError(message: "You are signed out.") }
         let resp = try await API.shared.refresh(r)
@@ -585,6 +585,7 @@ final class Session: ObservableObject {
     // MARK: - chats
 
     func loadAll() async {
+        await loadExtras()
         guard let uid = me?.id, !Session.demoMode else { return }
         do {
             let t = try await token()

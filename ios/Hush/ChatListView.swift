@@ -6,6 +6,7 @@ struct ChatListView: View {
     @State private var tab: Tab = .chats
     @State private var searchOn = false
     @State private var query = ""
+    @State private var showArchived = false
     @State private var groupsNotice = false
     @State private var settingsOpen = false
     @State private var newGroupOpen = false
@@ -147,10 +148,55 @@ struct ChatListView: View {
 
     // MARK: - chats
 
+    private var archivedFriends: [Friend] {
+        session.friends.filter { session.isArchived($0.id) }
+    }
+
+    private var archivedGroups: [Group] {
+        session.groups.filter { session.isArchived($0.id) }
+    }
+
+    private var archivedCount: Int { archivedFriends.count + archivedGroups.count }
+
     private var chatScroll: some View {
         ScrollView {
-            LazyVStack(spacing: 4) {
-                ForEach(session.groups) { group in
+            LazyVStack(spacing: 8) {
+                if archivedCount > 0 {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.14)) { showArchived.toggle() }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "archivebox")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(HushTheme.muted)
+                                .frame(width: 34, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.06)))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Archived")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundColor(HushTheme.text)
+                                Text("\(archivedCount) chat\(archivedCount == 1 ? "" : "s")\(showArchived ? " shown" : "")")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(HushTheme.muted2)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: showArchived ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(HushTheme.muted2)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(HushTheme.glass)
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("archivedRow")
+                }
+
+                ForEach(visibleGroups) { group in
                     NavigationLink {
                         GroupChatView(group: group)
                     } label: {
@@ -162,7 +208,7 @@ struct ChatListView: View {
                 if visibleFriends.isEmpty && session.groups.isEmpty {
                     emptyState
                 } else {
-                    ForEach(visibleFriends) { friend in
+                    ForEach(showArchived ? session.friends : visibleFriends) { friend in
                         NavigationLink {
                             ChatView(peer: friend)
                         } label: {
@@ -170,7 +216,8 @@ struct ChatListView: View {
                                 friend: friend,
                                 last: session.lastByPeer[friend.id],
                                 status: session.statusOf(friend.id),
-                                role: friend.profile.role
+                                role: friend.profile.role,
+                                muted: session.isMuted(friend.id)
                             )
                         }
                         .buttonStyle(.plain)
@@ -189,10 +236,15 @@ struct ChatListView: View {
         }
     }
 
+    private var visibleGroups: [Group] {
+        showArchived ? session.groups : session.groups.filter { !session.isArchived($0.id) }
+    }
+
     private var visibleFriends: [Friend] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if needle.isEmpty { return session.friends }
-        return session.friends.filter {
+        let base = session.friends.filter { !session.isArchived($0.id) }
+        if needle.isEmpty { return base }
+        return base.filter {
             $0.profile.name.lowercased().contains(needle) || $0.profile.handle.lowercased().contains(needle)
         }
     }
@@ -274,6 +326,7 @@ struct FriendRow: View {
     let last: Message?
     var status: String? = nil
     var role: String? = nil
+    var muted: Bool = false
 
     var body: some View {
         HStack(spacing: 13) {
@@ -299,6 +352,11 @@ struct FriendRow: View {
                             )
                     }
                     Spacer(minLength: 4)
+                    if muted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(HushTheme.muted2)
+                    }
                     if let last = last {
                         Text(HushDate.short(last.created_at))
                             .font(.system(size: 11.5))
@@ -312,8 +370,13 @@ struct FriendRow: View {
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(HushTheme.glass)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+        )
         .contentShape(Rectangle())
     }
 }

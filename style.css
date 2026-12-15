@@ -1042,3 +1042,23 @@ body::before{
 
 /* role badges on a profile card: the role's own colour, label and icon */
 .role-pill { font-weight: 600; background: rgba(255,255,255,.04); }
+
+/* channels: a group's rooms, the Discord idea in Hush's own shape */
+.channel-strip{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:6px 10px 8px;scrollbar-width:none}
+.channel-strip::-webkit-scrollbar{display:none}
+.ch-chip{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:30px;padding:0 12px;border-radius:15px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#c9c9d2;font:inherit;font-size:12.5px}
+.ch-chip.is-on{background:rgba(111,124,255,.22);border-color:rgba(111,124,255,.45);color:#fff}
+.ch-chip.is-locked{opacity:.55}
+.ch-chip .ch-hash{opacity:.55;font-size:12px}
+.ch-chip .ch-pins{font-size:10.5px;opacity:.8;background:rgba(255,255,255,.12);border-radius:8px;padding:1px 5px}
+.ch-add{flex:0 0 auto;width:30px;height:30px;border-radius:15px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.08);color:#c9c9d2;font-size:16px;line-height:1;padding:0}
+.ch-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.ch-row .ch-pick{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:6px}
+.ch-row .marked-body{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-mini{flex:0 0 auto;height:52px;padding:0 12px;border-radius:15px;background:var(--panel-2);
+  border:1px solid var(--line);color:inherit;font:inherit;font-size:12px}
+.ch-empty{margin:6px 4px 12px;font-size:13px;opacity:.6;line-height:1.4}
+.sheet-input{width:100%;height:48px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line);
+  color:inherit;font:inherit;padding:0 14px;margin-bottom:8px}

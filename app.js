@@ -33,6 +33,9 @@ const S = {
   activePeer: null,
   replyTo: null,
   channel: null,
+  groupChannels: new Map(),   /* group id -> the channels the server returned */
+  activeChannelId: null,
+  channelPins: new Map(),     /* channel id -> the messages pinned in it */
   seen: loadSeen(),
   videos: [],
   myVideos: [],
@@ -1605,12 +1608,12 @@ function openReactionPicker(bubbleEl, mid) {
   const el = document.createElement('div');
   el.className = 'rx-picker';
   el.id = 'rx-picker';
-  const msg = S.messages.find((x) => x.id === mid) || {};
+  const msg = S.messages.find((x) => x.id === mid) || S.groupMessages.find((x) => x.id === mid) || {};
   const owned = msg.sender === S.me.id && !msg.deleted_at;
   const acts = [];
   if (owned && msg.body) acts.push(['edit', 'Edit']);
   acts.push(['forward', 'Forward']);
-  acts.push(['pin', markHas(mid, 'pin') ? 'Unpin' : 'Pin']);
+  acts.push(['pin', (S.activeGroup ? !!msg.pinned : markHas(mid, 'pin')) ? 'Unpin' : 'Pin']);
   acts.push(['star', markHas(mid, 'star') ? 'Unstar' : 'Star']);
   if (owned) acts.push(['delete', 'Delete']);
   el.innerHTML = '<div class="rx-row">'
@@ -1699,7 +1702,7 @@ function pinBottomSoon() {
 }
 
 function renderThread() {
-  if (S.activeGroup) { renderGroupThread(); return; }
+  if (S.activeGroup) { renderGroupThread(); paintThreadExtras(); return; }
   const callsOn = document.querySelector('.thread-calls:not(.thread-gcalls)');
   if (callsOn) callsOn.style.display = '';
   const gcallsOn = document.querySelector('.thread-gcalls');
@@ -2283,6 +2286,12 @@ function subscribe() {
       const isNew = !S.groupMessages.some((x) => x.id === m.id);
       if (isNew) S.groupMessages.push(m);
       const open = S.activeGroup === m.group_id && !$('#thread').hidden;
+      if (isNew) bumpChannelCount(m.group_id, m.channel_id);
+      if (open && S.activeChannelId && m.channel_id && m.channel_id !== S.activeChannelId) {
+        if (m.sender !== S.me.id) showGroupBanner(m);
+        renderChats();
+        return;
+      }
       if (open) {
         if (m.sender !== S.me.id) markGroupSeen(m.group_id);
         if (isNew) {
@@ -4021,13 +4030,14 @@ async function createGroup() {
   toast('Group created');
 }
 
-function openGroup(gid) {
+async function openGroup(gid) {
   if (!groupById(gid)) return;
   S.activeGroup = gid;
   S.activePeer = null;
   openFromRow();
   markGroupSeen(gid);
   clearReply();
+  await loadChannels(gid);
   renderThread();
   $('#thread').hidden = false;
   pinBottomSoon();
@@ -4041,13 +4051,17 @@ function renderGroupThread() {
   $('#thread-av').innerHTML = GROUP_SVG;
   $('#thread-av').style.setProperty('--accent', '#6f7cff');
   $('#thread-name').textContent = groupName(g);
-  $('#thread-handle').textContent = members.length + (members.length === 1 ? ' member' : ' members');
+  const chan = activeChannel();
+  $('#thread-handle').textContent = (chan ? '#' + chan.name + ' \u00b7 ' : '')
+    + members.length + (members.length === 1 ? ' member' : ' members');
   const calls = document.querySelector('.thread-calls:not(.thread-gcalls)');
   if (calls) calls.style.display = 'none';
   ensureGroupCallButtons();
+  renderChannelStrip();
   const gcalls = document.querySelector('.thread-gcalls');
   if (gcalls) gcalls.style.display = 'inline-flex';
-  const msgs = groupMessagesOf(g.id).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const all = groupMessagesOf(g.id).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const msgs = chan ? all.filter((m) => m.channel_id === chan.id) : all;
   const st = { lastDay: '', lastSender: '', lastTime: 0 };
   const out = [];
   msgs.forEach((m) => out.push(oneBubble(m, st, { who: true })));
@@ -4071,12 +4085,16 @@ async function sendGroupMessage(body) {
   const node = appendMessage(temp);
   if (replyTo) clearReply();
   renderChats();
-  const { data, error } = await db.from('group_messages').insert({ group_id: gid, sender: S.me.id, body, reply_to: replyTo || null }).select().single();
+  const chan = activeChannel();
+  const row = { group_id: gid, sender: S.me.id, body, reply_to: replyTo || null };
+  if (chan) row.channel_id = chan.id;
+  const { data, error } = await db.from('group_messages').insert(row).select().single();
   if (error) {
     console.warn('hush: group message', error);
     S.groupMessages = S.groupMessages.filter((m) => m.id !== temp.id);
     if (node) node.remove();
-    toast('Message did not send.');
+    toast(error.message && /read-only|not part of this group|other roles/i.test(error.message)
+      ? error.message : 'Message did not send.');
     return;
   }
   S.groupMessages = S.groupMessages.filter((m) => m.id !== temp.id);
@@ -4086,6 +4104,214 @@ async function sendGroupMessage(body) {
     if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); }
   }
   sendFeedback();
+}
+
+/* --- channels: a group's rooms, the Discord idea in Hush's shape --- */
+const CH_PIN_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s6-5.4 6-10a6 6 0 1 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="11" r="2"/></svg>';
+const CH_LOCK_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+function channelsOf(gid) { return S.groupChannels.get(gid) || []; }
+
+function activeChannel() {
+  if (!S.activeGroup) return null;
+  return channelsOf(S.activeGroup).find((c) => c.id === S.activeChannelId) || null;
+}
+
+async function loadChannels(gid, prefer) {
+  const { data, error } = await db.rpc('group_channels_for', { p_group: gid });
+  if (error) { console.warn('hush: channels', error); S.groupChannels.set(gid, []); S.activeChannelId = null; return []; }
+  const list = Array.isArray(data) ? data : [];
+  S.groupChannels.set(gid, list);
+  const saved = prefer || localStorage.getItem('hush.channel.' + gid);
+  const open = list.find((c) => c.id === saved && !c.locked) || list.find((c) => !c.locked) || list[0] || null;
+  S.activeChannelId = open ? open.id : null;
+  if (open) {
+    localStorage.setItem('hush.channel.' + gid, open.id);
+    await loadPins(open.id);
+  }
+  return list;
+}
+
+async function loadPins(channelId) {
+  const { data, error } = await db.rpc('channel_pins', { p_channel: channelId });
+  if (error) { console.warn('hush: pins', error); return; }
+  S.channelPins.set(channelId, Array.isArray(data) ? data : []);
+}
+
+function bumpChannelCount(gid, channelId) {
+  const c = channelsOf(gid).find((x) => x.id === channelId);
+  if (c) c.messages = (c.messages || 0) + 1;
+  renderChannelStrip();
+}
+
+function renderChannelStrip() {
+  const strip = $('#channel-strip');
+  if (!strip) return;
+  if (!S.activeGroup) { strip.hidden = true; strip.innerHTML = ''; return; }
+  const list = channelsOf(S.activeGroup);
+  if (!list.length) { strip.hidden = true; strip.innerHTML = ''; return; }
+  strip.hidden = false;
+  strip.innerHTML = list.map((c) => '<button type="button" class="ch-chip'
+      + (c.id === S.activeChannelId ? ' is-on' : '') + (c.locked ? ' is-locked' : '')
+      + '" data-ch="' + esc(c.id) + '">'
+      + (c.locked ? '<span class="ch-hash" aria-hidden="true">' + CH_LOCK_SVG + '</span>' : '<span class="ch-hash" aria-hidden="true">#</span>')
+      + '<span class="ch-name">' + esc(c.name) + '</span>'
+      + (c.pins ? '<span class="ch-pins">' + c.pins + '</span>' : '')
+      + '</button>').join('')
+    + '<button type="button" class="ch-add" data-ch-new="1" aria-label="New channel">+</button>';
+  const on = strip.querySelector('.ch-chip.is-on');
+  if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - 40);
+}
+
+async function switchChannel(id) {
+  const gid = S.activeGroup;
+  const ch = channelsOf(gid).find((c) => c.id === id);
+  if (!ch || ch.id === S.activeChannelId) return;
+  if (ch.locked) { toast('That channel is for other roles.'); return; }
+  S.activeChannelId = id;
+  localStorage.setItem('hush.channel.' + gid, id);
+  await loadPins(id);
+  renderChannelStrip();
+  renderThread();
+  pinBottomSoon();
+}
+
+async function groupPinToggle(mid) {
+  const msg = S.groupMessages.find((m) => m.id === mid);
+  if (!msg) return;
+  const on = !!msg.pinned;
+  const { error } = await db.rpc('message_pin', { p_message: mid, p_pinned: !on });
+  if (error) { console.warn('hush: pin', error); toast(error.message || 'Could not pin that.'); return; }
+  msg.pinned = !on;
+  if (msg.channel_id) {
+    await loadPins(msg.channel_id);
+    const ch = channelsOf(S.activeGroup).find((c) => c.id === msg.channel_id);
+    if (ch) ch.pins = (S.channelPins.get(msg.channel_id) || []).length;
+  }
+  toast(on ? 'Unpinned' : 'Pinned to this channel');
+  renderThread();
+}
+
+function openGroupPinsSheet() {
+  const ch = activeChannel();
+  const rows = ch ? (S.channelPins.get(ch.id) || []) : [];
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Pinned in #' + esc(ch ? ch.name : '') + '</p>'
+    + (rows.length
+      ? rows.map((m) => '<div class="ch-row"><button class="sheet-opt ch-pick" type="button" data-jump="' + esc(m.id) + '">'
+        + '<span class="marked-body">' + esc((m.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 90)) + '</span></button>'
+        + '<button class="ch-mini" type="button" data-unpin="' + esc(m.id) + '">Unpin</button></div>').join('')
+      : '<p class="ch-empty">Nothing pinned in this channel yet. Press and hold a message to pin it.</p>')
+    + '<button class="sheet-opt sheet-cancel" type="button" data-ch-cancel="1">Done</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', async (ev) => {
+    if (ev.target === el || ev.target.closest('[data-ch-cancel]')) { el.remove(); return; }
+    const un = ev.target.closest('[data-unpin]');
+    if (un) { const id = un.getAttribute('data-unpin'); el.remove(); await groupPinToggle(id); return; }
+    const j = ev.target.closest('[data-jump]');
+    if (j) { const id = j.getAttribute('data-jump'); el.remove(); jumpToMessage(id); }
+  });
+}
+
+function confirmSheet(title, note, onYes) {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">' + esc(title) + '</p>'
+    + (note ? '<p class="sheet-note">' + esc(note) + '</p>' : '')
+    + '<button class="sheet-opt sheet-danger" type="button" data-yes="1">Delete</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-no="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-yes]')) { el.remove(); onYes(); return; }
+    if (ev.target === el || ev.target.closest('[data-no]')) el.remove();
+  });
+}
+
+function channelAsk(title, value, onOk) {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">' + esc(title) + '</p>'
+    + '<input class="sheet-input" id="ch-input" maxlength="24" autocomplete="off" spellcheck="false" value="' + esc(value || '') + '">'
+    + '<button class="sheet-opt" type="button" data-ch-ok="1">Save</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-ch-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  const input = el.querySelector('#ch-input');
+  input.focus();
+  const go = async () => {
+    const v = input.value.trim();
+    if (!v) { toast('Give the channel a name.'); return; }
+    el.remove();
+    await onOk(v);
+  };
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-ch-cancel]')) { el.remove(); return; }
+    if (ev.target.closest('[data-ch-ok]')) go();
+  });
+  input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } });
+}
+
+async function reloadChannels(prefer) {
+  const gid = S.activeGroup;
+  await loadChannels(gid, prefer);
+  renderChannelStrip();
+  if (!$('#thread').hidden) renderThread();
+}
+
+function openChannelSheet() {
+  const gid = S.activeGroup;
+  if (!gid) return;
+  const list = channelsOf(gid);
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-cap">Channels</p>'
+    + list.map((c) => '<div class="ch-row"><button class="sheet-opt ch-pick" type="button" data-ch-open="' + esc(c.id) + '">'
+      + (c.locked ? CH_LOCK_SVG + ' ' : '# ') + esc(c.name) + '</button>'
+      + '<button class="ch-mini" type="button" data-ch-rename="' + esc(c.id) + '">Rename</button>'
+      + (list.length > 1 ? '<button class="ch-mini" type="button" data-ch-del="' + esc(c.id) + '">Delete</button>' : '')
+      + '</div>').join('')
+    + '<button class="sheet-opt" type="button" data-ch-new="1">+ New channel</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-ch-cancel="1">Done</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', async (ev) => {
+    if (ev.target === el || ev.target.closest('[data-ch-cancel]')) { el.remove(); return; }
+    if (ev.target.closest('[data-ch-new]')) {
+      el.remove();
+      channelAsk('New channel', '', async (name) => {
+        const { data, error } = await db.rpc('channel_create', { p_group: gid, p_name: name, p_kind: 'text' });
+        if (error) { console.warn('hush: channel', error); toast(error.message || 'Could not create that channel.'); return; }
+        await reloadChannels(data);
+        toast('#' + name.toLowerCase().replace(/\s+/g, '-') + ' created');
+      });
+      return;
+    }
+    const open = ev.target.closest('[data-ch-open]');
+    if (open) { const id = open.getAttribute('data-ch-open'); el.remove(); await switchChannel(id); return; }
+    const ren = ev.target.closest('[data-ch-rename]');
+    if (ren) {
+      const id = ren.getAttribute('data-ch-rename');
+      const c = list.find((x) => x.id === id);
+      el.remove();
+      channelAsk('Rename channel', c ? c.name : '', async (name) => {
+        const { error } = await db.rpc('channel_rename', { p_channel: id, p_name: name });
+        if (error) { console.warn('hush: rename', error); toast(error.message || 'Could not rename that.'); return; }
+        await reloadChannels(id);
+        toast('Renamed');
+      });
+      return;
+    }
+    const del = ev.target.closest('[data-ch-del]');
+    if (del) {
+      const id = del.getAttribute('data-ch-del');
+      const c = list.find((x) => x.id === id);
+      el.remove();
+      confirmSheet('Delete #' + (c ? c.name : '') + '?', 'Its messages move to the first channel. Nothing is lost.', async () => {
+        const { error } = await db.rpc('channel_delete', { p_channel: id });
+        if (error) { console.warn('hush: delete channel', error); toast(error.message || 'Could not delete that.'); return; }
+        await reloadChannels();
+        toast('Channel deleted');
+      });
+    }
+  });
 }
 
 function openGroupInfo() {
@@ -5025,6 +5251,15 @@ function wire() {
   /* tap quotes a message, double tap hearts it, press and hold picks an emoji */
   let rxTap = { mid: null, at: 0, timer: null };
   let rxPress = null;
+  const strip = $('#channel-strip');
+  if (strip) {
+    strip.addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-ch-new]')) { openChannelSheet(); return; }
+      const b = ev.target.closest('[data-ch]');
+      if (!b) return;
+      switchChannel(b.getAttribute('data-ch'));
+    });
+  }
   $('#bubble-list').addEventListener('contextmenu', (e) => {
     if (e.target.closest('.bubble')) e.preventDefault();
   });
@@ -5467,13 +5702,16 @@ function paintThreadExtras() {
   const peer = S.activePeer;
   const bar = $('#pinned-bar');
   if (bar) {
-    const pinned = peer && !S.activeGroup ? threadWith(peer).filter((m) => markHas(m.id, 'pin')) : [];
-    const top = pinned.slice(-1)[0];
+    const gchan = S.activeGroup ? activeChannel() : null;
+    const pinned = S.activeGroup
+      ? (gchan ? (S.channelPins.get(gchan.id) || []) : [])
+      : (peer ? threadWith(peer).filter((m) => markHas(m.id, 'pin')) : []);
+    const top = S.activeGroup ? pinned[0] : pinned.slice(-1)[0];
     if (top) {
       bar.hidden = false;
       const pinText = top.deleted_at ? 'Message deleted'
         : (top.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 80);
-      bar.innerHTML = '<span class="pin-ico" aria-hidden="true">\ud83d\udccc</span><span class="pin-text">'
+      bar.innerHTML = '<span class="pin-ico" aria-hidden="true">' + CH_PIN_SVG + '</span><span class="pin-text">'
         + esc(pinText) + '</span><span class="pin-count">' + pinned.length + '</span>';
     } else { bar.hidden = true; bar.innerHTML = ''; }
   }
@@ -5609,7 +5847,7 @@ function runMessageAction(kind, mid) {
   if (kind === 'edit') { startEdit(mid); return; }
   if (kind === 'delete') { confirmDelete(mid); return; }
   if (kind === 'forward') { openForwardSheet(mid); return; }
-  if (kind === 'pin') { toggleMark(mid, 'pin'); return; }
+  if (kind === 'pin') { if (S.activeGroup) { groupPinToggle(mid); return; } toggleMark(mid, 'pin'); return; }
   if (kind === 'star') { toggleMark(mid, 'star'); return; }
 }
 
@@ -5624,7 +5862,8 @@ function openThreadMenu() {
   const items = [];
   if (!inGroup) items.push(['chat-search', 'Search in this chat']);
   if (!inGroup) items.push(['starred', 'Starred messages']);
-  if (!inGroup) items.push(['pinned', 'Pinned messages']);
+  items.push(['pinned', 'Pinned messages']);
+  if (inGroup) items.push(['channels', 'Channels']);
   if (!inGroup) items.push(['disappear', 'Disappearing messages']);
   items.push(['mute', muted ? 'Unmute notifications' : 'Mute for 8 hours']);
   items.push(['archive', archived ? 'Unarchive chat' : 'Archive chat']);
@@ -5643,7 +5882,8 @@ function openThreadMenu() {
     el.remove();
     if (k === 'chat-search') { openChatSearch(peer); return; }
     if (k === 'starred') { openMarkedSheet(peer, 'star', 'Starred messages'); return; }
-    if (k === 'pinned') { openMarkedSheet(peer, 'pin', 'Pinned messages'); return; }
+    if (k === 'pinned') { if (inGroup) openGroupPinsSheet(); else openMarkedSheet(peer, 'pin', 'Pinned messages'); return; }
+    if (k === 'channels') { openChannelSheet(); return; }
     if (k === 'disappear') { openDisappearSheet(peer); return; }
     if (k === 'mute') {
       const next = muted ? null : new Date(Date.now() + 8 * 3600 * 1000).toISOString();
@@ -5888,7 +6128,11 @@ document.addEventListener('click', (ev) => {
   ev.preventDefault();
   if (t.hasAttribute('data-thread-menu')) { openThreadMenu(); return; }
   if (t.hasAttribute('data-mood-open')) { openMoodSheet(); return; }
-  if (t.hasAttribute('data-pinned-open')) { if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages'); return; }
+  if (t.hasAttribute('data-pinned-open')) {
+    if (S.activeGroup) openGroupPinsSheet();
+    else if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages');
+    return;
+  }
   if (t.hasAttribute('data-opt-sticker')) { closeSheet(); openStickerSheet(); return; }
   if (t.hasAttribute('data-archived-toggle')) { S.showArchived = !S.showArchived; renderChats(); return; }
   if (t.hasAttribute('data-calls-open')) { callsSheet(); }
@@ -5911,7 +6155,8 @@ document.addEventListener('click', (ev) => {
     pin.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages');
+      if (S.activeGroup) openGroupPinsSheet();
+      else if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages');
     });
   }
 })();

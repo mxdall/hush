@@ -2,6 +2,8 @@ import Foundation
 import SwiftUI
 import AVFoundation
 import AVKit
+import ReplayKit
+import CoreMedia
 import WebRTC
 
 struct CallRow: Codable, Identifiable, Hashable {
@@ -106,6 +108,22 @@ final class CallChannel {
     }
 }
 
+/// Feeds ReplayKit screen frames into a WebRTC video source.
+final class ScreenCapturer: RTCVideoCapturer {
+    override init(delegate: RTCVideoCapturerDelegate) {
+        super.init(delegate: delegate)
+    }
+
+    func capture(_ sample: CMSampleBuffer) {
+        guard let image = CMSampleBufferGetImageBuffer(sample) else { return }
+        let time = CMSampleBufferGetPresentationTimeStamp(sample)
+        let nanos = Int64(CMTimeGetSeconds(time) * 1_000_000_000)
+        let buffer = RTCCVPixelBuffer(pixelBuffer: image)
+        let frame = RTCVideoFrame(buffer: buffer, rotation: ._0, timeStampNs: nanos)
+        delegate?.capturer(self, didCapture: frame)
+    }
+}
+
 @MainActor
 final class CallController: NSObject, ObservableObject {
     enum State: String {
@@ -128,6 +146,7 @@ final class CallController: NSObject, ObservableObject {
     @Published var seconds = 0
     @Published var remoteView: RTCMTLVideoView?
     @Published var localView: RTCMTLVideoView?
+    @Published var sharingScreen = false
 
     private var factory: RTCPeerConnectionFactory?
     private var pc: RTCPeerConnection?
@@ -141,6 +160,9 @@ final class CallController: NSObject, ObservableObject {
     private var me: String = ""
     private var peer: String = ""
     private var pendingCandidates: [RTCIceCandidate] = []
+    private var screenCapturer: ScreenCapturer?
+    private var screenTrack: RTCVideoTrack?
+    private var cameraSender: RTCRtpSender?
 
     var onFinish: (() -> Void)?
     var onStatus: ((String) -> Void)?
@@ -346,6 +368,41 @@ final class CallController: NSObject, ObservableObject {
         try? session.overrideOutputAudioPort(speaker ? .speaker : .none)
     }
 
+    /// Share the Hush screen itself. Whole-phone sharing needs a broadcast
+    /// extension and an app group, which a free Apple ID cannot sign.
+    func startScreenShare() {
+        guard kind == "video", !sharingScreen, let factory else { return }
+        let source = factory.videoSource()
+        let capturer = ScreenCapturer(delegate: source)
+        let track = factory.videoTrack(with: source, trackId: "screen0")
+        screenCapturer = capturer
+        screenTrack = track
+        cameraSender = pc?.senders.first(where: { ($0.track as? RTCVideoTrack) != nil })
+        cameraSender?.track = track
+        RPScreenRecorder.shared().startCapture { [weak self] sample, type, error in
+            guard error == nil, type == .video else { return }
+            self?.screenCapturer?.capture(sample)
+        }
+        sharingScreen = true
+    }
+
+    func stopScreenShare() {
+        guard sharingScreen else { return }
+        RPScreenRecorder.shared().stopCapture { _ in }
+        if let camera = localVideo {
+            cameraSender?.track = camera
+        }
+        sharingScreen = false
+    }
+
+    func toggleScreenShare() {
+        if sharingScreen {
+            stopScreenShare()
+        } else {
+            startScreenShare()
+        }
+    }
+
     func toggleVideo() {
         videoOn.toggle()
         localVideo?.isEnabled = videoOn
@@ -357,6 +414,10 @@ final class CallController: NSObject, ObservableObject {
     }
 
     private func finish(status: String) {
+        if sharingScreen {
+            RPScreenRecorder.shared().stopCapture { _ in }
+            sharingScreen = false
+        }
         timer?.invalidate()
         timer = nil
         capturer?.stopCapture()
@@ -549,6 +610,10 @@ struct CallView: View {
                 if call.kind == "video" {
                     circleButton(call.videoOn ? "video.fill" : "video.slash.fill", active: !call.videoOn) {
                         call.toggleVideo()
+                    }
+
+                    circleButton("rectangle.on.rectangle", active: call.sharingScreen) {
+                        call.toggleScreenShare()
                     }
                 }
             }

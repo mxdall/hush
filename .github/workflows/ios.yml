@@ -18,7 +18,10 @@ permissions:
 
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a build in progress. Every push to main was killing the one
+  # before it, so the ipa never published and the run showed as cancelled
+  # rather than failed. Builds now queue instead of dying.
+  cancel-in-progress: false
 
 jobs:
   probe:

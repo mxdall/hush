@@ -3564,7 +3564,10 @@ function gcPaint() {
        a video call shows your own camera back to you, mirrored */
     const on = mine ? GCall.live : GCall.connected.has(id);
     const stream = mine ? (GCall.kind === 'video' && GCall.camOn ? GCall.local : null) : GCall.streams.get(id);
-    const tile = GCall.kind === 'video' && stream
+    /* a peer whose camera is off has an audio-only stream: show their face, not
+       a black rectangle */
+    const hasVideo = !!(stream && stream.getVideoTracks && stream.getVideoTracks().length);
+    const tile = GCall.kind === 'video' && hasVideo
       ? '<video class="gcall-video" autoplay playsinline muted data-gcall-video="' + esc(id) + '"></video>'
       : '<span class="gcall-av">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="">' : esc(p.avatar_emoji || '🙂')) + '</span>';
     return '<div class="gcall-tile' + (on ? ' is-on' : '') + '">' + tile

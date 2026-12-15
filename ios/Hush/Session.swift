@@ -72,6 +72,8 @@ final class Session: ObservableObject {
     static let gestureLog = ProcessInfo.processInfo.arguments.contains("-hushGestureLog")
     /// Shows call media state on the call screen so a live test can be read.
     static let callLog = ProcessInfo.processInfo.arguments.contains("-hushCallLog")
+    /// Screenshot harness: show the sign-in screen signed out.
+    static let demoAuth = ProcessInfo.processInfo.arguments.contains("-hushAuth")
 
     init() {
         // The screenshot harness must not depend on the boot task finishing:
@@ -85,6 +87,10 @@ final class Session: ObservableObject {
     func boot() async {
         if didBoot { return }
         didBoot = true
+        if Session.demoAuth {
+            phase = .signedOut
+            return
+        }
         if Session.demoMode {
             seedDemo()
             return
@@ -254,9 +260,10 @@ final class Session: ObservableObject {
 
     // MARK: - auth
 
-    func signIn(username rawUsername: String, display: String = "", password: String) async {
-        var u = rawUsername.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if u.hasPrefix("@") { u.removeFirst() }
+    /// Sign in to an account that already exists. Nothing is created here: a
+    /// wrong password is a wrong password.
+    func signIn(username rawUsername: String, password: String) async {
+        let u = Session.clean(rawUsername)
         guard u.count >= 3 else {
             error = "Usernames are at least 3 characters."
             return
@@ -268,34 +275,77 @@ final class Session: ObservableObject {
         busy = true
         error = nil
         do {
-            var resp: AuthResponse
-            do {
-                resp = try await API.shared.signIn(username: u, password: password)
-            } catch let e as APIError where e.isInvalidCredentials {
-                resp = try await API.shared.signUp(username: u, password: password, display: display.isEmpty ? u : display)
-            }
-            try adopt(resp)
-            let t = try await token()
-            guard let uid = me?.id else { throw APIError(message: "Sign-in did not work.") }
-            if let p = try await API.shared.profile(id: uid, token: t) {
-                me = p
-            } else if let p = try await API.shared.createProfile(id: uid, username: u, token: t) {
-                me = p
-            }
-            await loadAll()
-            busy = false
-            phase = .signedIn
-            startRealtime()
-            startPresence()
-            BackgroundKeeper.shared.start()
-            Notifier.shared.requestPermission()
+            let resp = try await API.shared.signIn(username: u, password: password)
+            try await finishAuth(resp, username: u)
         } catch let e as APIError {
             busy = false
-            error = e.isAlreadyRegistered ? "Wrong username or password." : e.message
+            error = e.isInvalidCredentials ? "Wrong username or password." : Session.message(for: e)
         } catch {
             busy = false
             self.error = error.localizedDescription
         }
+    }
+
+    /// Create an account. A taken username says so instead of quietly trying to
+    /// sign in as somebody else.
+    func signUp(username rawUsername: String, display: String, password: String) async {
+        let u = Session.clean(rawUsername)
+        let name = display.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard u.count >= 3 else {
+            error = "Usernames are at least 3 characters."
+            return
+        }
+        guard password.count >= 8 else {
+            error = "Password needs at least 8 characters."
+            return
+        }
+        busy = true
+        error = nil
+        do {
+            let resp = try await API.shared.signUp(username: u, password: password, display: name.isEmpty ? u : name)
+            try await finishAuth(resp, username: u)
+        } catch let e as APIError {
+            busy = false
+            error = e.isAlreadyRegistered ? "That username is taken. Try another." : Session.message(for: e)
+        } catch {
+            busy = false
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func finishAuth(_ resp: AuthResponse, username: String) async throws {
+        try adopt(resp)
+        let t = try await token()
+        guard let uid = me?.id else { throw APIError(message: "Sign-in did not work.") }
+        if let p = try await API.shared.profile(id: uid, token: t) {
+            me = p
+        } else if let p = try await API.shared.createProfile(id: uid, username: username, token: t) {
+            me = p
+        }
+        await loadAll()
+        busy = false
+        phase = .signedIn
+        startRealtime()
+        startPresence()
+        BackgroundKeeper.shared.start()
+        Notifier.shared.requestPermission()
+    }
+
+    static func clean(_ raw: String) -> String {
+        var u = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if u.hasPrefix("@") { u.removeFirst() }
+        return u
+    }
+
+    static func message(for error: APIError) -> String {
+        let m = error.message
+        if m.range(of: "rate limit|too many", options: [.regularExpression, .caseInsensitive]) != nil {
+            return "Too many tries. Wait a minute and try again."
+        }
+        if m.range(of: "failed to fetch|network|offline", options: [.regularExpression, .caseInsensitive]) != nil {
+            return "Could not reach the server. Check your connection."
+        }
+        return m
     }
 
     func signOut() {

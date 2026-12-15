@@ -80,6 +80,8 @@ jobs:
             xcrun simctl spawn "$DEVICE" log show --style compact --last 40s --predicate 'process == "Hush"' 2>/dev/null | tail -40 || true
           }
 
+          shoot signin -hushAuth
+          shoot signup -hushAuth -hushAuthSignUp
           shoot chats -hushDemo
           shoot chat -hushDemoChat
           shoot friends -hushDemo -hushTab=friends

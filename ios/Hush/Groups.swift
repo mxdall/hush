@@ -96,6 +96,7 @@ struct GroupChatView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
     @State private var infoOpen = false
+    @State private var showStickers = false
     @FocusState private var typing: Bool
 
     private var members: [String] {
@@ -229,6 +230,18 @@ struct GroupChatView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 9) {
+            Button {
+                showStickers = true
+            } label: {
+                Image(systemName: "face.smiling")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(HushTheme.glass))
+                    .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
+            }
+            .accessibilityIdentifier("groupStickerButton")
+
             TextField("Message", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
@@ -237,10 +250,10 @@ struct GroupChatView: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 11)
                 .frame(minHeight: 42)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(HushTheme.panel))
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(HushTheme.glass))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(typing ? Color.white.opacity(0.24) : HushTheme.line, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(typing ? Color.white.opacity(0.20) : HushTheme.glassStroke, lineWidth: 1)
                 )
 
             Button {
@@ -249,11 +262,11 @@ struct GroupChatView: View {
                 Task { await session.sendGroup(text, to: group.id) }
             } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(HushTheme.text)
+                    .font(.system(size: 17, weight: .heavy))
+                    .foregroundColor(HushTheme.accentDeep)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.panel2))
-                    .overlay(Circle().stroke(HushTheme.line2, lineWidth: 1))
+                    .background(Circle().fill(HushTheme.accentButton))
+                    .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
             }
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
@@ -264,6 +277,11 @@ struct GroupChatView: View {
         .background(HushTheme.chrome)
         .overlay(alignment: .top) {
             Rectangle().fill(HushTheme.line).frame(height: 1)
+        }
+        .sheet(isPresented: $showStickers) {
+            StickerSheet(stickers: session.stickers) { url in
+                Task { await session.sendSticker(url, toGroup: group.id) }
+            }
         }
     }
 }

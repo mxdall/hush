@@ -127,6 +127,27 @@ extension Session {
         }
     }
 
+    func sendSticker(_ url: String, toGroup id: String) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            if let row = try await API.shared.sendGroupSticker(groupId: id, sender: uid, url: url, token: t) {
+                groupMessages.append(GroupMessage(
+                    id: row.id,
+                    group_id: row.group_id,
+                    sender: row.sender,
+                    body: row.body,
+                    created_at: row.created_at,
+                    attachment_url: row.attachment_url,
+                    attachment_type: row.attachment_type,
+                    reply_to: row.reply_to
+                ))
+            }
+        } catch {
+            self.error = "Could not send that sticker."
+        }
+    }
+
     // MARK: - edit, delete, forward
 
     func editMessage(_ message: Message, body: String) async {

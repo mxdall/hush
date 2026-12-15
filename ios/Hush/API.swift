@@ -388,6 +388,18 @@ final class API {
         return try decode([GroupMessageRow].self, data)
     }
 
+    func sendGroupSticker(groupId: String, sender: String, url: String, token: String) async throws -> GroupMessageRow? {
+        let payload: [String: Any] = [
+            "group_id": groupId,
+            "sender": sender,
+            "attachment_url": url,
+            "attachment_type": "image",
+            "attachment_meta": ["sticker": true]
+        ]
+        let data = try await post("rest/v1/group_messages", payload, token: token, prefer: "return=representation")
+        return try? decode([GroupMessageRow].self, data).first
+    }
+
     func sendGroupMessage(groupId: String, sender: String, body: String, token: String) async throws -> GroupMessageRow? {
         let data = try await post("rest/v1/group_messages", ["group_id": groupId, "sender": sender, "body": body], token: token, prefer: "return=representation")
         let rows = try decode([GroupMessageRow].self, data)

@@ -125,6 +125,7 @@ function ensureOfflineBar() {
 
 function setOffline(on, pending) {
   const el = ensureOfflineBar();
+  document.body.classList.toggle('is-offline', !!on);
   if (!on) { el.hidden = true; return; }
   const n = pending || 0;
   el.hidden = false;

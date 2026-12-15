@@ -7,6 +7,7 @@ struct ChatListView: View {
     @State private var searchOn = false
     @State private var query = ""
     @State private var showArchived = false
+    @State private var profileOf: Friend? = nil
     @State private var groupsNotice = false
     @State private var settingsOpen = false
     @State private var newGroupOpen = false
@@ -75,6 +76,9 @@ struct ChatListView: View {
         .sheet(isPresented: $newGroupOpen) {
             CreateGroupSheet()
                 .environmentObject(session)
+        }
+        .sheet(item: $profileOf) { friend in
+            PeerProfileSheet(profile: friend.profile, status: session.statusLabel(friend.id))
         }
         .task {
             await session.loadChatThemes()
@@ -222,6 +226,13 @@ struct ChatListView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                profileOf = friend
+                            } label: {
+                                Label("View profile", systemImage: "person.crop.circle")
+                            }
+                        }
                     }
                 }
             }

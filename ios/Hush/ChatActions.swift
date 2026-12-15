@@ -313,3 +313,112 @@ struct StickerSheet: View {
         .presentationDetents([.medium, .large])
     }
 }
+
+
+/// Someone else's profile, opened by tapping their name or picture anywhere in
+/// the app. Read only: it shows what they chose to show and nothing they hid.
+struct PeerProfileSheet: View {
+    let profile: Profile
+    let status: String
+    @Environment(\.dismiss) private var dismiss
+
+    private var mood: String? {
+        guard let m = profile.mood, !m.isEmpty else { return nil }
+        return m
+    }
+
+    var body: some View {
+        ZStack {
+            HushTheme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 0) {
+                    AvatarView(profile: profile, size: 96, status: status)
+                        .padding(.top, 22)
+
+                    HStack(spacing: 8) {
+                        Text(profile.name)
+                            .font(.system(size: 22, weight: .bold))
+                            .tracking(-0.6)
+                            .foregroundColor(HushTheme.text)
+                        if let role = profile.role, !role.isEmpty {
+                            Text(role.uppercased())
+                                .font(.system(size: 9, weight: .heavy))
+                                .tracking(0.6)
+                                .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : .white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(role == "owner" ? Color(hex: 0xE01B24) : (role == "tester" ? Color(hex: 0xFFD76A) : HushTheme.panel2))
+                                )
+                        }
+                    }
+                    .padding(.top, 14)
+
+                    Text(profile.handle)
+                        .font(.system(size: 13))
+                        .foregroundColor(HushTheme.muted2)
+                        .padding(.top, 4)
+
+                    if let mood {
+                        Text(mood)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundColor(HushTheme.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(HushTheme.glass))
+                            .overlay(Capsule().stroke(HushTheme.glassStroke, lineWidth: 1))
+                            .padding(.top, 14)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let pronouns = profile.pronouns, !pronouns.isEmpty {
+                            row("Pronouns", pronouns)
+                        }
+                        if let bio = profile.bio, !bio.isEmpty {
+                            row("About", bio)
+                        }
+                        if let link = profile.link, !link.isEmpty {
+                            row("Link", link)
+                        }
+                        row("Status", status)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HushTheme.glass))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+                    .padding(.top, 20)
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Close")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(HushTheme.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+                    }
+                    .padding(.top, 18)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 28)
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label.uppercased())
+                .font(.system(size: 10.5, weight: .semibold))
+                .tracking(0.5)
+                .foregroundColor(HushTheme.muted2)
+            Text(value)
+                .font(.system(size: 14.5))
+                .foregroundColor(HushTheme.text)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

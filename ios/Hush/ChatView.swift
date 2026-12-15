@@ -22,6 +22,7 @@ struct ChatView: View {
     @State private var working = false
     @State private var editingMessage: Message?
     @State private var showStickers = false
+    @State private var showPeerProfile = false
     @State private var chatSearch = false
     @State private var chatSearchText = ""
     @State private var forwarding: Message?
@@ -82,6 +83,9 @@ struct ChatView: View {
         }
         .sheet(isPresented: $chatSearch) {
             chatSearchSheet
+        }
+        .sheet(isPresented: $showPeerProfile) {
+            PeerProfileSheet(profile: peer.profile, status: session.statusLabel(peer.id))
         }
         .sheet(isPresented: $showStickers) {
             StickerSheet(stickers: session.stickers) { url in
@@ -212,6 +216,10 @@ struct ChatView: View {
                     .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
             }
 
+            Button {
+                showPeerProfile = true
+            } label: {
+                HStack(spacing: 10) {
             AvatarView(profile: peer.profile, size: 38)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -231,6 +239,10 @@ struct ChatView: View {
                 .font(.system(size: 12))
                 .lineLimit(1)
             }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("peerProfileButton")
 
             Spacer(minLength: 0)
 

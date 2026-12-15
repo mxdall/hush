@@ -227,6 +227,9 @@
     <button class="icon-btn" id="thread-back" aria-label="Back">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
+    <button class="icon-btn" id="thread-menu" type="button" data-thread-menu="1" aria-label="Chat options">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    </button>
     <button class="thread-peer" id="thread-peer">
       <span class="thread-av" id="thread-av"></span>
       <span class="thread-meta">
@@ -235,6 +238,8 @@
       </span>
     </button>
   </header>
+  <button class="pinned-bar" id="pinned-bar" type="button" data-pinned-open="1" hidden></button>
+  <div class="thread-chips"><span class="thread-chip" id="thread-streak" hidden></span><span class="thread-chip" id="thread-disappear" hidden></span></div>
   <div class="thread-scroll" id="thread-scroll">
     <ul class="bubbles" id="bubble-list"></ul>
     <div class="typing-indicator" id="typing-indicator" hidden><span></span><span></span><span></span></div>
@@ -356,6 +361,7 @@
     <button class="sheet-opt" id="opt-media" type="button">Photo or video</button>
     <button class="sheet-opt" id="opt-file" type="button">File</button>
     <button class="sheet-opt" id="opt-voice" type="button">Voice note</button>
+    <button class="sheet-opt" id="opt-sticker" type="button" data-opt-sticker="1">Sticker</button>
     <button class="sheet-opt sheet-cancel" id="opt-cancel" type="button">Cancel</button>
   </div>
 </div>

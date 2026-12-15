@@ -49,7 +49,13 @@ const S = {
   authMode: 'in',
   draft: null,
   pickKind: null,
-  uploading: false
+  uploading: false,
+  marks: new Map(),
+  prefs: new Map(),
+  stickers: [],
+  editing: null,
+  effect: null,
+  showArchived: false
 };
 
 /* ---------------- tiny utils ---------------- */
@@ -498,6 +504,7 @@ function profileCardHTML(p, opts = {}) {
       <div class="pcard-av ring-${esc(p.ring || 'none')}">${av}${isOwner(p) ? '<span class="pcard-crown">\ud83d\udc51</span>' : ''}</div>
       <div class="pcard-name">${esc(nameOf(p))}${ownerBadge(p)}</div>
       <div class="pcard-handle">@${esc(p.username)}</div>
+      ${p.mood ? `<div class="pcard-mood">${esc(p.mood)}</div>` : ''}
       ${p.bio ? `<div class="pcard-bio">${esc(p.bio)}</div>` : ''}
       ${chips.length ? `<div class="pcard-chips">${chips.join('')}</div>` : ''}
       ${opts.extra || ''}
@@ -773,7 +780,7 @@ async function loadBlocks() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups()]);
+  await Promise.all([loadFriendships(), loadMessages(), loadBlocks(), loadNicknames(), loadChatThemes(), loadGroups(), loadMarks(), loadPrefs(), loadStickers()]);
   saveCache();
   renderAll();
 }
@@ -784,11 +791,11 @@ function friendRows() {
   return S.friendships.filter((f) => f.status === 'accepted' && !(S.blocks && S.blocks.has(otherId(f))));
 }
 function friendIds() { return new Set(friendRows().map(otherId)); }
-function threadWith(peerId) { return S.messages.filter((m) => (m.sender === peerId && m.recipient === S.me.id) || (m.sender === S.me.id && m.recipient === peerId)); }
+function threadWith(peerId) { return S.messages.filter((m) => ((m.sender === peerId && m.recipient === S.me.id) || (m.sender === S.me.id && m.recipient === peerId)) && msgVisible(m)); }
 function lastMessageWith(peerId) { const t = threadWith(peerId); return t.length ? t[t.length - 1] : null; }
 function unreadCount(peerId) {
   const since = S.seen[peerId] || 0;
-  return S.messages.filter((m) => m.sender === peerId && m.recipient === S.me.id && new Date(m.created_at).getTime() > since).length;
+  return S.messages.filter((m) => m.sender === peerId && m.recipient === S.me.id && new Date(m.created_at).getTime() > since && msgVisible(m) && !m.deleted_at).length;
 }
 function markSeen(peerId) {
   S.seen[peerId] = Date.now(); saveSeen();
@@ -845,13 +852,14 @@ function renderChats() {
     const id = otherId(f);
     const p = S.profiles.get(id) || { id, username: 'unknown', display_name: 'Unknown' };
     const last = lastMessageWith(id);
-    return { kind: 'dm', id, p, last, unread: unreadCount(id), at: last ? new Date(last.created_at).getTime() : 0 };
+    return { kind: 'dm', id, p, last, unread: unreadCount(id), muted: isMuted(id), archived: isArchived(id), at: last ? new Date(last.created_at).getTime() : 0 };
   });
   const grp = S.groups.map((g) => {
     const last = lastGroupMessage(g.id);
     return { kind: 'group', id: g.id, g, last, unread: unreadGroupCount(g.id), at: last ? new Date(last.created_at).getTime() : 0 };
   });
-  const rows = dm.concat(grp).sort((a, b) => {
+  const archivedCount = dm.filter((r) => r.archived).length;
+  const rows = dm.filter((r) => S.showArchived || !r.archived).concat(grp).sort((a, b) => {
     if (a.at !== b.at) return b.at - a.at;
     const an = a.kind === 'group' ? groupName(a.g) : nameOf(a.p);
     const bn = b.kind === 'group' ? groupName(b.g) : nameOf(b.p);
@@ -882,7 +890,7 @@ function renderChats() {
         ${avatarHTML(r.p, 'av-52', true)}
         <span class="row-main">
           <span class="row-top">
-            <span class="row-name">${nameWithBadge(r.p)}</span>
+            <span class="row-name">${nameWithBadge(r.p)}${r.muted ? '<span class="mute-ico" aria-label="Muted">\ud83d\udd15</span>' : ''}</span>
             ${r.last ? `<span class="row-time">${esc(fmtListTime(r.last.created_at))}</span>` : ''}
           </span>
           <span class="row-sub ${r.last ? '' : 'is-empty'}">${preview}</span>
@@ -892,13 +900,19 @@ function renderChats() {
     </li>`;
   }).join('');
 
-  $('#chats-empty').hidden = rows.length > 0;
+  if (archivedCount) {
+    list.insertAdjacentHTML('beforeend', '<li><button class="row row-archived" type="button" data-archived-toggle="1"><span class="row-main">'
+      + '<span class="row-name">' + (S.showArchived ? 'Hide archived' : 'Archived') + '</span>'
+      + '<span class="row-sub">' + archivedCount + ' chat' + (archivedCount === 1 ? '' : 's') + '</span></span></button></li>');
+  }
+  $('#chats-empty').hidden = rows.length > 0 || archivedCount > 0;
   syncAppBadge();
 }
 
 function previewFor(m, inGroup) {
   const who = m.sender === S.me.id ? 'You: '
     : (inGroup ? nameOf(S.profiles.get(m.sender) || {}) + ': ' : '');
+  if (m.deleted_at) return who + 'Message deleted';
   if (m.attachment_type === 'image') return who + '\ud83d\udcf7 Photo';
   if (m.attachment_type === 'video') return who + '\ud83c\udfac Video';
   if (m.attachment_type === 'audio') return who + '\ud83c\udfa4 Voice note';
@@ -992,6 +1006,15 @@ function renderProfile() {
        </button>`).join('')}</div>
   </div>`;
   $('#profile-card').innerHTML = (S.me ? profileCardHTML(S.me) : '');
+  if (S.me) {
+    const card = $('#profile-card');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mood-open';
+    btn.setAttribute('data-mood-open', '1');
+    btn.innerHTML = '<span>' + (S.me.mood ? esc(S.me.mood) : 'Set a mood') + '</span><b>Change</b>';
+    card.appendChild(btn);
+  }
 }
 
 function fmtLastSeen(ts) {
@@ -1320,6 +1343,10 @@ function openThread(peerId) {
   markSeen(peerId);
   hidePeerTyping();
   clearReply();
+  cancelEdit();
+  S.effect = null;
+  paintEffectBtn();
+  liveThreadCount = -1;
   renderThread();
   $('#thread').hidden = false;
   pinBottomSoon();
@@ -1371,12 +1398,18 @@ function oneBubble(m, st, opts) {
       : '<span class="who-emoji">' + esc(who.avatar_emoji || '\ud83d\ude42') + '</span>';
     out.push('<li class="bubble-who"><span class="who-av" style="--accent:' + esc(who.accent || '#ffb86b') + '">' + wav + '</span><span class="who-name">' + esc(nameOf(who)) + '</span></li>');
   }
-  const media = mediaHTML(m);
-  const quoted = quotedHTML(m);
-  const text = m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '';
+  const gone = !!m.deleted_at;
+  const media = gone ? '' : mediaHTML(m);
+  const quoted = gone ? '' : quotedHTML(m);
+  const text = gone ? '<span class="bubble-text is-gone">Message deleted</span>'
+    : (m.body ? `<span class="bubble-text">${esc(m.body)}</span>` : '');
+  const meta = m.attachment_meta || {};
+  const fx = meta.effect ? ' fx-' + esc(meta.effect) : '';
+  const fwd = (!gone && m.forwarded_from) ? '<span class="bubble-fwd">Forwarded</span>' : '';
+  const edited = (!gone && m.edited_at) ? '<span class="bubble-edited">edited</span>' : '';
   const fromOwner = !mine && isOwner(S.profiles.get(m.sender));
-  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}`;
-  out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${quoted}${media}${text}<span class="rx-strip" data-rx="${esc(m.id)}" hidden></span></li>`);
+  const cls = `bubble ${mine ? 'me' : 'them'}${gap ? ' gap' : ''}${media ? ' has-media' : ''}${quoted ? ' has-quote' : ''}${fromOwner ? ' from-owner' : ''}${gone ? ' is-gone' : ''}${fx}`;
+  out.push(`<li class="${cls}" data-mid="${esc(m.id)}">${fwd}${quoted}${media}${text}${edited}<span class="rx-strip" data-rx="${esc(m.id)}" hidden></span></li>`);
   st.lastSender = m.sender; st.lastTime = t;
   return out.join('');
 }
@@ -1456,8 +1489,20 @@ function openReactionPicker(bubbleEl, mid) {
   const el = document.createElement('div');
   el.className = 'rx-picker';
   el.id = 'rx-picker';
-  el.innerHTML = RX_EMOJI.map((e) => '<button type="button" class="rx-pick" data-pick="' + esc(e) + '">' + esc(e) + '</button>').join('')
-    + '<button type="button" class="rx-pick rx-copy" data-copy="1" aria-label="Copy text">\u2398</button>';
+  const msg = S.messages.find((x) => x.id === mid) || {};
+  const owned = msg.sender === S.me.id && !msg.deleted_at;
+  const acts = [];
+  if (owned && msg.body) acts.push(['edit', 'Edit']);
+  acts.push(['forward', 'Forward']);
+  acts.push(['pin', markHas(mid, 'pin') ? 'Unpin' : 'Pin']);
+  acts.push(['star', markHas(mid, 'star') ? 'Unstar' : 'Star']);
+  if (owned) acts.push(['delete', 'Delete']);
+  el.innerHTML = '<div class="rx-row">'
+    + RX_EMOJI.map((e) => '<button type="button" class="rx-pick" data-pick="' + esc(e) + '">' + esc(e) + '</button>').join('')
+    + '<button type="button" class="rx-pick rx-copy" data-copy="1" aria-label="Copy text">\u2398</button>'
+    + '</div><div class="rx-acts">'
+    + acts.map(([k, l]) => '<button type="button" class="rx-act" data-act="' + k + '">' + l + '</button>').join('')
+    + '</div>';
   document.body.appendChild(el);
   const w = el.offsetWidth || 296;
   const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
@@ -1469,6 +1514,13 @@ function openReactionPicker(bubbleEl, mid) {
       const text = (bubbleEl.querySelector('.bubble-text') || {}).textContent || '';
       closeReactionPicker();
       try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast('Could not copy.'); }
+      return;
+    }
+    const act = ev.target.closest('[data-act]');
+    if (act) {
+      const k = act.getAttribute('data-act');
+      closeReactionPicker();
+      runMessageAction(k, mid);
       return;
     }
     const b = ev.target.closest('[data-pick]');
@@ -1544,6 +1596,7 @@ function renderThread() {
   const seen = pst === 'online' ? '' : lastSeenLine(peer.id);
   $('#thread-handle').innerHTML = '@' + esc(peer.username) + ' · <span id="thread-status" class="thread-status is-' + pst + '">' + STATUS_LABEL[pst] + '</span>'
     + (seen ? ' · <span class="thread-seen">' + esc(seen) + '</span>' : '');
+  paintThreadExtras();
 
   const msgs = threadWith(S.activePeer).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const st = { lastDay: '', lastSender: '', lastTime: 0 };
@@ -1815,7 +1868,10 @@ function quotedHTML(m) {
 function mediaHTML(m) {
   if (!m.attachment_url) return '';
   const u = esc(m.attachment_url);
-  if (m.attachment_type === 'image') return `<img class="bubble-img" src="${u}" alt="" loading="lazy">`;
+  if (m.attachment_type === 'image') {
+    const stick = m.attachment_meta && m.attachment_meta.sticker;
+    return `<img class="bubble-img${stick ? ' bubble-sticker' : ''}" src="${u}" alt="" loading="lazy">`;
+  }
   if (m.attachment_type === 'video') return `<video class="bubble-video" src="${u}" controls playsinline preload="metadata"></video>`;
   if (m.attachment_type === 'file') {
     const meta = m.attachment_meta || {};
@@ -1837,6 +1893,7 @@ async function sendMessage() {
   const input = $('#composer-input');
   const body = input.value.trim();
   if (!body || !S.me) return;
+  if (S.editing && !S.activeGroup) { await saveEdit(body); return; }
   if (S.activeGroup) {
     input.value = '';
     autosize(input);
@@ -1846,7 +1903,10 @@ async function sendMessage() {
   if (!S.activePeer) return;
   const peer = S.activePeer;
   const replyTo = S.replyTo;
-  const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString(), reply_to: replyTo || null };
+  const dis = disappearSeconds(peer);
+  const exp = dis ? new Date(Date.now() + dis * 1000).toISOString() : null;
+  const fxMeta = S.effect ? { effect: S.effect } : null;
+  const temp = { id: 'tmp-' + Date.now(), sender: S.me.id, recipient: peer, body, created_at: new Date().toISOString(), reply_to: replyTo || null, expires_at: exp, attachment_meta: fxMeta };
   input.value = '';
   autosize(input);
   S.messages.push(temp);
@@ -1861,7 +1921,10 @@ async function sendMessage() {
   let sent = null;
   let error = null;
   try {
-    const res = await db.from('messages').insert({ sender: S.me.id, recipient: peer, body, reply_to: replyTo || null }).select().single();
+    const row = { sender: S.me.id, recipient: peer, body, reply_to: replyTo || null };
+    if (exp) row.expires_at = exp;
+    if (fxMeta) row.attachment_meta = fxMeta;
+    const res = await db.from('messages').insert(row).select().single();
     sent = res.data;
     error = res.error;
   } catch (e) {
@@ -1889,6 +1952,7 @@ async function sendMessage() {
     const dup = document.querySelector('#bubble-list [data-mid="' + data.id + '"]');
     if (dup && dup !== node) node.remove(); else { node.dataset.mid = data.id; node.classList.remove('is-sending'); }
   }
+  if (S.effect) { S.effect = null; paintEffectBtn(); }
   sendFeedback();
 }
 
@@ -1953,7 +2017,7 @@ function subscribe() {
       if (m.sender !== S.me.id && m.recipient !== S.me.id) return;
       const isNew = !S.messages.some((x) => x.id === m.id);
       if (isNew) S.messages.push(m);
-      if (isNew && m.sender !== S.me.id && (S.activePeer !== m.sender || $('#thread').hidden)) {
+      if (isNew && m.sender !== S.me.id && !isMuted(m.sender) && (S.activePeer !== m.sender || $('#thread').hidden)) {
         showMessageBanner(m);
       }
       if (S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer)) {
@@ -1979,6 +2043,9 @@ function subscribe() {
       if (!m || !S.me) return;
       const row = S.messages.find((x) => x.id === m.id);
       if (row) Object.assign(row, m);
+      if (!S.activeGroup && S.activePeer && (m.sender === S.activePeer || m.recipient === S.activePeer) && !$('#thread').hidden && (m.deleted_at || m.edited_at)) {
+        renderThread();
+      }
       if (m.sender === S.me.id && S.activePeer === m.recipient && !$('#thread').hidden) updateSeenTag();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (payload) => {
@@ -4501,6 +4568,556 @@ async function init() {
     setTimeout(() => { boot.hidden = true; }, 400);
   }
 }
+
+
+/* ================= message actions: edit, delete, forward, pin, star =================
+   Everything below works on the messages already loaded in S.messages, so it also
+   works with the offline copy: the writes go to Supabase when there is a network
+   and fail loudly when there is not. */
+
+function msgVisible(m) {
+  if (!m) return false;
+  if (m.expires_at && new Date(m.expires_at).getTime() <= Date.now()) return false;
+  return true;
+}
+
+function msgById(id) {
+  return S.messages.find((m) => m.id === id) || S.groupMessages.find((m) => m.id === id) || null;
+}
+
+/* --- marks: pinned and starred messages, per account --- */
+async function loadMarks() {
+  if (!S.me) return;
+  const { data, error } = await db.from('message_marks').select('message_id,kind').eq('user_id', S.me.id);
+  if (error) { console.warn('hush: marks', error); return; }
+  const map = new Map();
+  (data || []).forEach((r) => {
+    const set = map.get(r.message_id) || new Set();
+    set.add(r.kind);
+    map.set(r.message_id, set);
+  });
+  S.marks = map;
+}
+function markHas(mid, kind) { const s = S.marks.get(mid); return !!(s && s.has(kind)); }
+
+async function toggleMark(mid, kind) {
+  if (!S.me || !mid || String(mid).startsWith('tmp-')) return;
+  const on = markHas(mid, kind);
+  const set = new Set(S.marks.get(mid) || []);
+  if (on) set.delete(kind); else set.add(kind);
+  if (set.size) S.marks.set(mid, set); else S.marks.delete(mid);
+  if (S.activePeer && !S.activeGroup) renderThread();
+  const res = on
+    ? await db.from('message_marks').delete().eq('message_id', mid).eq('user_id', S.me.id).eq('kind', kind)
+    : await db.from('message_marks').upsert({ message_id: mid, user_id: S.me.id, kind }, { onConflict: 'message_id,user_id,kind' });
+  if (res.error) {
+    console.warn('hush: mark', res.error);
+    const back = new Set(S.marks.get(mid) || []);
+    if (on) back.add(kind); else back.delete(kind);
+    if (back.size) S.marks.set(mid, back); else S.marks.delete(mid);
+    toast('Could not save that.');
+    if (S.activePeer && !S.activeGroup) renderThread();
+    return;
+  }
+  toast(kind === 'pin' ? (on ? 'Unpinned' : 'Pinned') : (on ? 'Removed from starred' : 'Starred'));
+  if (S.activePeer && !S.activeGroup) renderThread();
+}
+
+/* --- chat preferences: mute, archive, disappearing messages --- */
+async function loadPrefs() {
+  if (!S.me) return;
+  const { data, error } = await db.from('chat_prefs').select('*').eq('user_id', S.me.id);
+  if (error) { console.warn('hush: prefs', error); return; }
+  const map = new Map();
+  (data || []).forEach((r) => map.set(r.peer, r));
+  S.prefs = map;
+}
+function prefFor(peer) { return S.prefs.get(peer) || {}; }
+function isMuted(peer) {
+  const u = prefFor(peer).muted_until;
+  return !!u && new Date(u).getTime() > Date.now();
+}
+function isArchived(peer) { return !!prefFor(peer).archived_at; }
+function disappearSeconds(peer) { return Number(prefFor(peer).disappear_seconds || 0) || 0; }
+
+async function setPref(peer, patch) {
+  if (!S.me || !peer) return;
+  const cur = Object.assign({}, prefFor(peer));
+  const res = await db.from('chat_prefs').upsert(Object.assign({}, cur, patch, { user_id: S.me.id, peer }), { onConflict: 'user_id,peer' });
+  if (res.error) {
+    const upd = await db.from('chat_prefs').update(patch).eq('user_id', S.me.id).eq('peer', peer);
+    if (upd.error) { console.warn('hush: pref', upd.error); toast('Could not save that.'); return; }
+  }
+  S.prefs.set(peer, Object.assign({}, cur, patch));
+  renderChats();
+  if (S.activePeer === peer && !S.activeGroup) paintThreadExtras();
+}
+
+/* --- stickers the user made from their own photos --- */
+async function loadStickers() {
+  if (!S.me) return;
+  const { data, error } = await db.from('stickers').select('*').eq('owner', S.me.id);
+  if (error) { console.warn('hush: stickers', error); return; }
+  S.stickers = data || [];
+}
+
+/* --- streaks: consecutive days with a message in either direction --- */
+function streakWith(peerId) {
+  if (!S.me || !peerId) return 0;
+  const days = new Set();
+  S.messages.forEach((m) => {
+    if (m.deleted_at) return;
+    const other = m.sender === S.me.id ? m.recipient : m.sender;
+    if (other !== peerId) return;
+    days.add(new Date(m.created_at).toDateString());
+  });
+  let n = 0;
+  const d = new Date();
+  if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
+  while (days.has(d.toDateString())) { n += 1; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function disappearLabel(s) {
+  if (s >= 604800) return '7 days';
+  if (s >= 86400) return '24 hours';
+  if (s >= 3600) return '1 hour';
+  return Math.round(s / 60) + ' min';
+}
+
+function paintThreadExtras() {
+  const peer = S.activePeer;
+  const bar = $('#pinned-bar');
+  if (bar) {
+    const pinned = peer && !S.activeGroup ? threadWith(peer).filter((m) => markHas(m.id, 'pin')) : [];
+    const top = pinned.slice(-1)[0];
+    if (top) {
+      bar.hidden = false;
+      bar.innerHTML = '<span class="pin-ico" aria-hidden="true">\ud83d\udccc</span><span class="pin-text">'
+        + esc((top.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 80)) + '</span><span class="pin-count">' + pinned.length + '</span>';
+    } else { bar.hidden = true; bar.innerHTML = ''; }
+  }
+  const streak = $('#thread-streak');
+  if (streak) {
+    const n = peer && !S.activeGroup ? streakWith(peer) : 0;
+    streak.hidden = n < 2;
+    streak.textContent = n >= 2 ? '\ud83d\udd25 ' + n : '';
+  }
+  const dis = $('#thread-disappear');
+  if (dis) {
+    const s = peer && !S.activeGroup ? disappearSeconds(peer) : 0;
+    dis.hidden = !s;
+    dis.textContent = s ? '\u23f1 ' + disappearLabel(s) : '';
+  }
+}
+
+/* --- edit --- */
+function editBar() {
+  let bar = document.getElementById('edit-bar');
+  if (bar) return bar;
+  bar = document.createElement('div');
+  bar.id = 'edit-bar';
+  bar.className = 'edit-bar';
+  bar.hidden = true;
+  bar.innerHTML = '<span class="edit-label">Editing message</span><button type="button" class="edit-x" id="edit-cancel" aria-label="Cancel edit">&times;</button>';
+  const composer = $('#composer');
+  if (composer && composer.parentNode) composer.parentNode.insertBefore(bar, composer);
+  const x = bar.querySelector('#edit-cancel');
+  if (x) x.addEventListener('click', cancelEdit);
+  return bar;
+}
+function startEdit(mid) {
+  const m = msgById(mid);
+  if (!m || m.sender !== S.me.id || !m.body) return;
+  S.editing = { mid };
+  const input = $('#composer-input');
+  if (!input) return;
+  input.value = m.body;
+  autosize(input);
+  editBar().hidden = false;
+  input.focus();
+}
+function cancelEdit() {
+  S.editing = null;
+  const bar = document.getElementById('edit-bar');
+  if (bar) bar.hidden = true;
+  const input = $('#composer-input');
+  if (input) { input.value = ''; autosize(input); }
+}
+async function saveEdit(body) {
+  const mid = S.editing && S.editing.mid;
+  cancelEdit();
+  if (!mid) return;
+  if (!body) { toast('A message cannot be empty.'); return; }
+  const now = new Date().toISOString();
+  const m = msgById(mid);
+  if (m) { m.body = body; m.edited_at = now; }
+  if (S.activePeer && !S.activeGroup) renderThread();
+  renderChats();
+  const res = await db.from('messages').update({ body, edited_at: now }).eq('id', mid).eq('sender', S.me.id);
+  if (res.error) { console.warn('hush: edit', res.error); toast('Could not edit that message.'); return; }
+}
+
+/* --- delete --- */
+async function deleteMessage(mid) {
+  const m = msgById(mid);
+  if (!m || m.sender !== S.me.id) return;
+  const now = new Date().toISOString();
+  m.deleted_at = now;
+  m.body = null;
+  m.attachment_url = null;
+  if (S.activePeer && !S.activeGroup) renderThread();
+  renderChats();
+  const res = await db.from('messages').update({ deleted_at: now, body: null }).eq('id', mid).eq('sender', S.me.id);
+  if (res.error) { console.warn('hush: delete', res.error); toast('Could not delete that message.'); }
+}
+
+function confirmDelete(mid) {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Delete this message?</p>'
+    + '<p class="sheet-note">It goes away for both of you.</p>'
+    + '<button class="sheet-opt sheet-danger" type="button" data-del-yes="1">Delete</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-del-no="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-del-yes]')) { el.remove(); deleteMessage(mid); return; }
+    if (ev.target === el || ev.target.closest('[data-del-no]')) el.remove();
+  });
+}
+
+/* --- forward --- */
+function openForwardSheet(mid) {
+  const m = msgById(mid);
+  if (!m) return;
+  const friends = friendRows().map((f) => S.profiles.get(otherId(f))).filter(Boolean);
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Forward to</p>'
+    + (friends.length
+      ? friends.map((p) => '<button class="sheet-opt sheet-friend" type="button" data-fwd-to="' + esc(p.id) + '">' + esc(nameOf(p)) + '</button>').join('')
+      : '<p class="empty">No friends yet.</p>')
+    + '<button class="sheet-opt sheet-cancel" type="button" data-fwd-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-fwd-cancel]')) { el.remove(); return; }
+    const b = ev.target.closest('[data-fwd-to]');
+    if (!b) return;
+    const to = b.getAttribute('data-fwd-to');
+    el.remove();
+    forwardMessage(m, to);
+  });
+}
+async function forwardMessage(m, to) {
+  const row = { sender: S.me.id, recipient: to, body: m.body || null, forwarded_from: m.sender };
+  if (m.attachment_url) {
+    row.attachment_url = m.attachment_url;
+    row.attachment_type = m.attachment_type;
+    row.attachment_meta = m.attachment_meta || null;
+  }
+  const res = await db.from('messages').insert(row).select().single();
+  if (res.error) { console.warn('hush: forward', res.error); toast('Could not forward that.'); return; }
+  if (S.messages.every((x) => x.id !== res.data.id)) S.messages.push(res.data);
+  toast('Forwarded');
+  renderChats();
+  if (S.activePeer === to && !S.activeGroup && !$('#thread').hidden) renderThread();
+}
+
+function runMessageAction(kind, mid) {
+  if (kind === 'edit') { startEdit(mid); return; }
+  if (kind === 'delete') { confirmDelete(mid); return; }
+  if (kind === 'forward') { openForwardSheet(mid); return; }
+  if (kind === 'pin') { toggleMark(mid, 'pin'); return; }
+  if (kind === 'star') { toggleMark(mid, 'star'); return; }
+}
+
+/* --- the chat menu in the thread bar --- */
+function openThreadMenu() {
+  const peer = S.activePeer;
+  if (!peer || S.activeGroup) return;
+  const muted = isMuted(peer);
+  const archived = isArchived(peer);
+  const items = [
+    ['chat-search', 'Search in this chat'],
+    ['starred', 'Starred messages'],
+    ['pinned', 'Pinned messages'],
+    ['disappear', 'Disappearing messages'],
+    ['mute', muted ? 'Unmute notifications' : 'Mute for 8 hours'],
+    ['archive', archived ? 'Unarchive chat' : 'Archive chat']
+  ];
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">' + esc(nameOf(S.profiles.get(peer) || {})) + '</p>'
+    + items.map(([k, l]) => '<button class="sheet-opt" type="button" data-tm="' + k + '">' + esc(l) + '</button>').join('')
+    + '<button class="sheet-opt sheet-cancel" type="button" data-tm-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-tm-cancel]')) { el.remove(); return; }
+    const b = ev.target.closest('[data-tm]');
+    if (!b) return;
+    const k = b.getAttribute('data-tm');
+    el.remove();
+    if (k === 'chat-search') { openChatSearch(peer); return; }
+    if (k === 'starred') { openMarkedSheet(peer, 'star', 'Starred messages'); return; }
+    if (k === 'pinned') { openMarkedSheet(peer, 'pin', 'Pinned messages'); return; }
+    if (k === 'disappear') { openDisappearSheet(peer); return; }
+    if (k === 'mute') {
+      const next = muted ? null : new Date(Date.now() + 8 * 3600 * 1000).toISOString();
+      setPref(peer, { muted_until: next }).then(() => toast(next ? 'Muted for 8 hours' : 'Notifications back on'));
+      return;
+    }
+    if (k === 'archive') {
+      const next = archived ? null : new Date().toISOString();
+      setPref(peer, { archived_at: next }).then(() => {
+        toast(next ? 'Archived' : 'Unarchived');
+        if (next) closeThread();
+      });
+    }
+  });
+}
+
+function jumpToMessage(mid) {
+  const node = document.querySelector('#bubble-list [data-mid="' + mid + '"]');
+  if (!node) return;
+  node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  node.classList.add('is-flash');
+  setTimeout(() => node.classList.remove('is-flash'), 1300);
+}
+
+function openMarkedSheet(peer, kind, title) {
+  const rows = threadWith(peer).filter((m) => markHas(m.id, kind));
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">' + esc(title) + '</p>'
+    + (rows.length
+      ? rows.slice().reverse().map((m) => '<button class="sheet-opt marked-row" type="button" data-jump="' + esc(m.id) + '">'
+        + '<span class="marked-body">' + esc((m.body || 'Attachment').replace(/\s+/g, ' ').slice(0, 90)) + '</span>'
+        + '<span class="marked-when">' + esc(fmtClock(m.created_at)) + '</span></button>').join('')
+      : '<p class="empty">Nothing here yet.</p>')
+    + '<button class="sheet-opt sheet-cancel" type="button" data-mark-cancel="1">Close</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    const j = ev.target.closest('[data-jump]');
+    if (j) { el.remove(); jumpToMessage(j.getAttribute('data-jump')); return; }
+    if (ev.target === el || ev.target.closest('[data-mark-cancel]')) el.remove();
+  });
+}
+
+function openDisappearSheet(peer) {
+  const opts = [[0, 'Off'], [3600, '1 hour'], [86400, '24 hours'], [604800, '7 days']];
+  const cur = disappearSeconds(peer);
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Disappearing messages</p>'
+    + '<p class="sheet-note">New messages in this chat go away after the time you pick, for both of you.</p>'
+    + opts.map(([s, l]) => '<button class="sheet-opt' + (s === cur ? ' is-on' : '') + '" type="button" data-dis="' + s + '">' + l + '</button>').join('')
+    + '<button class="sheet-opt sheet-cancel" type="button" data-dis-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-dis-cancel]')) { el.remove(); return; }
+    const b = ev.target.closest('[data-dis]');
+    if (!b) return;
+    const s = Number(b.getAttribute('data-dis')) || 0;
+    el.remove();
+    setPref(peer, { disappear_seconds: s }).then(() => toast(s ? 'New messages will disappear after ' + disappearLabel(s) : 'Disappearing messages off'));
+  });
+}
+
+function openChatSearch(peer) {
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Search this chat</p>'
+    + '<input class="search-input" id="chat-search-input" type="search" placeholder="Search in this chat" autocomplete="off">'
+    + '<div id="chat-search-results" class="chat-search-results"></div>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-cs-cancel="1">Close</button></div>';
+  document.body.appendChild(el);
+  const inp = el.querySelector('#chat-search-input');
+  const box = el.querySelector('#chat-search-results');
+  const run = () => {
+    const q = (inp.value || '').trim().toLowerCase();
+    if (!q) { box.innerHTML = '<p class="empty">Type a word to find it here.</p>'; return; }
+    const hits = threadWith(peer).filter((m) => !m.deleted_at && (m.body || '').toLowerCase().includes(q)).slice(-40).reverse();
+    box.innerHTML = hits.length
+      ? hits.map((m) => '<button class="search-hit" type="button" data-jump="' + esc(m.id) + '">'
+        + '<span class="search-hit-who">' + esc(m.sender === S.me.id ? 'You' : nameOf(S.profiles.get(peer) || {})) + ' \u00b7 ' + esc(fmtClock(m.created_at)) + '</span>'
+        + '<span class="search-hit-body">' + esc((m.body || '').slice(0, 90)) + '</span></button>').join('')
+      : '<p class="empty">Nothing matches that.</p>';
+  };
+  inp.addEventListener('input', run);
+  run();
+  setTimeout(() => inp.focus(), 80);
+  el.addEventListener('click', (ev) => {
+    const j = ev.target.closest('[data-jump]');
+    if (j) { el.remove(); jumpToMessage(j.getAttribute('data-jump')); return; }
+    if (ev.target === el || ev.target.closest('[data-cs-cancel]')) el.remove();
+  });
+}
+
+/* --- message effects: the animation rides on the bubble and travels with it --- */
+const EFFECTS = [['slam', 'Slam'], ['loud', 'Loud'], ['gentle', 'Gentle'], ['confetti', 'Confetti']];
+function openEffectSheet() {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Send with an effect</p>'
+    + EFFECTS.map(([k, l]) => '<button class="sheet-opt' + (S.effect === k ? ' is-on' : '') + '" type="button" data-fx="' + k + '">' + l + '</button>').join('')
+    + '<button class="sheet-opt' + (S.effect ? '' : ' is-on') + '" type="button" data-fx="">None</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-fx-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-fx-cancel]')) { el.remove(); return; }
+    const b = ev.target.closest('[data-fx]');
+    if (!b) return;
+    S.effect = b.getAttribute('data-fx') || null;
+    el.remove();
+    paintEffectBtn();
+    toast(S.effect ? 'The next message goes out with ' + S.effect : 'Effect off');
+  });
+}
+function paintEffectBtn() {
+  const b = $('#send-btn');
+  if (b) b.classList.toggle('has-fx', !!S.effect);
+}
+
+/* --- stickers --- */
+function openStickerSheet() {
+  const el = document.createElement('div');
+  el.className = 'sheet sheet-tall';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Stickers</p>'
+    + '<div class="sticker-grid">'
+    + (S.stickers.length
+      ? S.stickers.map((s) => '<button class="sticker-cell" type="button" data-sticker="' + esc(s.url) + '"><img src="' + esc(s.url) + '" alt=""></button>').join('')
+      : '<p class="empty">No stickers yet. Make one from a photo.</p>')
+    + '</div>'
+    + '<button class="sheet-opt" type="button" data-sticker-new="1">Make a sticker from a photo</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-sticker-cancel="1">Close</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-sticker-cancel]')) { el.remove(); return; }
+    if (ev.target.closest('[data-sticker-new]')) { el.remove(); pickStickerPhoto(); return; }
+    const b = ev.target.closest('[data-sticker]');
+    if (b) { el.remove(); sendSticker(b.getAttribute('data-sticker')); }
+  });
+}
+function pickStickerPhoto() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) makeSticker(f); });
+  inp.click();
+}
+function cropToSquare(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const side = Math.min(img.width, img.height);
+        const size = Math.min(512, side);
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        cv.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        cv.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/png');
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => reject(new Error('bad image'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+async function makeSticker(file) {
+  toast('Making your sticker\u2026');
+  try {
+    const blob = await cropToSquare(file);
+    const path = S.me.id + '/sticker-' + Date.now() + '.png';
+    const url = await uploadMedia(path, blob);
+    const res = await db.from('stickers').insert({ owner: S.me.id, url }).select().single();
+    if (res.error) { console.warn('hush: sticker', res.error); toast('Could not save that sticker.'); return; }
+    S.stickers.unshift(res.data);
+    toast('Sticker saved');
+    openStickerSheet();
+  } catch (err) {
+    console.warn('hush: sticker failed', err);
+    toast('Could not make that sticker.');
+  }
+}
+async function sendSticker(url) {
+  if (!url || !S.me) return;
+  if (S.activeGroup) {
+    const res = await db.from('group_messages').insert({ group_id: S.activeGroup, sender: S.me.id, body: null, attachment_url: url, attachment_type: 'image', attachment_meta: { sticker: true } }).select().single();
+    if (res.error) { toast('Could not send that sticker.'); return; }
+    if (!S.groupMessages.some((m) => m.id === res.data.id)) S.groupMessages.push(res.data);
+    renderThread(); renderChats(); sendFeedback();
+    return;
+  }
+  if (!S.activePeer) return;
+  const dis = disappearSeconds(S.activePeer);
+  const row = { sender: S.me.id, recipient: S.activePeer, body: null, attachment_url: url, attachment_type: 'image', attachment_meta: { sticker: true } };
+  if (dis) row.expires_at = new Date(Date.now() + dis * 1000).toISOString();
+  const res = await db.from('messages').insert(row).select().single();
+  if (res.error) { console.warn('hush: sticker send', res.error); toast('Could not send that sticker.'); return; }
+  if (S.messages.every((x) => x.id !== res.data.id)) S.messages.push(res.data);
+  renderThread(); renderChats(); sendFeedback();
+}
+
+/* --- mood on the profile --- */
+const MOODS = ['\ud83d\ude0c Chill', '\ud83d\udd25 Locked in', '\ud83d\ude34 Low energy', '\ud83c\udfa7 In my head', '\u2728 Good day', '\ud83d\udcac Talkative'];
+function openMoodSheet() {
+  const cur = (S.me && S.me.mood) || '';
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = '<div class="sheet-panel"><p class="sheet-title">Your mood</p>'
+    + MOODS.map((m) => '<button class="sheet-opt' + (m === cur ? ' is-on' : '') + '" type="button" data-mood="' + esc(m) + '">' + esc(m) + '</button>').join('')
+    + '<button class="sheet-opt" type="button" data-mood="">Clear</button>'
+    + '<button class="sheet-opt sheet-cancel" type="button" data-mood-cancel="1">Cancel</button></div>';
+  document.body.appendChild(el);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || ev.target.closest('[data-mood-cancel]')) { el.remove(); return; }
+    const b = ev.target.closest('[data-mood]');
+    if (!b) return;
+    el.remove();
+    setMood(b.getAttribute('data-mood') || '');
+  });
+}
+async function setMood(mood) {
+  if (!S.me) return;
+  const res = await db.from('profiles').update({ mood: mood || null }).eq('id', S.me.id);
+  if (res.error) { console.warn('hush: mood', res.error); toast('Could not save your mood.'); return; }
+  S.me.mood = mood || null;
+  renderProfile();
+  toast(mood ? 'Mood set' : 'Mood cleared');
+}
+
+/* --- wiring: one delegated handler keeps this out of the main wire() --- */
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-thread-menu],[data-mood-open],[data-pinned-open],[data-opt-sticker],[data-archived-toggle]');
+  if (!t) return;
+  ev.preventDefault();
+  if (t.hasAttribute('data-thread-menu')) { openThreadMenu(); return; }
+  if (t.hasAttribute('data-mood-open')) { openMoodSheet(); return; }
+  if (t.hasAttribute('data-pinned-open')) { if (S.activePeer) openMarkedSheet(S.activePeer, 'pin', 'Pinned messages'); return; }
+  if (t.hasAttribute('data-opt-sticker')) { closeSheet(); openStickerSheet(); return; }
+  if (t.hasAttribute('data-archived-toggle')) { S.showArchived = !S.showArchived; renderChats(); }
+});
+
+/* press and hold the send button to pick an effect */
+(function () {
+  const b = document.getElementById('send-btn');
+  if (!b) return;
+  let timer = null;
+  b.addEventListener('pointerdown', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; openEffectSheet(); }, 480);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((e) => b.addEventListener(e, () => { if (timer) { clearTimeout(timer); timer = null; } }));
+})();
+
+/* a disappearing message goes away while the chat is open */
+let liveThreadCount = -1;
+setInterval(() => {
+  if (!S.activePeer || S.activeGroup) return;
+  if ($('#thread').hidden) return;
+  const n = threadWith(S.activePeer).length;
+  if (liveThreadCount !== -1 && n !== liveThreadCount) renderThread();
+  liveThreadCount = n;
+}, 15000);
 
 window.addEventListener('online', function () {
   setOffline(false, 0);

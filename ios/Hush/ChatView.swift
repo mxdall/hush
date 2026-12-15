@@ -672,7 +672,7 @@ struct Bubble: View {
                         }
                     )
                     .gesture(
-                        LongPressGesture(minimumDuration: 0.35, maximumDistance: 14)
+                        LongPressGesture(minimumDuration: 0.55, maximumDistance: 14)
                             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
                             .onChanged { value in
                                 switch value {

@@ -470,6 +470,13 @@ final class API {
         return try decode([GroupCallRow].self, calls)
     }
 
+    /// Every call this account was part of, newest first: the same rows the web
+    /// call list reads, under the table's own participants policy.
+    func calls(me: String, token: String) async throws -> [CallRow] {
+        let data = try await call("rest/v1/calls", "select=*&or=(caller.eq.\(me),callee.eq.\(me))&order=created_at.desc&limit=60", token: token)
+        return try decode([CallRow].self, data)
+    }
+
     func ringingCalls(me: String, token: String) async throws -> [CallRow] {
         let data = try await call("rest/v1/calls", "select=*&callee=eq.\(me)&status=eq.ringing&order=created_at.desc&limit=1", token: token)
         return try decode([CallRow].self, data)

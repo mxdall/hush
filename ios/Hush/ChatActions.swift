@@ -112,6 +112,7 @@ extension Session {
             streaks = next
             streaksToday = today
         }
+        if let rows = try? await API.shared.calls(me: uid, token: t) { calls = rows }
         if let rows = try? await API.shared.stories(token: t) {
             stories = rows
             let mine = rows.filter { $0.owner == uid }.map { $0.id }

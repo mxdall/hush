@@ -52,6 +52,21 @@ struct RootView: View {
             CallView(call: session.callController)
                 .environmentObject(session)
         }
+        .fullScreenCover(item: $session.activeGroupCall) { row in
+            GroupCallView(call: row)
+                .environmentObject(session)
+        }
+        .sheet(item: $session.incomingGroupCall) { row in
+            IncomingGroupCallSheet(
+                title: session.groupNameFor(row.group_id),
+                who: session.profileFor(row.started_by).name,
+                kind: row.kind ?? "audio",
+                onJoin: { Task { await session.joinGroupCall(row) } },
+                onDecline: { Task { await session.declineGroupCall(row) } }
+            )
+            .environmentObject(session)
+            .presentationDetents([.height(360)])
+        }
         .overlay(alignment: .bottom) {
             if session.callOpen, session.callMinimized, session.phase == .signedIn {
                 MiniCallBar(call: session.callController) {

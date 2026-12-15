@@ -169,6 +169,14 @@ struct ChatListView: View {
                     StoriesStrip()
                         .padding(.bottom, 2)
                 }
+                if !session.calls.isEmpty {
+                    NavigationLink {
+                        CallsView()
+                    } label: {
+                        CallsEntryRow()
+                    }
+                    .buttonStyle(.plain)
+                }
                 if archivedCount > 0 {
                     Button {
                         withAnimation(.easeOut(duration: 0.14)) { showArchived.toggle() }

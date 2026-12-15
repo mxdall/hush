@@ -173,6 +173,30 @@ struct GroupChatView: View {
             Spacer(minLength: 0)
 
             Button {
+                Task { await session.startGroupCall(group, video: false) }
+            } label: {
+                Image(systemName: "phone")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+            .accessibilityIdentifier("groupCallAudio")
+
+            Button {
+                Task { await session.startGroupCall(group, video: true) }
+            } label: {
+                Image(systemName: "video")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+            .accessibilityIdentifier("groupCallVideo")
+
+            Button {
                 infoOpen = true
             } label: {
                 Image(systemName: "info.circle")

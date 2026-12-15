@@ -53,6 +53,8 @@ final class Session: ObservableObject {
     @Published var prefs: [String: ChatPref] = [:]
     @Published var stickers: [Sticker] = []
     @Published var streaks: [String: Int] = [:]
+    /// Every call this account was in, newest first, for the call list.
+    @Published var calls: [CallRow] = []
     /// Stories that have not expired yet, oldest first, everyone's.
     @Published var stories: [StoryRow] = []
     /// Story ids this account has already watched, so the ring can go quiet.
@@ -1269,6 +1271,33 @@ final class Session: ObservableObject {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: - call list
+
+    func loadCalls() async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        guard let t = try? await token() else { return }
+        if let rows = try? await API.shared.calls(me: uid, token: t) { calls = rows }
+    }
+
+    /// Which way a call went and whether it was answered, the same reading the
+    /// web list uses: the callee writes 'missed' when it never accepted.
+    func callWasMissed(_ call: CallRow) -> Bool {
+        call.status == "missed" || call.status == "declined"
+    }
+
+    func callWasOutgoing(_ call: CallRow) -> Bool {
+        call.caller == me?.id
+    }
+
+    func callPeerId(_ call: CallRow) -> String {
+        callWasOutgoing(call) ? (call.callee ?? "") : (call.caller ?? "")
+    }
+
+    func callBack(_ peerId: String, video: Bool) async {
+        guard !peerId.isEmpty else { return }
+        await startCall(peer: Friend(id: peerId, profile: profileFor(peerId)), video: video)
     }
 
     // MARK: - group calls

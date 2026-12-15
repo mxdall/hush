@@ -227,6 +227,21 @@ final class API {
         return m
     }
 
+    // MARK: - calls
+
+    func insertCall(id: String, caller: String, callee: String, kind: String, token: String) async throws {
+        _ = try await post("rest/v1/calls", ["id": id, "caller": caller, "callee": callee, "kind": kind, "status": "ringing"], token: token, prefer: "return=minimal")
+    }
+
+    func updateCall(id: String, status: String, token: String) async throws {
+        _ = try await patch("rest/v1/calls", "id=eq.\(id)", ["status": status], token: token, prefer: "return=minimal")
+    }
+
+    func ringingCalls(me: String, token: String) async throws -> [CallRow] {
+        let data = try await call("rest/v1/calls", "select=*&callee=eq.\(me)&status=eq.ringing&order=created_at.desc&limit=1", token: token)
+        return try decode([CallRow].self, data)
+    }
+
     // MARK: - groups
 
     struct GroupRow: Codable {

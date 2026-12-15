@@ -39,6 +39,9 @@ final class Session: ObservableObject {
     @Published var groups: [Group] = []
     @Published var groupMembers: [String: [String]] = [:]
     @Published var groupMessages: [GroupMessage] = []
+    @Published var callController = CallController()
+    @Published var callOpen = false
+    @Published var incomingCall: CallRow?
 
     private var extraProfiles: [String: Profile] = [:]
 
@@ -51,6 +54,7 @@ final class Session: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
     private var typingSentAt = Date(timeIntervalSince1970: 0)
+    private var currentCallId: String?
 
     /// Screenshot harness: launches with sample data so the UI can be captured
     /// without a network round trip.
@@ -329,6 +333,15 @@ final class Session: ObservableObject {
 
             friends = rows
             lastByPeer = last
+
+            if incomingCall == nil, !callOpen {
+                let ringing = try await API.shared.ringingCalls(me: uid, token: t)
+                if let row = ringing.first,
+                   let created = HushDate.parse(row.created_at),
+                   Date().timeIntervalSince(created) < 60 {
+                    incomingCall = row
+                }
+            }
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -785,6 +798,82 @@ final class Session: ObservableObject {
             }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - calls
+
+    func startCall(peer: Friend, video: Bool) async {
+        guard let uid = me?.id else { return }
+        do {
+            let t = try await token()
+            let id = UUID().uuidString.lowercased()
+            currentCallId = id
+            let kind = video ? "video" : "audio"
+            try? await API.shared.insertCall(id: id, caller: uid, callee: peer.id, kind: kind, token: t)
+            callController.onStatus = { [weak self] status in
+                Task { @MainActor in await self?.markCurrentCall(status) }
+            }
+            callController.onFinish = { [weak self] in
+                self?.callOpen = false
+            }
+            callOpen = true
+            callController.start(
+                callId: id,
+                token: t,
+                me: uid,
+                peer: peer.id,
+                kind: kind,
+                peerName: peer.profile.name,
+                peerEmoji: peer.profile.emoji
+            )
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func acceptIncomingCall() async {
+        guard let row = incomingCall, let uid = me?.id else { return }
+        let peerId = row.caller ?? ""
+        let profile = profileFor(peerId)
+        do {
+            let t = try await token()
+            try? await API.shared.updateCall(id: row.id, status: "accepted", token: t)
+            currentCallId = row.id
+            callController.onStatus = { [weak self] status in
+                Task { @MainActor in await self?.markCurrentCall(status) }
+            }
+            callController.onFinish = { [weak self] in
+                self?.callOpen = false
+            }
+            incomingCall = nil
+            callOpen = true
+            callController.answer(
+                callId: row.id,
+                token: t,
+                me: uid,
+                peer: peerId,
+                kind: row.kind ?? "audio",
+                peerName: profile.name,
+                peerEmoji: profile.emoji
+            )
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func declineIncomingCall() async {
+        guard let row = incomingCall else { return }
+        incomingCall = nil
+        if let t = try? await token() {
+            try? await API.shared.updateCall(id: row.id, status: "declined", token: t)
+        }
+    }
+
+    func markCurrentCall(_ status: String) async {
+        guard let id = currentCallId else { return }
+        if let t = try? await token() {
+            try? await API.shared.updateCall(id: id, status: status, token: t)
         }
     }
 

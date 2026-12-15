@@ -2558,7 +2558,35 @@ function stopRing() {
   if (navigator.vibrate) { try { navigator.vibrate(0); } catch {} }
 }
 
-const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, chReady: false, pc: null, local: null, remoteDesc: false, iceQ: [], live: false, connected: false, remoteCands: 0, makingOffer: false, path: null, reconnect: null };
+const Call = { id: null, accepted: false, relayOnly: false, cands: null, timer: null, role: null, kind: 'audio', peer: null, ch: null, chReady: false, pc: null, local: null, remoteDesc: false, iceQ: [], live: false, connected: false, remoteCands: 0, makingOffer: false, path: null, reconnect: null, answeredAt: 0, pendingAnswer: null };
+
+/* One place decides what a peer's "end" means.
+
+   A callee that answers and then immediately broadcasts end is tearing down its
+   own ringing screen, not hanging up - a phone answering through its own UI did
+   exactly that, and the caller obeyed it and dropped the call before a single
+   packet went through. So an end that lands within a few seconds of the answer,
+   while the connection is still being built, is logged and ignored: ICE decides
+   from there, and either the connection completes or the twelve second timeout
+   and a failed state end the call properly. Every end is logged with who sent
+   it and how long after the answer, so the next real test says which side
+   closed the call. */
+function onPeerEnd(payload) {
+  const from = (payload && payload.from) || '?';
+  const since = Call.answeredAt ? Date.now() - Call.answeredAt : null;
+  const connecting = !!(Call.pc && Call.pc.connectionState !== 'connected');
+  console.log('hush call: peer end from', from, 'why', (payload && payload.why) || '?', 'ms after answer', since);
+  if (payload && payload.why === 'failed' && !Call.answeredAt) {
+    toast('Their microphone is not available.');
+    endCall(false, 'failed');
+    return;
+  }
+  if (Call.role === 'caller' && connecting && since !== null && since < 8000) {
+    console.log('hush call: ignored an end sent right after the answer, letting ICE finish');
+    return;
+  }
+  endCall(false, 'ended');
+}
 
 function ensureCallButtons() {
   const bar = document.querySelector('.thread-actions') || document.querySelector('#thread header');
@@ -2856,13 +2884,14 @@ function joinCallChannel(id) {
   ch.on('broadcast', { event: 'accept' }, () => { if (Call.role === 'caller') sendOffer(); });
   ch.on('broadcast', { event: 'offer' }, ({ payload }) => {
     /* a live connection means this is a renegotiation (a camera switched on),
-       and either side can start it — not only the person who was called */
-    if (Call.pc) handleOffer(payload);
-    else if (Call.role === 'callee') handleOffer(payload);
+       and either side can start it — not only the person who was called. With
+       no connection and no offer of our own in flight, an offer is also a way
+       for the other side to say it has answered, so it is answered too. */
+    if (Call.pc || !Call.makingOffer) handleOffer(payload);
   });
   ch.on('broadcast', { event: 'answer' }, ({ payload }) => handleAnswer(payload));
   ch.on('broadcast', { event: 'ice' }, ({ payload }) => handleIce(payload));
-  ch.on('broadcast', { event: 'end' }, () => endCall(false, 'ended'));
+  ch.on('broadcast', { event: 'end' }, ({ payload }) => onPeerEnd(payload));
   Call.ch = ch;
   Call.chReady = false;
   ch.subscribe((status, err) => {
@@ -3068,6 +3097,7 @@ async function sendOffer() {
     await Call.pc.setLocalDescription(offer);
     sendCall('offer', { type: offer.type, sdp: offer.sdp });
     setCallState('Connecting…');
+    if (Call.pendingAnswer) { const held = Call.pendingAnswer; Call.pendingAnswer = null; handleAnswer(held); }
   } catch (err) {
     console.log('hush offer failed', err && err.message);
     setCallState('Could not connect');
@@ -3112,6 +3142,7 @@ async function handleOffer(payload) {
   Call.remoteDesc = true;
   while (Call.iceQ.length) { try { await Call.pc.addIceCandidate(Call.iceQ.shift()); } catch {} }
   Call.accepted = true;
+  Call.answeredAt = Date.now();
   const answer = await Call.pc.createAnswer();
   await Call.pc.setLocalDescription(answer);
   sendCall('answer', { type: answer.type, sdp: answer.sdp });
@@ -3119,7 +3150,16 @@ async function handleOffer(payload) {
 }
 
 async function handleAnswer(payload) {
-  if (!Call.pc || !payload || !payload.sdp) return;
+  if (!payload || !payload.sdp) return;
+  Call.answeredAt = Date.now();
+  /* the answer can land before the caller has built its connection - the accept
+     broadcast and the offer are two round trips. Dropping it there left a call
+     that could never connect, so it is held until the connection exists. */
+  if (!Call.pc) {
+    Call.pendingAnswer = payload;
+    console.log('hush call: answer arrived before the offer went out, holding it');
+    return;
+  }
   try {
     await Call.pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
     Call.accepted = true;
@@ -3250,7 +3290,8 @@ function toggleCam() {
 function endCall(notify, status) {
   stopRing();
   const missed = Call.role === 'callee' && !Call.accepted;
-  try { if (notify && Call.ch) Call.ch.send({ type: 'broadcast', event: 'end', payload: {} }); } catch {}
+  console.log('hush endCall', status, notify ? 'telling the other side' : 'silent');
+  try { if (notify && Call.ch) Call.ch.send({ type: 'broadcast', event: 'end', payload: { from: S.me && S.me.id, why: status } }); } catch {}
   if (Call.id && S.me) {
     const finalStatus = status === 'failed' ? 'failed' : missed ? 'missed' : (status || 'ended');
     db.from('calls').update({ status: finalStatus }).eq('id', Call.id).then(() => {}).catch(() => {});
@@ -3265,7 +3306,7 @@ function endCall(notify, status) {
   setCallIce('');
   const l = document.getElementById('call-local'); if (l) l.srcObject = null;
   clearTimeout(Call.timer); Call.timer = null; clearTimeout(Call.reconnect); Call.reconnect = null;
-  Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.chReady = false; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false; Call.remoteCands = 0; Call.makingOffer = false; Call.offerRetry = false; Call.path = null;
+  Call.cands = null; Call.relayOnly = false; Call.id = null; Call.ch = null; Call.chReady = false; Call.pc = null; Call.local = null; Call.remoteDesc = false; Call.iceQ = []; Call.live = false; Call.role = null; Call.accepted = false; Call.remoteCands = 0; Call.makingOffer = false; Call.offerRetry = false; Call.path = null; Call.answeredAt = 0; Call.pendingAnswer = null;
   setCallAudioSession(false);
 }
 
@@ -3275,6 +3316,17 @@ function watchIncomingCalls() {
       const c = p.new;
       if (!c || c.callee !== S.me.id || c.status !== 'ringing') return;
       showIncoming(c);
+    })
+    /* The caller starts negotiating on the callee's 'accept' broadcast. If that
+       broadcast is missed the call rings into nothing, so the row the callee
+       marks 'accepted' is a second trigger: whichever arrives first starts the
+       offer and the guard makes the other a no-op. A row that says declined or
+       missed is honoured only before we ever got a connection. */
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, (p) => {
+      const c = p.new;
+      if (!c || !Call.live || Call.id !== c.id || Call.role !== 'caller') return;
+      if (c.status === 'accepted' && !Call.pc) sendOffer();
+      else if ((c.status === 'declined' || c.status === 'missed') && !Call.connected) endCall(false, c.status);
     })
     .subscribe();
 }

@@ -189,6 +189,28 @@ struct ChatView: View {
             Spacer(minLength: 0)
 
             Button {
+                Task { await session.startCall(peer: peer, video: false) }
+            } label: {
+                Image(systemName: "phone")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+
+            Button {
+                Task { await session.startCall(peer: peer, video: true) }
+            } label: {
+                Image(systemName: "video")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(HushTheme.panel))
+                    .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            }
+
+            Button {
                 bgPicker = true
             } label: {
                 Image(systemName: "paintpalette")

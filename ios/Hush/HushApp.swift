@@ -36,6 +36,26 @@ struct RootView: View {
             }
         }
         .task { await session.boot() }
+        .fullScreenCover(isPresented: $session.callOpen) {
+            CallView(call: session.callController)
+                .environmentObject(session)
+        }
+        .sheet(item: $session.incomingCall) { row in
+            IncomingCallSheet(
+                call: session.callController,
+                onAccept: { Task { await session.acceptIncomingCall() } },
+                onDecline: { Task { await session.declineIncomingCall() } }
+            )
+            .environmentObject(session)
+            .presentationDetents([.height(360)])
+        }
+        .onChange(of: session.incomingCall?.id) { _ in
+            if let row = session.incomingCall {
+                session.callController.kind = row.kind ?? "audio"
+                session.callController.peerName = session.profileFor(row.caller).name
+                session.callController.peerEmoji = session.profileFor(row.caller).emoji
+            }
+        }
     }
 }
 

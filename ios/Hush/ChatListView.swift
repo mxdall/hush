@@ -222,7 +222,8 @@ struct ChatListView: View {
                                 status: session.statusOf(friend.id),
                                 role: friend.profile.role,
                                 muted: session.isMuted(friend.id),
-                                streak: session.streak(with: friend.id)
+                                streak: session.streak(with: friend.id),
+                                streakCounted: session.streakCountedToday(with: friend.id)
                             )
                         }
                         .buttonStyle(.plain)
@@ -340,6 +341,7 @@ struct FriendRow: View {
     var role: String? = nil
     var muted: Bool = false
     var streak: Int = 0
+    var streakCounted: Bool = false
 
     var body: some View {
         HStack(spacing: 13) {
@@ -368,7 +370,7 @@ struct FriendRow: View {
                     if streak >= 2 {
                         Text("\u{1F525} " + String(streak))
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(HushTheme.accent)
+                            .foregroundColor(streakCounted ? HushTheme.accent : HushTheme.muted2)
                     }
                     if muted {
                         Image(systemName: "bell.slash.fill")

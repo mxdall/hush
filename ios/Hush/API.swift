@@ -95,6 +95,12 @@ final class API {
         return try await call(path, "", method: "POST", token: token, body: data, prefer: prefer)
     }
 
+    /// For inserts of several rows at once, such as inviting a whole group.
+    private func postMany(_ path: String, _ rows: [[String: Any]], token: String? = nil, prefer: String? = nil) async throws -> Data {
+        let data = try JSONSerialization.data(withJSONObject: rows)
+        return try await call(path, "", method: "POST", token: token, body: data, prefer: prefer)
+    }
+
     // MARK: - auth
 
     func signIn(username: String, password: String) async throws -> AuthResponse {
@@ -228,7 +234,7 @@ final class API {
     }
 
     func streaks(token: String) async throws -> [StreakRow] {
-        let data = try await call("rest/v1/chat_streaks", "select=user_a,user_b,count", token: token)
+        let data = try await call("rest/v1/chat_streaks", "select=user_a,user_b,count,counted_today", token: token)
         return try decode([StreakRow].self, data)
     }
 
@@ -335,6 +341,45 @@ final class API {
 
     func updateCall(id: String, status: String, token: String) async throws {
         _ = try await patch("rest/v1/calls", "id=eq.\(id)", ["status": status], token: token, prefer: "return=minimal")
+    }
+
+    // MARK: - group calls
+
+    func insertGroupCall(groupId: String, startedBy: String, kind: String, token: String) async throws -> GroupCallRow? {
+        let payload: [String: Any] = ["group_id": groupId, "started_by": startedBy, "kind": kind, "status": "ringing"]
+        let data = try await post("rest/v1/group_calls", payload, token: token, prefer: "return=representation")
+        return try? decode([GroupCallRow].self, data).first
+    }
+
+    func inviteToGroupCall(callId: String, members: [String], token: String) async throws {
+        guard !members.isEmpty else { return }
+        let rows: [[String: Any]] = members.map { ["call_id": callId, "user_id": $0, "status": "invited"] }
+        _ = try await postMany("rest/v1/group_call_members", rows, token: token, prefer: "return=minimal")
+    }
+
+    func groupCallMembers(callId: String, token: String) async throws -> [GroupCallMemberRow] {
+        let data = try await call("rest/v1/group_call_members", "select=*&call_id=eq.\(callId)", token: token)
+        return try decode([GroupCallMemberRow].self, data)
+    }
+
+    func setGroupCallMember(callId: String, userId: String, status: String, token: String) async throws {
+        let payload: [String: Any] = ["status": status, "joined_at": status == "joined" ? ISO8601DateFormatter().string(from: Date()) : NSNull()]
+        _ = try await patch("rest/v1/group_call_members", "call_id=eq.\(callId)&user_id=eq.\(userId)", payload, token: token, prefer: "return=minimal")
+    }
+
+    func setGroupCallStatus(callId: String, status: String, token: String) async throws {
+        var payload: [String: Any] = ["status": status]
+        if status == "ended" { payload["ended_at"] = ISO8601DateFormatter().string(from: Date()) }
+        _ = try await patch("rest/v1/group_calls", "id=eq.\(callId)", payload, token: token, prefer: "return=minimal")
+    }
+
+    func ringingGroupCalls(me: String, token: String) async throws -> [GroupCallRow] {
+        let data = try await call("rest/v1/group_call_members", "select=call_id&user_id=eq.\(me)&status=eq.invited", token: token)
+        let ids = (try? decode([GroupCallMemberRow].self, data))?.map { $0.call_id } ?? []
+        guard !ids.isEmpty else { return [] }
+        let list = ids.joined(separator: ",")
+        let calls = try await call("rest/v1/group_calls", "select=*&id=in.(\(list))&status=eq.ringing", token: token)
+        return try decode([GroupCallRow].self, calls)
     }
 
     func ringingCalls(me: String, token: String) async throws -> [CallRow] {

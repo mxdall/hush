@@ -100,8 +100,14 @@ extension Session {
         }
         if let rows = try? await API.shared.streaks(token: t) {
             var next: [String: Int] = [:]
-            rows.forEach { next[$0.user_a == uid ? $0.user_b : $0.user_a] = $0.count }
+            var today: [String: Bool] = [:]
+            rows.forEach { row in
+                let peer = row.user_a == uid ? row.user_b : row.user_a
+                next[peer] = row.count
+                today[peer] = row.counted_today ?? false
+            }
             streaks = next
+            streaksToday = today
         }
     }
 
@@ -211,6 +217,12 @@ extension Session {
 
     // MARK: - streaks
 
+    /// True when both people have written today, so the flame is lit rather
+    /// than greyed. A grey flame still means the streak is alive.
+    func streakCountedToday(with peer: String) -> Bool {
+        streaksToday[peer] ?? false
+    }
+
     /// Days in a row where both people wrote, read from the chat_streaks view
     /// so the iPhone shows the same number the web and Android show.
     func streak(with peer: String) -> Int {
@@ -315,8 +327,57 @@ struct StickerSheet: View {
 }
 
 
+/// A press that answers back: the small scale every button in the app uses, so
+/// tapping feels the same everywhere instead of dead.
+struct PressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 /// Someone else's profile, opened by tapping their name or picture anywhere in
 /// the app. Read only: it shows what they chose to show and nothing they hid.
+/// The banner across the top of a profile: an uploaded image if they set one,
+/// otherwise one of the six presets, using the same colours the web uses.
+struct ProfileBanner: View {
+    let profile: Profile
+    var height: CGFloat = 120
+
+    private var preset: [Color] {
+        switch profile.banner_style ?? "aurora" {
+        case "sunset": return [Color(hex: 0xFF7A59), Color(hex: 0xFFB86B), Color(hex: 0xC04F8A)]
+        case "ocean": return [Color(hex: 0x0B3B63), Color(hex: 0x1F7FA8), Color(hex: 0x46D3C2)]
+        case "forest": return [Color(hex: 0x1D4D33), Color(hex: 0x2F8F5B), Color(hex: 0xA8D36B)]
+        case "candy": return [Color(hex: 0xFF5FA2), Color(hex: 0xC86BFF), Color(hex: 0x6B9BFF)]
+        case "mono": return [Color(hex: 0x2A2A33), Color(hex: 0x4A4A58), Color(hex: 0x1A1A20)]
+        default: return [Color(hex: 0x5B3FA8), Color(hex: 0x2B7BD6), Color(hex: 0x31C7A8)]
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let raw = profile.banner_url, !raw.isEmpty, let url = URL(string: raw) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        LinearGradient(colors: preset, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
+            } else {
+                LinearGradient(colors: preset, startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+}
+
 struct PeerProfileSheet: View {
     let profile: Profile
     let status: String
@@ -332,8 +393,11 @@ struct PeerProfileSheet: View {
             HushTheme.bg.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 0) {
+                    ProfileBanner(profile: profile, height: 132)
+
                     AvatarView(profile: profile, size: 96, status: status)
-                        .padding(.top, 22)
+                        .overlay(Circle().stroke(HushTheme.bg, lineWidth: 3))
+                        .padding(.top, -34)
 
                     HStack(spacing: 8) {
                         Text(profile.name)

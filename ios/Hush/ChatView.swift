@@ -162,6 +162,7 @@ struct ChatView: View {
                                 onSwipeReply: { session.replyTo = message },
                                 pending: session.pendingIds.contains(message.id)
                             )
+                            .modifier(BubbleEffect(effect: message.attachment_meta?.effect, id: message.id))
                             .padding(.top, gap ? 9 : 0)
                             .contextMenu { bubbleMenu(message) }
                             .id(message.id)
@@ -229,6 +230,13 @@ struct ChatView: View {
                     .foregroundColor(HushTheme.text)
                     .lineLimit(1)
                 HStack(spacing: 4) {
+                    if session.streak(with: peer.id) >= 2 {
+                        Text("\u{1F525} " + String(session.streak(with: peer.id)))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(session.streakCountedToday(with: peer.id) ? HushTheme.accent : HushTheme.muted2)
+                        Text("·")
+                            .foregroundColor(HushTheme.muted2)
+                    }
                     Text(peer.profile.handle)
                         .foregroundColor(HushTheme.muted2)
                     Text("·")
@@ -482,6 +490,7 @@ struct ChatView: View {
                     .background(Circle().fill(HushTheme.glass))
                     .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
             }
+            .buttonStyle(PressableStyle())
             .accessibilityIdentifier("attachButton")
 
             Button {
@@ -502,6 +511,9 @@ struct ChatView: View {
             TextField("Message", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
+                .onChange(of: draft) { value in
+                    if !value.isEmpty { session.setTyping(to: peer.id) }
+                }
                 .font(.system(size: 16))
                 .foregroundColor(HushTheme.text)
                 .padding(.horizontal, 15)
@@ -524,6 +536,7 @@ struct ChatView: View {
                     .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
                     .shadow(color: HushTheme.accent.opacity(0.35), radius: 14, x: 0, y: 6)
             }
+            .buttonStyle(PressableStyle(scale: 0.94))
             .disabled(!canSend)
             .opacity(canSend ? 1 : 0.4)
         }
@@ -613,6 +626,7 @@ struct ChatView: View {
                 Button("Loud") { session.effect = "loud" }
                 Button("Gentle") { session.effect = "gentle" }
                 Button("Confetti") { session.effect = "confetti" }
+                Button("Invisible") { session.effect = "invisible" }
             }
             Button(session.isMuted(peer.id) ? "Unmute" : "Mute for 8 hours") {
                 let next: Any = session.isMuted(peer.id) ? NSNull() : ISO8601DateFormatter().string(from: Date().addingTimeInterval(8 * 3600))
@@ -801,8 +815,6 @@ struct ChatView: View {
     }
 
     private var peerStatusLine: String {
-        let n = session.streak(with: peer.id)
-        if n >= 2 { return "\u{1F525} " + String(n) + " · " + session.statusLabel(peer.id) }
         let label = session.statusLabel(peer.id)
         if session.statusOf(peer.id) == "online" { return label }
         let seen = session.lastSeenLine(peer.id)
@@ -851,6 +863,76 @@ struct BubbleFrameKey: PreferenceKey {
 
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// The effect the sender chose, played on the bubble itself when it arrives.
+/// It rides on attachment_meta.effect, so the same row draws the same effect on
+/// every platform. Invisible ink arrives blurred and clears when tapped.
+struct BubbleEffect: ViewModifier {
+    let effect: String?
+    let id: String
+    @State private var arrived = false
+    @State private var revealed = false
+
+    private var scale: CGFloat {
+        guard !arrived else { return 1 }
+        switch effect {
+        case "slam": return 0.62
+        case "loud": return 0.82
+        case "confetti": return 0.72
+        default: return 0.985
+        }
+    }
+
+    private var rotation: Double {
+        guard !arrived else { return 0 }
+        return effect == "loud" ? -2 : 0
+    }
+
+    private var fade: Double {
+        guard !arrived else { return 1 }
+        switch effect {
+        case "gentle", "slam": return 0.2
+        case nil: return 0
+        default: return 1
+        }
+    }
+
+    private var offsetY: CGFloat {
+        guard !arrived else { return 0 }
+        switch effect {
+        case "gentle": return 10
+        case nil: return 6
+        default: return 0
+        }
+    }
+
+    private var animation: Animation {
+        switch effect {
+        case "slam": return .spring(response: 0.32, dampingFraction: 0.55)
+        case "loud": return .easeInOut(duration: 0.6)
+        case "gentle": return .easeOut(duration: 1.0)
+        case "confetti": return .easeOut(duration: 0.7)
+        default: return .easeOut(duration: 0.22)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(rotation))
+            .opacity(fade)
+            .offset(y: offsetY)
+            .blur(radius: effect == "invisible" && !revealed ? 7 : 0)
+            .onTapGesture {
+                guard effect == "invisible", !revealed else { return }
+                withAnimation(.easeOut(duration: 0.18)) { revealed = true }
+            }
+            .onAppear {
+                guard effect != "invisible" else { return }
+                withAnimation(animation) { arrived = true }
+            }
     }
 }
 
@@ -1048,6 +1130,25 @@ struct Bubble: View {
                 }
                 .frame(width: 230, height: 230)
                 .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            } else if message.attachment_type == "video" {
+                Link(destination: url) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(HushTheme.accentDeep)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(HushTheme.accentButton))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Video")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(HushTheme.text)
+                            Text("Tap to play")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(HushTheme.muted)
+                        }
+                    }
+                    .padding(6)
+                }
             } else if message.attachment_type == "file" {
                 Link(destination: url) {
                     HStack(spacing: 9) {

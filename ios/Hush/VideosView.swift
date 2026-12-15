@@ -180,6 +180,46 @@ struct VideosView: View {
         .presentationDetents([.medium])
     }
 
+    /// Send the video straight to a friend as a message, the same way the web
+    /// share button does: the video arrives as an attachment in their thread.
+    private var shareSheet: some View {
+        NavigationStack {
+            List(session.friends) { friend in
+                Button {
+                    guard !sharing else { return }
+                    sharing = true
+                    Task { @MainActor in
+                        await session.shareVideo(current, to: friend.id)
+                        sharing = false
+                        shareOpen = false
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        AvatarView(profile: friend.profile, size: 34)
+                        Text(friend.profile.name)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(HushTheme.text)
+                        Spacer()
+                        if sharing {
+                            ProgressView()
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear)
+            }
+            .scrollContentBackground(.hidden)
+            .background(HushTheme.bg)
+            .navigationTitle("Send to")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { shareOpen = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
     private func tile(_ item: VideoItem) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -231,6 +271,8 @@ struct VideoPlayerSheet: View {
     let onChange: (VideoItem) -> Void
 
     @State private var player: AVPlayer?
+    @State private var shareOpen = false
+    @State private var sharing = false
     @State private var current: VideoItem
 
     init(item: VideoItem, onChange: @escaping (VideoItem) -> Void) {
@@ -283,11 +325,23 @@ struct VideoPlayerSheet: View {
                                 .foregroundColor(current.saved ? HushTheme.accent : .white)
                         }
 
+                        Button {
+                            shareOpen = true
+                        } label: {
+                            Label("Share", systemImage: "paperplane")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                        .accessibilityIdentifier("shareVideo")
+
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 24)
                 }
+            }
+            .sheet(isPresented: $shareOpen) {
+                shareSheet
             }
             .navigationTitle(current.caption ?? "")
             .navigationBarTitleDisplayMode(.inline)

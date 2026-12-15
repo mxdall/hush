@@ -30,6 +30,7 @@ final class Session: ObservableObject {
     @Published var replyTo: Message?
     @Published var presence: [String: Presence] = [:]
     @Published var peerTyping = false
+    private var lastTypingPing: Date? = nil
     @Published var myStatus = "online"
     @Published var showLastSeen = true
     @Published var appTheme = UserDefaults.standard.string(forKey: "hush.theme") ?? "midnight"
@@ -52,10 +53,13 @@ final class Session: ObservableObject {
     @Published var prefs: [String: ChatPref] = [:]
     @Published var stickers: [Sticker] = []
     @Published var streaks: [String: Int] = [:]
+    @Published var streaksToday: [String: Bool] = [:]
     @Published var effect: String?
     /// Ids of messages waiting for a connection.
     @Published var pendingIds: Set<String> = []
     @Published var incomingCall: CallRow?
+    @Published var incomingGroupCall: GroupCallRow?
+    @Published var activeGroupCall: GroupCallRow?
     /// The call we last posted a notification for, so a five second poll does
     /// not put the same ringing call on the lock screen over and over.
     private var notifiedCallId: String? = nil
@@ -635,6 +639,7 @@ final class Session: ObservableObject {
             friends = rows
             lastByPeer = last
 
+            await checkGroupCalls(uid: uid, token: t)
             if incomingCall == nil, !callOpen {
                 let ringing = try await API.shared.ringingCalls(me: uid, token: t)
                 if let row = ringing.first,
@@ -1207,6 +1212,79 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: - group calls
+
+    /// Starts a group call: one row for the call, one row per member so every
+    /// phone knows it was invited, and the caller marked joined.
+    func startGroupCall(_ group: Group, video: Bool) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            guard let call = try await API.shared.insertGroupCall(groupId: group.id, startedBy: uid, kind: video ? "video" : "audio", token: t) else { return }
+            let invited = (groupMembers[group.id] ?? []).filter { $0 != uid }
+            try? await API.shared.inviteToGroupCall(callId: call.id, members: invited, token: t)
+            try? await API.shared.setGroupCallMember(callId: call.id, userId: uid, status: "joined", token: t)
+            activeGroupCall = call
+        } catch {
+            self.error = "Could not start that group call."
+        }
+    }
+
+    func joinGroupCall(_ call: GroupCallRow) async {
+        guard let uid = me?.id else { return }
+        if let t = try? await token() {
+            try? await API.shared.setGroupCallMember(callId: call.id, userId: uid, status: "joined", token: t)
+        }
+        incomingGroupCall = nil
+        activeGroupCall = call
+        _ = uid
+    }
+
+    func declineGroupCall(_ call: GroupCallRow) async {
+        guard let uid = me?.id else { return }
+        incomingGroupCall = nil
+        if let t = try? await token() {
+            try? await API.shared.setGroupCallMember(callId: call.id, userId: uid, status: "declined", token: t)
+        }
+    }
+
+    func leaveGroupCall() async {
+        guard let uid = me?.id, let call = activeGroupCall else { return }
+        activeGroupCall = nil
+        if let t = try? await token() {
+            try? await API.shared.setGroupCallMember(callId: call.id, userId: uid, status: "left", token: t)
+        }
+    }
+
+    /// The iPhone could show the other person typing but never told them it was
+    /// typing, so a phone user looked silent while writing. Throttled to one
+    /// write every three seconds, which is what the web does.
+    func setTyping(to peer: String) {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        let now = Date()
+        if let last = lastTypingPing, now.timeIntervalSince(last) < 3 { return }
+        lastTypingPing = now
+        Task { @MainActor in
+            guard let t = try? await token() else { return }
+            try? await API.shared.pingTyping(userId: uid, peerId: peer, token: t)
+        }
+    }
+
+    private func checkGroupCalls(uid: String, token t: String) async {
+        guard incomingGroupCall == nil, activeGroupCall == nil, !callOpen else { return }
+        if let call = try? await API.shared.ringingGroupCalls(me: uid, token: t).first {
+            incomingGroupCall = call
+            if UIApplication.shared.applicationState != .active {
+                let name = groupNameFor(call.group_id)
+                Notifier.shared.post(title: "\(name) group call", body: "Tap to join")
+            }
+        }
+    }
+
+    func groupNameFor(_ id: String) -> String {
+        groups.first(where: { $0.id == id })?.name ?? "Group"
+    }
+
     func acceptIncomingCall() async {
         Ringback.shared.stop()
         guard let row = incomingCall, let uid = me?.id else { return }
@@ -1454,6 +1532,33 @@ final class Session: ObservableObject {
             self.error = error.localizedDescription
         }
         return next
+    }
+
+    /// Sends a video from the feed straight into someone's thread, the same row
+    /// the web writes: attachment_type video with the shared id in the meta, plus
+    /// a row in video_shares so the share count matches on every platform.
+    func shareVideo(_ item: VideoItem, to peer: String) async {
+        guard let uid = me?.id, !Session.demoMode else { return }
+        do {
+            let t = try await token()
+            let from = profileFor(item.owner).handle
+            let sent = try await API.shared.sendAttachment(
+                me: uid,
+                peer: peer,
+                url: item.url,
+                type: "video",
+                caption: item.caption,
+                meta: ["shared_video": item.id, "from": from],
+                replyTo: nil,
+                token: t
+            )
+            if openPeer == peer, !chatMessages.contains(where: { $0.id == sent.id }) {
+                chatMessages.append(sent)
+            }
+            try? await API.shared.addVideoPair(table: "video_shares", videoId: item.id, userId: uid, token: t)
+        } catch {
+            self.error = "Could not send that video."
+        }
     }
 
     func toggleVideoSave(_ item: VideoItem) async -> VideoItem {

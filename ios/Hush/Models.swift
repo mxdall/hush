@@ -92,11 +92,31 @@ struct MessageMark: Codable, Hashable {
     var kind: String
 }
 
+/// A group call: one row per call, plus one row per invited person, so joining,
+/// leaving and a late joiner all have somewhere to live.
+struct GroupCallRow: Codable, Identifiable, Hashable {
+    let id: String
+    let group_id: String
+    var started_by: String? = nil
+    var kind: String? = nil
+    var status: String? = nil
+    var created_at: String? = nil
+}
+
+struct GroupCallMemberRow: Codable, Hashable {
+    let call_id: String
+    let user_id: String
+    var status: String? = nil
+    var joined_at: String? = nil
+}
+
 /// One row of the chat_streaks view: days in a row where both people wrote.
 struct StreakRow: Codable, Hashable {
     let user_a: String
     let user_b: String
     let count: Int
+    /// True when both people have already written today, so the flame is lit.
+    var counted_today: Bool? = nil
 }
 
 struct Sticker: Codable, Identifiable, Hashable {

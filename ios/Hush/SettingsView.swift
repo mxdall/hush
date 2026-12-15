@@ -9,6 +9,8 @@ struct SettingsSheet: View {
     @State private var noticeOpen = false
     @State private var resetOpen = false
     @State private var panelOpen = false
+    @State private var updateOpen = false
+    @StateObject private var updates = UpdateCheck.shared
     @State private var noticeText = ""
     @State private var resetUser = ""
     @State private var resetPass = ""
@@ -38,6 +40,7 @@ struct SettingsSheet: View {
                     privacyBlock
                     signInBlock
                     videosBlock
+                    updatesBlock
                     if session.me?.role == "owner" {
                         ownerBlock
                     }
@@ -339,6 +342,22 @@ struct SettingsSheet: View {
         OwnerPanelView()
             .environmentObject(session)
             .presentationDetents([.large])
+    }
+
+    /// The sideloaded app cannot install anything itself, so this row is honest
+    /// about what it is: the build you are on, and a link to the newest one.
+    private var updatesBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            label("APP")
+            row("Build", value: updates.currentLabel) {
+                updateOpen = true
+            }
+            if updates.isNewerAvailable, let n = updates.newest {
+                row("Update available", value: "build \(n.number)") {
+                    updateOpen = true
+                }
+            }
+        }
     }
 
     private var accountBlock: some View {

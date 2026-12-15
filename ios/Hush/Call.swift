@@ -335,7 +335,13 @@ final class CallController: NSObject, ObservableObject {
 
     private func buildPeer() {
         RTCInitializeSSL()
-        let factory = RTCPeerConnectionFactory()
+        /* The plain initialiser builds a factory with no video encoder or
+           decoder, so video tracks exist but no frame is ever encoded and
+           nothing arrives on the other side. Both factories are required. */
+        let factory = RTCPeerConnectionFactory(
+            encoderFactory: RTCDefaultVideoEncoderFactory(),
+            decoderFactory: RTCDefaultVideoDecoderFactory()
+        )
         self.factory = factory
         let config = RTCConfiguration()
         config.iceServers = [
@@ -725,6 +731,53 @@ final class CallController: NSObject, ObservableObject {
         localVideo?.isEnabled = videoOn
     }
 
+    /// Turn a voice call into a video call: build the video track that a voice
+    /// call never had, start the camera, show the preview and renegotiate.
+    func enableVideo() {
+        guard kind != "video" else { return }
+        Task { @MainActor in
+            if let blocked = await ensureMediaAccess() {
+                fail(blocked)
+                return
+            }
+            guard let factory, let pc else { return }
+            let source = factory.videoSource()
+            let track = factory.videoTrack(with: source, trackId: "video0")
+            localVideo = track
+            pc.add(track, streamIds: ["hush"])
+            let cap = RTCCameraVideoCapturer(delegate: source)
+            capturer = cap
+            usingFront = true
+            if let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }) ?? RTCCameraVideoCapturer.captureDevices().first,
+               let format = RTCCameraVideoCapturer.supportedFormats(for: device).last {
+                let fps = min(30, Int(format.videoSupportedFrameRateRanges.first?.maxFrameRate ?? 30))
+                cap.startCapture(with: device, format: format, fps: fps) { _ in }
+            }
+            let local = RTCMTLVideoView(frame: .zero)
+            local.videoContentMode = .scaleAspectFill
+            local.transform = CGAffineTransform(scaleX: -1, y: 1)
+            track.add(local)
+            localView = local
+            kind = "video"
+            videoOn = true
+            speaker = true
+            configureAudio()
+            /* the other side has to be told: a new track means a new offer */
+            let constraints = RTCMediaConstraints(
+                mandatoryConstraints: ["OfferToReceiveAudio": "true", "OfferToReceiveVideo": "true"],
+                optionalConstraints: nil
+            )
+            pc.offer(for: constraints) { [weak self] sdp, _ in
+                guard let self, let sdp else { return }
+                pc.setLocalDescription(sdp) { _ in
+                    Task { @MainActor in
+                        self.channel?.broadcast("offer", ["type": "offer", "sdp": sdp.sdp])
+                    }
+                }
+            }
+        }
+    }
+
     func hangUp() {
         channel?.broadcast("end", [:])
         finish(status: state == .live || state == .connecting ? "ended" : "missed")
@@ -985,6 +1038,16 @@ struct CallView: View {
                     .padding(call.kind == "video" ? 11 : 14)
                     .background(Circle().fill(Color.white.opacity(0.12)))
 
+                /* a voice call gets a camera button: pressing it builds the
+                   video track the call never had, rather than only flipping a
+                   flag on a track that does not exist */
+                if call.kind != "video" {
+                    circleButton("video.fill", active: false) {
+                        call.enableVideo()
+                    }
+                    .accessibilityIdentifier("startVideo")
+                }
+
                 if call.kind == "video" {
                     circleButton(call.videoOn ? "video.fill" : "video.slash.fill", active: !call.videoOn) {
                         call.toggleVideo()
@@ -1031,6 +1094,9 @@ struct VideoBox: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.backgroundColor = .clear
+        container.clipsToBounds = true
+        view.frame = container.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(view)
         return container
     }
@@ -1043,6 +1109,9 @@ struct VideoBox: UIViewRepresentable {
             view.removeFromSuperview()
             container.addSubview(view)
         }
+        /* a zero-sized renderer draws nothing: it has to follow the container */
+        view.frame = container.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 }
 

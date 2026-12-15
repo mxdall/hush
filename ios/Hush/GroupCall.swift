@@ -77,7 +77,10 @@ final class GroupCallController: NSObject, ObservableObject {
         self.state = .joining
 
         RTCInitializeSSL()
-        let factory = RTCPeerConnectionFactory()
+        let factory = RTCPeerConnectionFactory(
+            encoderFactory: RTCDefaultVideoEncoderFactory(),
+            decoderFactory: RTCDefaultVideoDecoderFactory()
+        )
         self.factory = factory
 
         let channel = CallChannel(callId: "group-" + callId)

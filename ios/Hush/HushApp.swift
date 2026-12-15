@@ -10,6 +10,7 @@ struct HushApp: App {
                 .environmentObject(session)
                 .preferredColorScheme(.dark)
                 .tint(HushTheme.accent)
+                .task { await UpdateCheck.shared.check() }
         }
     }
 }

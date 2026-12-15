@@ -92,6 +92,24 @@ struct MessageMark: Codable, Hashable {
     var kind: String
 }
 
+/// A story: a photo or a video that stops existing after 24 hours.
+struct StoryRow: Codable, Identifiable, Hashable {
+    let id: String
+    let owner: String
+    var kind: String? = nil
+    var media_url: String? = nil
+    var caption: String? = nil
+    var audience: String? = nil
+    var created_at: String? = nil
+    var expires_at: String? = nil
+}
+
+struct StoryViewRow: Codable, Hashable {
+    let story_id: String
+    let viewer: String
+    var seen_at: String? = nil
+}
+
 /// A group call: one row per call, plus one row per invited person, so joining,
 /// leaving and a late joiner all have somewhere to live.
 struct GroupCallRow: Codable, Identifiable, Hashable {

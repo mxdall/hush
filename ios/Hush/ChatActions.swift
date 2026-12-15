@@ -112,6 +112,91 @@ extension Session {
             streaks = next
             streaksToday = today
         }
+        if let rows = try? await API.shared.stories(token: t) {
+            stories = rows
+            let mine = rows.filter { $0.owner == uid }.map { $0.id }
+            if let views = try? await API.shared.storyViews(ids: mine, token: t) {
+                var next: [String: [String]] = [:]
+                views.forEach { next[$0.story_id, default: []].append($0.viewer) }
+                storyViews = next
+            }
+            let others = rows.filter { $0.owner != uid }.map { $0.id }
+            if let seen = try? await API.shared.storyViews(ids: others, token: t) {
+                storySeen.formUnion(seen.filter { $0.viewer == uid }.map { $0.story_id })
+            }
+        }
+    }
+
+    // MARK: - stories
+
+    func storiesBy(owner: String) -> [StoryRow] {
+        stories.filter { $0.owner == owner }
+    }
+
+    func hasUnseenStory(_ owner: String) -> Bool {
+        storiesBy(owner: owner).contains { !storySeen.contains($0.id) }
+    }
+
+    /// Everyone who has a live story, the user first.
+    var storyOwners: [String] {
+        var order: [String] = []
+        stories.forEach { if !order.contains($0.owner) { order.append($0.owner) } }
+        guard let uid = me?.id else { return order }
+        return order.sorted { a, b in
+            if a == uid { return true }
+            if b == uid { return false }
+            return a < b
+        }
+    }
+
+    func postStory(_ data: Data, isVideo: Bool, audience: String) async -> Bool {
+        guard let uid = me?.id, !Session.demoMode else { return false }
+        do {
+            let t = try await token()
+            let ext = isVideo ? "mp4" : "jpg"
+            let path = uid + "/story-" + String(Int(Date().timeIntervalSince1970 * 1000)) + "." + ext
+            let url = try await API.shared.uploadMedia(path: path, data: data,
+                                                       contentType: isVideo ? "video/mp4" : "image/jpeg",
+                                                       token: t)
+            try await API.shared.insertStory(owner: uid, kind: isVideo ? "video" : "image",
+                                             url: url, audience: audience, caption: nil, token: t)
+            if let rows = try? await API.shared.stories(token: t) { stories = rows }
+            return true
+        } catch {
+            self.error = "Could not post that story."
+            return false
+        }
+    }
+
+    func deleteStory(_ story: StoryRow) async {
+        guard let uid = me?.id, story.owner == uid, !Session.demoMode else { return }
+        let before = stories
+        stories.removeAll { $0.id == story.id }
+        do {
+            let t = try await token()
+            try await API.shared.deleteStory(id: story.id, token: t)
+            if let raw = story.media_url, let name = raw.split(separator: "/").last {
+                let path = uid + "/" + name
+                try? await API.shared.deleteMedia(path: path, token: t)
+            }
+            if let rows = try? await API.shared.stories(token: t) { stories = rows }
+        } catch {
+            stories = before
+            self.error = "Could not delete that story."
+        }
+    }
+
+    func seenStory(_ story: StoryRow) async {
+        guard let uid = me?.id, story.owner != uid, !storySeen.contains(story.id) else { return }
+        storySeen.insert(story.id)
+        guard !Session.demoMode else { return }
+        if let t = try? await token() {
+            try? await API.shared.markStorySeen(storyId: story.id, viewer: uid, token: t)
+        }
+    }
+
+    func storyViewers(_ storyId: String) -> [String] {
+        storyViews[storyId] ?? []
     }
 
     // MARK: - owner actions

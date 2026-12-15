@@ -233,6 +233,43 @@ final class API {
         _ = try await call("rest/v1/message_marks", "message_id=eq.\(messageId)&user_id=eq.\(uid)&kind=eq.\(kind)", method: "DELETE", token: token, prefer: "return=minimal")
     }
 
+    // MARK: - stories
+
+    func stories(token: String) async throws -> [StoryRow] {
+        let now = ISO8601DateFormatter().string(from: Date())
+        let data = try await call("rest/v1/stories", "select=*&expires_at=gt.\(now)&order=created_at.asc", token: token)
+        return try decode([StoryRow].self, data)
+    }
+
+    func insertStory(owner: String, kind: String, url: String, audience: String, caption: String?, token: String) async throws {
+        var payload: [String: Any] = ["owner": owner, "kind": kind, "media_url": url, "audience": audience]
+        if let caption, !caption.isEmpty { payload["caption"] = caption }
+        _ = try await post("rest/v1/stories", payload, token: token, prefer: "return=minimal")
+    }
+
+    func deleteStory(id: String, token: String) async throws {
+        _ = try await call("rest/v1/stories", "id=eq.\(id)", method: "DELETE", token: token)
+    }
+
+    func storyViews(ids: [String], token: String) async throws -> [StoryViewRow] {
+        guard !ids.isEmpty else { return [] }
+        let list = ids.joined(separator: ",")
+        let data = try await call("rest/v1/story_views", "select=story_id,viewer,seen_at&story_id=in.(\(list))", token: token)
+        return try decode([StoryViewRow].self, data)
+    }
+
+    func markStorySeen(storyId: String, viewer: String, token: String) async throws {
+        _ = try await post("rest/v1/story_views", ["story_id": storyId, "viewer": viewer], token: token, prefer: "return=minimal")
+    }
+
+    func deleteMedia(path: String, token: String) async throws {
+        var req = URLRequest(url: URL(string: base + "/storage/v1/object/media/" + path)!)
+        req.httpMethod = "DELETE"
+        req.setValue(anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + token, forHTTPHeaderField: "authorization")
+        _ = try await session.data(for: req)
+    }
+
     func streaks(token: String) async throws -> [StreakRow] {
         let data = try await call("rest/v1/chat_streaks", "select=user_a,user_b,count,counted_today", token: token)
         return try decode([StreakRow].self, data)

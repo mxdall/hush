@@ -165,6 +165,10 @@ struct ChatListView: View {
     private var chatScroll: some View {
         ScrollView {
             LazyVStack(spacing: 8) {
+                if !session.stories.isEmpty || session.me != nil {
+                    StoriesStrip()
+                        .padding(.bottom, 2)
+                }
                 if archivedCount > 0 {
                     Button {
                         withAnimation(.easeOut(duration: 0.14)) { showArchived.toggle() }

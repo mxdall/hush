@@ -53,6 +53,12 @@ final class Session: ObservableObject {
     @Published var prefs: [String: ChatPref] = [:]
     @Published var stickers: [Sticker] = []
     @Published var streaks: [String: Int] = [:]
+    /// Stories that have not expired yet, oldest first, everyone's.
+    @Published var stories: [StoryRow] = []
+    /// Story ids this account has already watched, so the ring can go quiet.
+    @Published var storySeen: Set<String> = []
+    /// For the user's own stories only: who watched each one.
+    @Published var storyViews: [String: [String]] = [:]
     /// True once Google is linked from settings in this session. The web reads the
     /// account's identities; the phone has no identities call yet, so this only
     /// reflects a link made here rather than a link made elsewhere.

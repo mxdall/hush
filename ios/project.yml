@@ -42,6 +42,7 @@ targets:
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
+        NSFaceIDUsageDescription: Hush asks for Face ID so only you can open the owner panel.
         UIUserInterfaceStyle: Dark
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations:

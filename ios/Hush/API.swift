@@ -326,6 +326,14 @@ final class API {
         _ = try await post("rest/v1/rpc/\(name)", params, token: token, prefer: "return=minimal")
     }
 
+    /// Same call, but keeps the answer. The owner panel functions return jsonb,
+    /// and the plain rpc above throws the body away.
+    func rpcJSON(_ name: String, _ params: [String: Any], token: String) async throws -> Any {
+        let data = try await post("rest/v1/rpc/\(name)", params, token: token)
+        if data.isEmpty { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+    }
+
     func stickers(owner: String, token: String) async throws -> [Sticker] {
         let data = try await call("rest/v1/stickers", "select=*&owner=eq.\(owner)&order=created_at.desc", token: token)
         return try decode([Sticker].self, data)

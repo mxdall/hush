@@ -13,7 +13,6 @@ struct SettingsSheet: View {
     @State private var resetUser = ""
     @State private var resetPass = ""
     @State private var ownerNote = ""
-    @State private var myVideos: [VideoItem] = []
 
     static let statuses: [(String, String)] = [
         ("online", "Online"),
@@ -231,10 +230,7 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: 9) {
             label("OWNER")
             row("Owner panel", value: "Open") {
-                Task { @MainActor in
-                    myVideos = (await session.loadVideos()).filter { $0.owner == session.me?.id }
-                    panelOpen = true
-                }
+                panelOpen = true
             }
             row("Send a wave", value: "Send") {
                 Task { await session.sendWave() }
@@ -340,37 +336,9 @@ struct SettingsSheet: View {
     }
 
     private var panelSheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Owner panel")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(HushTheme.text)
-                if myVideos.isEmpty {
-                    Text("No posts yet. Post a clip and the numbers show up here.")
-                        .font(.system(size: 13))
-                        .foregroundColor(HushTheme.muted)
-                } else {
-                    ForEach(myVideos) { video in
-                        HStack(spacing: 10) {
-                            Text(video.caption?.isEmpty == false ? video.caption! : "Untitled")
-                                .font(.system(size: 13.5))
-                                .foregroundColor(HushTheme.text)
-                                .lineLimit(1)
-                            Spacer()
-                            Text("♥ \(video.likes)")
-                            Text("⛁ \(video.saves)")
-                        }
-                        .font(.system(size: 11.5))
-                        .foregroundColor(HushTheme.muted)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.glass))
-                    }
-                }
-            }
-            .padding(20)
-        }
-        .background(HushTheme.bg.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
+        OwnerPanelView()
+            .environmentObject(session)
+            .presentationDetents([.large])
     }
 
     private var accountBlock: some View {

@@ -105,6 +105,31 @@ jobs:
           path: ios/preview/*.png
           if-no-files-found: ignore
 
+  gestures:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: Drive the real gestures
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "device: $DEVICE"
+          cd ios
+          xcodebuild test -project Hush.xcodeproj -scheme Hush \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | grep -E "Test Case|error:|failed|passed|TEST" | tail -40
+
   build:
     needs: probe
     strategy:

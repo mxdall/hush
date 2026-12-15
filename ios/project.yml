@@ -50,11 +50,25 @@ targets:
         NSCameraUsageDescription: Hush uses the camera for video calls.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
+  HushUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: HushUITests
+    dependencies:
+      - target: Hush
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mxdall.hush.uitests
+        TEST_TARGET_NAME: Hush
 schemes:
   Hush:
     build:
       targets:
         Hush: all
+    test:
+      targets:
+        - HushUITests
     run:
       config: Debug
     archive:

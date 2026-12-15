@@ -63,6 +63,8 @@ final class Session: ObservableObject {
         || ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
     static let demoChat = ProcessInfo.processInfo.arguments.contains("-hushDemoChat")
     static let demoCall = ProcessInfo.processInfo.arguments.contains("-hushDemoCall")
+    /// Counts reaction-picker opens on screen so the gesture tests can read it.
+    static let gestureLog = ProcessInfo.processInfo.arguments.contains("-hushGestureLog")
 
     init() {
         // The screenshot harness must not depend on the boot task finishing:

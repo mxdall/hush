@@ -11,6 +11,7 @@ struct ChatView: View {
     @FocusState private var typing: Bool
 
     @State private var pickerFor: String?
+    @State private var pickerOpens = 0
     @State private var pickerFrame: CGRect = .zero
     @State private var fingerX: CGFloat = 0
     @State private var bubbleFrames: [String: CGRect] = [:]
@@ -48,8 +49,21 @@ struct ChatView: View {
             thread
             if let reply = session.replyTo {
                 replyBar(reply)
+                    .accessibilityIdentifier("replyBar")
             }
             composer
+        }
+        .overlay(alignment: .top) {
+            if Session.gestureLog {
+                Text("picker opens: \(pickerOpens)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(HushTheme.text)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(HushTheme.panel))
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("gestureLog")
+            }
         }
         .overlay {
             reactionPicker
@@ -139,6 +153,7 @@ struct ChatView: View {
                 .padding(.bottom, 8)
             }
             .background(chatBackground)
+            .scrollDisabled(pickerFor != nil)
             .onPreferenceChange(BubbleFrameKey.self) { frames in
                 bubbleFrames = frames
             }
@@ -283,11 +298,13 @@ struct ChatView: View {
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
+            .accessibilityIdentifier("reactionPicker")
         }
     }
 
     private func slideStart(_ id: String) {
         guard let frame = bubbleFrames[id] else { return }
+        pickerOpens += 1
         pickerFrame = frame
         fingerX = frame.midX
         withAnimation(.easeOut(duration: 0.12)) {
@@ -632,6 +649,60 @@ struct Bubble: View {
     let onSlideEnd: (CGPoint) -> Void
     let onSwipeReply: () -> Void
 
+    @State private var holdTask: Task<Void, Never>?
+    @State private var pressOrigin: CGPoint?
+    @State private var pickerUp = false
+
+    /// One recogniser for the press, the slide and the swipe.
+    ///
+    /// The old version used LongPressGesture with maximumDistance, which does
+    /// not fail when the enclosing scroll view pans - scrolling opened the
+    /// picker. This measures the distance from the first touch point itself and
+    /// cancels the hold the moment the finger travels past 14pt, so a scroll or
+    /// a swipe can never open it, and a still finger for 0.55s always does.
+    private var pressGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                if pressOrigin == nil {
+                    pressOrigin = value.startLocation
+                    beginHold()
+                }
+                let moved = hypot(value.translation.width, value.translation.height)
+                if pickerUp {
+                    onSlideMove(value.location)
+                } else if moved > 14 {
+                    cancelHold()
+                }
+            }
+            .onEnded { value in
+                cancelHold()
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if pickerUp {
+                    onSlideEnd(value.location)
+                } else if dx > 64, abs(dy) < abs(dx) * 0.6 {
+                    onSwipeReply()
+                }
+                pressOrigin = nil
+                pickerUp = false
+            }
+    }
+
+    private func beginHold() {
+        holdTask?.cancel()
+        holdTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            guard !Task.isCancelled else { return }
+            pickerUp = true
+            onSlideStart()
+        }
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+    }
+
     private var text: String {
         (message.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -671,35 +742,7 @@ struct Bubble: View {
                             )
                         }
                     )
-                    .gesture(
-                        LongPressGesture(minimumDuration: 0.55, maximumDistance: 14)
-                            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-                            .onChanged { value in
-                                switch value {
-                                case .first(true):
-                                    onSlideStart()
-                                case .second(true, let drag?):
-                                    onSlideMove(drag.location)
-                                default:
-                                    break
-                                }
-                            }
-                            .onEnded { value in
-                                if case .second(true, let drag?) = value {
-                                    onSlideEnd(drag.location)
-                                }
-                            }
-                    )
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 24)
-                            .onEnded { value in
-                                let dx = value.translation.width
-                                let dy = value.translation.height
-                                if dx > 64, abs(dy) < abs(dx) * 0.6 {
-                                    onSwipeReply()
-                                }
-                            }
-                    )
+                    .simultaneousGesture(pressGesture)
 
                 if !reactions.isEmpty {
                     chipStrip

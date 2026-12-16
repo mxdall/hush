@@ -1,96 +1,138 @@
 import SwiftUI
 
-/// One of the web's fourteen app themes. Colours come from APP_THEMES in app.js;
-/// text, muted and line colours flip for the three light themes.
+/// The design tokens the web rebuild landed on: a monochrome page, one accent,
+/// and hairlines instead of cards. Two modes, dark and light, and nothing else.
+/// A theme key stored by an older build folds into the mode it belonged to, so
+/// nobody's saved choice breaks.
 struct Palette {
-    var bg: Color
-    var bg2: Color
-    var panel: Color
-    var panel2: Color
-    var text: Color
-    var muted: Color
-    var muted2: Color
-    var line: Color
-    var line2: Color
+    var key: String
+    var label: String
+    var light: Bool
 
+    var bg: Color        // --bg
+    var panel: Color     // --surface: things that rise, sheets, banners
+    var panel2: Color    // --raise
+    var fill: Color      // --fill: an empty avatar, a field
+    var text: Color      // --tx
+    var muted: Color     // --tx2
+    var muted2: Color    // --tx3
+    var line: Color      // --line
+    var line2: Color     // --line2
+    var hair: Color      // --hair
+    var inv: Color       // --inv
+    var accent: Color    // --acc
+    var accentInk: Color // --acc-ink
+    var accentLine: Color
+    var accentSoft: Color
+
+    /// What the settings grid draws. Two entries now, not fourteen.
     static let themes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] = [
-        ("midnight", "Midnight", 0x040405, 0x0B0B0E, false),
-        ("slate", "Slate", 0x101216, 0x1A1E24, false),
-        ("ocean", "Ocean", 0x081420, 0x0E2130, false),
-        ("forest", "Forest", 0x08150F, 0x0E2418, false),
-        ("violet", "Violet", 0x0F0A1C, 0x1A1230, false),
-        ("rose", "Rose", 0x170B12, 0x26131F, false),
-        ("sunset", "Sunset", 0x170F0A, 0x271A12, false),
-        ("mono", "Mono", 0x000000, 0x101010, false),
-        ("light", "Light", 0xF7F7FA, 0xFFFFFF, false),
-        ("ice", "Ice", 0xEEF3F8, 0xFFFFFF, false),
-        ("paper", "Paper", 0xF6F1E7, 0xFFFDF7, false),
-        ("crimson", "Crimson", 0x1A0507, 0x2A0A0E, true),
-        ("royal", "Royal", 0x0B0620, 0x170F38, true),
-        ("gold", "Gold", 0x12100A, 0x221D10, true)
+        ("dark", "Dark", 0x000000, 0x0E1013, false),
+        ("light", "Light", 0xFFFFFF, 0xF4F4F4, false)
     ]
-
-    static func lift(_ hex: UInt32, _ by: UInt32) -> UInt32 {
-        let r = min(255, ((hex >> 16) & 0xFF) + by)
-        let g = min(255, ((hex >> 8) & 0xFF) + by)
-        let b = min(255, (hex & 0xFF) + by)
-        return (r << 16) | (g << 8) | b
-    }
 
     static func isLight(_ key: String) -> Bool {
         key == "light" || key == "ice" || key == "paper"
     }
 
+    static let dark = Palette(
+        key: "dark", label: "Dark", light: false,
+        bg: Color(hex: 0x000000),
+        panel: Color(hex: 0x0E1013),
+        panel2: Color(hex: 0x171A1E),
+        fill: Color(hex: 0x1A1A1A),
+        text: Color(hex: 0xFFFFFF),
+        muted: Color(hex: 0x8A8A8A),
+        muted2: Color(hex: 0x4D4D4D),
+        line: Color(hex: 0x1E1E1E),
+        line2: Color(hex: 0x2A2A2A),
+        hair: Color(hex: 0x242424),
+        inv: Color(hex: 0x000000),
+        accent: Color(hex: 0x4CD6FF),
+        accentInk: Color(hex: 0x04161C),
+        accentLine: Color(red: 76.0/255, green: 214.0/255, blue: 255.0/255).opacity(0.55),
+        accentSoft: Color(red: 76.0/255, green: 214.0/255, blue: 255.0/255).opacity(0.14)
+    )
+
+    static let lightMode = Palette(
+        key: "light", label: "Light", light: true,
+        bg: Color(hex: 0xFFFFFF),
+        panel: Color(hex: 0xF4F4F4),
+        panel2: Color(hex: 0xECECEC),
+        fill: Color(hex: 0xEFEFEF),
+        text: Color(hex: 0x0A0A0A),
+        muted: Color(hex: 0x6B6B6B),
+        muted2: Color(hex: 0x9A9A9A),
+        line: Color(hex: 0xE2E2E2),
+        line2: Color(hex: 0xD2D2D2),
+        hair: Color(hex: 0xE8E8E8),
+        inv: Color(hex: 0xFFFFFF),
+        accent: Color(hex: 0x0A6E92),
+        accentInk: Color(hex: 0xFFFFFF),
+        accentLine: Color(red: 10.0/255, green: 110.0/255, blue: 146.0/255).opacity(0.45),
+        accentSoft: Color(red: 10.0/255, green: 110.0/255, blue: 146.0/255).opacity(0.10)
+    )
+
     static func named(_ key: String) -> Palette {
-        let theme = themes.first(where: { $0.key == key }) ?? themes[0]
-        let light = isLight(theme.key)
-        return Palette(
-            bg: Color(hex: theme.bg),
-            bg2: Color(hex: theme.panel),
-            panel: Color(hex: theme.panel),
-            panel2: light ? Color(hex: lift(theme.panel, 0) ) : Color(hex: lift(theme.panel, 8)),
-            text: light ? Color(hex: 0x14141A) : Color(hex: 0xF4F4F6),
-            muted: light ? Color(hex: 0x5B5B66) : Color(hex: 0x8D8D99),
-            muted2: light ? Color(hex: 0x8A8A96) : Color(hex: 0x6B6B76),
-            line: light ? Color.black.opacity(0.10) : Color.white.opacity(0.065),
-            line2: light ? Color.black.opacity(0.18) : Color.white.opacity(0.11)
-        )
+        isLight(key) ? .lightMode : .dark
     }
 }
 
 enum HushTheme {
-    static var palette = Palette.named("midnight")
+    static var palette = Palette.dark
+
+    static var isLight: Bool { palette.light }
 
     static var bg: Color { palette.bg }
-    static var bg2: Color { palette.bg2 }
+    static var bg2: Color { palette.panel }
     static var panel: Color { palette.panel }
     static var panel2: Color { palette.panel2 }
+    static var fill: Color { palette.fill }
     static var line: Color { palette.line }
     static var line2: Color { palette.line2 }
+    static var hair: Color { palette.hair }
+    static var inv: Color { palette.inv }
     static var text: Color { palette.text }
     static var muted: Color { palette.muted }
     static var muted2: Color { palette.muted2 }
     static var chrome: Color { palette.bg.opacity(0.94) }
     static var dotRing: Color { palette.bg }
 
-    /* the dark component-library look: one accent, glass cards with a hairline
-       border and a soft inner light, no heavy shadows */
+    /* Rows sit straight on the page. Anything still asking for "glass" gets the
+       page itself, so a card nobody touched stops looking like a card. */
     static var glass: LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(0.05), Color.white.opacity(0.012)],
-                       startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [palette.bg, palette.bg], startPoint: .top, endPoint: .bottom)
     }
-    static var glassStroke: Color { Color.white.opacity(0.07) }
-    static var innerLight: Color { Color.white.opacity(0.07) }
-    static var accentButton: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0xFFCB8F), Color(hex: 0xFFB86B)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-    static var accentDeep: Color { Color(hex: 0x1A1206) }
+    static var glassStroke: Color { palette.hair }
+    static var innerLight: Color { Color.clear }
 
-    static let accent = Color(hex: 0xFFB86B)
+    static var accent: Color { palette.accent }
+    static var accentInk: Color { palette.accentInk }
+    static var accentLine: Color { palette.accentLine }
+    static var accentSoft: Color { palette.accentSoft }
+    static var accent2: Color { Color(hex: 0x8B5CF6) }
+
+    /// The send control is the one place a gradient is allowed.
+    static var accentButton: LinearGradient {
+        LinearGradient(colors: [palette.accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    static var accentDeep: Color { palette.accentInk }
+
     static let danger = Color(hex: 0xFF6B6B)
     static let online = Color(hex: 0x43D98A)
     static let offline = Color(hex: 0x5B5B66)
+
+    /* metrics, straight from the web tokens */
+    static let rBub: CGFloat = 22
+    static let rCard: CGFloat = 16
+    static let rPill: CGFloat = 28
+    static let padScreen: CGFloat = 26
+    static let padList: CGFloat = 24
+    static let gutter: CGFloat = 16
+
+    /* one motion curve for the whole app */
+    static let move = Animation.timingCurve(0.22, 0.61, 0.36, 1, duration: 0.3)
+    static let fade = Animation.linear(duration: 0.18)
 }
 
 enum HushColor {

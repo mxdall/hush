@@ -19,7 +19,7 @@ struct ChatListView: View {
             switch String(raw) {
             case "friends": _tab = State(initialValue: .friends)
             case "you": _tab = State(initialValue: .you)
-            case "videos": _tab = State(initialValue: .videos)
+            case "videos", "feed": _tab = State(initialValue: .videos)
             default: break
             }
         }
@@ -46,9 +46,8 @@ struct ChatListView: View {
                     .accessibilityIdentifier("noticeBar")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
+            .padding(.top, 0)
+            .padding(.bottom, 0)
         }
     }
 
@@ -74,15 +73,17 @@ struct ChatListView: View {
                 .accessibilityLabel("Dismiss")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+        .padding(.horizontal, HushTheme.padList)
+        .padding(.vertical, 11)
+        .background(HushTheme.panel)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(HushTheme.hair).frame(height: 1)
+        }
     }
 
     enum Tab: String, CaseIterable, Identifiable {
         case chats = "Chats"
-        case videos = "Videos"
+        case videos = "Feed"
         case friends = "Friends"
         case you = "You"
 
@@ -188,22 +189,20 @@ struct ChatListView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 38)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.panel))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HushTheme.fill))
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, HushTheme.padList)
         .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
     private func iconLabel(_ name: String) -> some View {
         Image(systemName: name)
             .font(.system(size: 16, weight: .medium))
-            .foregroundColor(HushTheme.text)
+            .foregroundColor(HushTheme.muted)
             .frame(width: 34, height: 34)
-            .background(Circle().fill(HushTheme.panel))
-            .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
+            .overlay(Circle().stroke(HushTheme.line2, lineWidth: 1))
     }
 
     // MARK: - chats
@@ -256,13 +255,10 @@ struct ChatListView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(HushTheme.muted2)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(HushTheme.glass)
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
-                        )
+                        .padding(.vertical, 12)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(HushTheme.hair).frame(height: 1)
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("archivedRow")
@@ -305,8 +301,8 @@ struct ChatListView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
+            .padding(.horizontal, HushTheme.padList)
+            .padding(.top, 2)
             .padding(.bottom, 12)
         }
         .refreshable {
@@ -376,29 +372,54 @@ struct ChatListView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(Tab.allCases) { item in
-                Button {
-                    withAnimation(.easeOut(duration: 0.12)) { tab = item }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 20, weight: .regular))
-                        Text(item.rawValue)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .tracking(0.2)
+        VStack(spacing: 0) {
+            Rectangle().fill(HushTheme.hair).frame(height: 1)
+            GeometryReader { geo in
+                let count = CGFloat(Tab.allCases.count)
+                let cell = geo.size.width / max(count, 1)
+                let index = CGFloat(Tab.allCases.firstIndex(of: tab) ?? 0)
+                ZStack(alignment: .leading) {
+                    /* the pill: 52 tall, radius 24, a soft accent wash inside a
+                       hairline of the accent. Only its offset animates, so it
+                       travels instead of snapping, and a second tap mid-flight
+                       retargets it from where it actually is. */
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(HushTheme.accentSoft)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .stroke(HushTheme.accentLine, lineWidth: 1)
+                        )
+                        .frame(width: max(cell - 26, 0), height: 52)
+                        .offset(x: index * cell + 13)
+
+                    HStack(spacing: 0) {
+                        ForEach(Tab.allCases) { item in
+                            Button {
+                                withAnimation(HushTheme.move) { tab = item }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: item.icon)
+                                        .font(.system(size: 20, weight: .regular))
+                                    Text(item.rawValue.lowercased())
+                                        .font(.system(size: 9, weight: .medium))
+                                        .tracking(0.9)
+                                }
+                                .foregroundColor(tab == item ? HushTheme.accent : HushTheme.muted2)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("tab-\(item.rawValue.lowercased())")
+                        }
                     }
-                    .foregroundColor(tab == item ? HushTheme.text : HushTheme.muted2)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 64)
-                    .contentShape(Rectangle())
                 }
             }
+            .frame(height: 52)
+            .padding(.top, 8)
         }
-        .background(HushTheme.chrome)
-        .overlay(alignment: .top) {
-            Rectangle().fill(HushTheme.line).frame(height: 1)
-        }
+        .background(HushTheme.bg)
+        .padding(.bottom, 4)
     }
 }
 
@@ -458,13 +479,10 @@ struct FriendRow: View {
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 12)
         .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(HushTheme.glass)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
-        )
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(HushTheme.hair).frame(height: 1)
+        }
         .contentShape(Rectangle())
     }
 }
@@ -494,8 +512,10 @@ struct GroupRowView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(HushTheme.hair).frame(height: 1)
+        }
         .contentShape(Rectangle())
     }
 }

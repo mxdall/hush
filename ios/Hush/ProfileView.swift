@@ -169,11 +169,10 @@ struct ProfileView: View {
     private var profileCard: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottomLeading) {
-                banner
-                    .frame(height: 118)
+                bannerStrip
 
                 AvatarView(profile: session.me ?? Profile(id: "me"), size: 82, ring: session.me?.ring)
-                    .overlay(Circle().stroke(HushTheme.panel, lineWidth: 4))
+                    .overlay(Circle().stroke(HushTheme.bg, lineWidth: 4))
                     .offset(x: 18, y: 41)
             }
 
@@ -212,22 +211,28 @@ struct ProfileView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, HushTheme.padList)
             .padding(.top, 50)
             .padding(.bottom, 20)
         }
-        .background(HushTheme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(isOwner ? Color(hex: 0xE01B24).opacity(0.55) : HushTheme.line, lineWidth: 1)
-        )
-        .shadow(
-            color: isOwner ? Color(hex: 0xE01B24).opacity(0.35) : .clear,
-            radius: 22,
-            x: 0,
-            y: 14
-        )
+        .background(HushTheme.bg)
+    }
+
+    /// A fixed strip, clipped to its own box, with a square bottom edge: rounded
+    /// corners read as a stray outline against the page, and the fade already
+    /// ends the strip. A tall, wide or tiny upload cannot change the layout.
+    private var bannerStrip: some View {
+        banner
+            .frame(height: 148)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .overlay(
+                LinearGradient(colors: [Color.black.opacity(0.35), HushTheme.bg],
+                               startPoint: .top, endPoint: .bottom)
+            )
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(HushTheme.hair).frame(height: 1)
+            }
     }
 
     @ViewBuilder private var banner: some View {

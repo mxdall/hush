@@ -8,7 +8,6 @@ struct HushApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(session)
-                .preferredColorScheme(.dark)
                 .tint(HushTheme.accent)
                 .task { await UpdateCheck.shared.check() }
         }
@@ -42,6 +41,7 @@ struct RootView: View {
                 }
             }
         }
+        .preferredColorScheme(Palette.isLight(session.appTheme) ? .light : .dark)
         .overlay {
             if session.waveShowing {
                 WaveBand()

@@ -1040,13 +1040,25 @@ struct Bubble: View {
         return URL(string: raw)
     }
 
+    /* the chosen treatment: outline in, solid out. Mine is the page's text
+       colour as a solid with an accent edge; theirs is the page itself inside
+       a hairline. Colour stays on the edge, which is the only place it means
+       anything here. */
     private var borderColor: Color {
         if owner { return Color(hex: 0xE01B24).opacity(0.6) }
-        return mine ? HushColor.accent(accent, alpha: 0.44) : HushTheme.line
+        return mine ? HushTheme.accentLine : HushTheme.hair
+    }
+
+    private var bubbleFill: Color {
+        mine ? HushTheme.text : Color.clear
+    }
+
+    private var bubbleInk: Color {
+        mine ? HushTheme.inv : HushTheme.text
     }
 
     private var shape: BubbleShape {
-        BubbleShape(radius: 19, tail: mine ? .bottomRight : .bottomLeft)
+        BubbleShape(radius: HushTheme.rBub, tail: mine ? .bottomRight : .bottomLeft)
     }
 
     var body: some View {
@@ -1055,7 +1067,7 @@ struct Bubble: View {
 
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 content
-                    .background(shape.fill(mine ? HushColor.mix(accent, into: HushColor.base17, 0.30) : HushTheme.panel2))
+                    .background(shape.fill(bubbleFill))
                     .overlay(shape.stroke(borderColor, lineWidth: 1))
                     .contentShape(shape)
                     .background(
@@ -1110,7 +1122,7 @@ struct Bubble: View {
             if !text.isEmpty {
                 bubbleText
                     .lineSpacing(3)
-                    .foregroundColor(HushTheme.text)
+                    .foregroundColor(bubbleInk)
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, hasMedia ? 8 : 14)
                     .padding(.vertical, hasMedia ? 2 : 9)

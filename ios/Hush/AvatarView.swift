@@ -1,36 +1,38 @@
 import SwiftUI
 
+/// The avatar is a real box: a fixed size, the picture clipped to it and
+/// scaled to fill, and the letter drawn underneath so a broken or missing
+/// picture still shows a person instead of an empty disc. The box is neutral;
+/// colour on an avatar comes from the ring, which means something (an unseen
+/// story), not from decoration.
 struct AvatarView: View {
     let profile: Profile
-    var size: CGFloat = 46
+    var size: CGFloat = 44
     var status: String? = nil
     var ring: String? = nil
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(HushColor.mix(profile.accent, into: HushColor.base15, 0.26))
-                .frame(width: size, height: size)
-                .overlay(
-                    Circle().stroke(HushColor.accent(profile.accent, alpha: 0.42), lineWidth: 1)
-                )
+                .fill(HushTheme.fill)
+            Text(profile.emoji.isEmpty ? initials : profile.emoji)
+                .font(.system(size: size * 0.44, weight: .medium))
+                .foregroundColor(HushTheme.muted)
+
             if let raw = profile.avatar_url, !raw.isEmpty, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().scaledToFill()
+                        image
+                            .resizable()
+                            .scaledToFill()
                     } else {
-                        Text(profile.emoji)
-                            .font(.system(size: size * 0.48))
+                        Color.clear
                     }
                 }
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-            } else {
-                Text(profile.emoji)
-                    .font(.system(size: size * 0.48))
             }
         }
         .frame(width: size, height: size)
+        .clipShape(Circle())
         .overlay {
             if let ring {
                 switch ring {
@@ -63,6 +65,12 @@ struct AvatarView: View {
                     .overlay(Circle().stroke(HushTheme.dotRing, lineWidth: 2))
             }
         }
+    }
+
+    private var initials: String {
+        let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = name.first else { return "?" }
+        return String(first).uppercased()
     }
 
     static func dotColor(_ status: String) -> Color {

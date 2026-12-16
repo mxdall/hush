@@ -127,7 +127,13 @@ final class Session: ObservableObject {
     init() {
         // The screenshot harness must not depend on the boot task finishing:
         // seed the sample data before the first frame so no splash is captured.
-        HushTheme.palette = Palette.named(appTheme)
+        /* Screenshot harness: -hushMode=light|dark forces a mode before the
+           first frame, so a shot never depends on what the account saved. */
+        if let forced = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-hushMode=") }) {
+            HushTheme.palette = Palette.named(String(forced.dropFirst("-hushMode=".count)))
+        } else {
+            HushTheme.palette = Palette.named(appTheme)
+        }
         if Session.demoMode { seedDemo() }
     }
 

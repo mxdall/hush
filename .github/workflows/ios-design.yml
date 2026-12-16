@@ -51,3 +51,85 @@ jobs:
           name: ios-design-log
           path: ios/build.log
           if-no-files-found: ignore
+
+  shots:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate the Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+
+      - name: Build for the simulator
+        run: |
+          cd ios
+          xcodebuild -project Hush.xcodeproj -target Hush -configuration Debug -sdk iphonesimulator \
+            SYMROOT="$PWD/build-sim" OBJROOT="$PWD/obj-sim" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -30
+
+      - name: Boot a phone and install
+        id: sim
+        run: |
+          set -euo pipefail
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "device: $DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=$(find ios/build-sim -maxdepth 4 -name "Hush.app" -type d | head -1)
+          echo "app: $APP"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the screenshot account in once
+        env:
+          HUSH_SHOT_USER: shots1
+          HUSH_SHOT_PASS: Shots-2026-hush
+        run: |
+          set +e
+          DEVICE="${{ steps.sim.outputs.device }}"
+          cd ios
+          xcodebuild test -project Hush.xcodeproj -scheme Hush \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:HushUITests/ShotsSignIn \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | grep -E "Test Case|error:|passed|failed" | tail -30
+
+      - name: Shoot every tab in both modes
+        run: |
+          set -uo pipefail
+          DEVICE="${{ steps.sim.outputs.device }}"
+          mkdir -p shots
+          shoot () {
+            NAME="$1"; MODE="$2"; shift 2
+            xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
+            sleep 1
+            xcrun simctl launch "$DEVICE" com.mxdall.hush -hushMode="$MODE" "$@" >/dev/null 2>&1
+            sleep 8
+            xcrun simctl io "$DEVICE" screenshot "shots/$NAME.png"
+            echo "$NAME: $(stat -f%z "shots/$NAME.png" 2>/dev/null || echo 0) bytes"
+          }
+          for MODE in dark light; do
+            shoot "chats-$MODE" "$MODE"
+            shoot "feed-$MODE" "$MODE" -hushTab=videos
+            shoot "friends-$MODE" "$MODE" -hushTab=friends
+            shoot "you-$MODE" "$MODE" -hushTab=you
+          done
+          ls -lh shots
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-design-shots
+          path: shots/*.png
+          if-no-files-found: warn

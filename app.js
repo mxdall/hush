@@ -6250,9 +6250,38 @@ setInterval(() => {
   liveThreadCount = n;
 }, 15000);
 
+/* The bar is a claim about the network, so it has to be re-tested rather than
+   left as whatever last failed. One failed request during boot used to leave it
+   up for the rest of the session with nothing in the console to explain it, and
+   nothing but an 'online' event would ever clear it. */
+async function recheckOnline() {
+  const bar = document.getElementById('offline-bar');
+  if (!bar || bar.hidden) return;
+  if (!navigator.onLine) return;
+  let ok = false;
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/', {
+      method: 'HEAD', cache: 'no-store',
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
+    });
+    ok = r.status > 0 && r.status < 500;
+  } catch (e) { ok = false; }
+  if (!ok) return;
+  try { if (outbox().length) await flushOutbox(); } catch (e) {}
+  if (!outbox().length) setOffline(false, 0);
+}
+
 window.addEventListener('online', function () {
   setOffline(false, 0);
   flushOutbox().catch(() => {});
+});
+/* and a slow check while the bar is up, so a signal that came back without an
+   online event, or a request that failed on its own, does not stick */
+window.__hushOnlineTimer = setInterval(function () {
+  if (!document.hidden) recheckOnline().catch(() => {});
+}, 20000);
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) recheckOnline().catch(() => {});
 });
 window.addEventListener('offline', function () {
   setOffline(true, outbox().length);

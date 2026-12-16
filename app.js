@@ -1701,7 +1701,20 @@ function pinBottomSoon() {
   setTimeout(pinBottom, 400);
 }
 
+function applyComposerState() {
+  const input = $('#composer-input');
+  const send = $('#send-btn');
+  const ch = S.activeGroup ? activeChannel() : null;
+  const readonly = !!(ch && ch.readonly);
+  if (input) {
+    input.disabled = readonly;
+    input.placeholder = readonly ? 'Read-only channel' : 'Message';
+  }
+  if (send) send.disabled = readonly;
+}
+
 function renderThread() {
+  applyComposerState();
   if (S.activeGroup) { renderGroupThread(); paintThreadExtras(); return; }
   const callsOn = document.querySelector('.thread-calls:not(.thread-gcalls)');
   if (callsOn) callsOn.style.display = '';
@@ -4173,6 +4186,7 @@ async function switchChannel(id) {
   await loadPins(id);
   renderChannelStrip();
   renderThread();
+  applyComposerState();
   pinBottomSoon();
 }
 

@@ -41,6 +41,13 @@ final class Session: ObservableObject {
     @Published var groupMembers: [String: [String]] = [:]
     @Published var groupMessages: [GroupMessage] = []
     @Published var callController = CallController()
+    /// The announcement the owner has up right now, and the notices addressed
+    /// to me. Both come from calls the apps never made: a wave from the owner
+    /// showed up on the web and nowhere else.
+    @Published var announcement: HushAnnouncement?
+    @Published var notices: [HushNotice] = []
+    @Published var dismissedAnnouncements: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "hush.announcements.dismissed") ?? [])
     @Published var callOpen = false
     /// A call can be minimised to a floating bar and keep running.
     @Published var callMinimized = false
@@ -162,6 +169,7 @@ final class Session: ObservableObject {
                 me = p
             }
             await loadAll()
+            await refreshBroadcasts()
             offline = false
             if phase != .signedIn { phase = .signedIn }
             startRealtime()
@@ -526,6 +534,10 @@ final class Session: ObservableObject {
         let lee = Profile(id: "demo-lee", username: "lee.x", display_name: "Lee", avatar_emoji: "🪐", accent: "#c084fc")
 
         me = meProfile
+        /* one announcement and one notice, so the screenshot harness and the
+           smoke suite can see the banner the apps used to miss */
+        announcement = HushAnnouncement(id: "demo-announcement", kind: "wave", body: "Welcome to Hush")
+        notices = [HushNotice(id: "demo-notice", body: "A wave from the owner")]
         friends = [
             Friend(id: qa.id, profile: qa),
             Friend(id: sam.id, profile: sam),
@@ -1029,6 +1041,48 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Announcements and my notices. Called on launch and on the presence beat,
+    /// so a wave arrives within the minute without a push notification.
+    func refreshBroadcasts() async {
+        if Session.demoMode { return }
+        var tok: String?
+        if phase == .signedIn { tok = try? await token() }
+        if let state = try? await API.shared.publicState(token: tok) {
+            let rows = state["announcements"] as? [[String: Any]] ?? []
+            if let first = rows.first, let body = first["body"] as? String, !body.isEmpty {
+                announcement = HushAnnouncement(id: (first["id"] as? String) ?? body,
+                                                kind: (first["kind"] as? String) ?? "announcement",
+                                                body: body)
+            } else {
+                announcement = nil
+            }
+        }
+        guard let t = tok else { return }
+        if let rows = try? await API.shared.myNotices(token: t) {
+            notices = rows.compactMap { r in
+                guard let id = r["id"] as? String, let body = r["body"] as? String, !body.isEmpty else { return nil }
+                return HushNotice(id: id, body: body)
+            }
+        }
+    }
+
+    func isAnnouncementDismissed(_ id: String) -> Bool { dismissedAnnouncements.contains(id) }
+
+    /// Dismissed for good: kept on this device so it does not come back on the
+    /// next launch, which is what the web does too.
+    func dismissAnnouncement(_ id: String) {
+        dismissedAnnouncements.insert(id)
+        UserDefaults.standard.set(Array(dismissedAnnouncements), forKey: "hush.announcements.dismissed")
+    }
+
+    /// A notice is dismissed and marked seen on the server in one go.
+    func dismissNotice(_ id: String) {
+        notices.removeAll { $0.id == id }
+        Task {
+            if let t = try? await token() { try? await API.shared.noticesSeen(ids: [id], token: t) }
+        }
+    }
+
     func beatPresence() async {
         guard let uid = me?.id, !Session.demoMode else { return }
         do {
@@ -1045,6 +1099,7 @@ final class Session: ObservableObject {
             while !Task.isCancelled {
                 await self?.beatPresence()
                 await self?.loadPresence()
+                await self?.refreshBroadcasts()
                 try? await Task.sleep(nanoseconds: 45_000_000_000)
             }
         }

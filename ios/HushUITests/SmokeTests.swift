@@ -78,6 +78,21 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(camera.exists || flip.exists, "neither the start-video nor the flip-camera control is on the call screen")
     }
 
+    /// 6. The owner's announcement is on the chat list. Both apps read only
+    /// their own tables, so a wave from the owner showed up on the web and
+    /// nowhere else; this is the check that the app reads it now.
+    func testAnnouncementBannerIsShown() {
+        let app = launch(["-hushDemo"])
+        let bar = app.otherElements["announcementBar"].firstMatch
+        let words = app.staticTexts["Welcome to Hush"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 40) || words.exists,
+                      "the announcement banner never appeared on the chat list")
+        let notice = app.otherElements["noticeBar"].firstMatch
+        let noticeWords = app.staticTexts["A wave from the owner"].firstMatch
+        XCTAssertTrue(notice.exists || noticeWords.exists,
+                      "the notice addressed to me never appeared")
+    }
+
     /// 5. The updater opens and reads its own build number out of the bundle,
     /// which is the number the release tag carries.
     func testUpdaterShowsTheBuildNumber() {

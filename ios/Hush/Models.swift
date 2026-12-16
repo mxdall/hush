@@ -137,6 +137,21 @@ struct StreakRow: Codable, Hashable {
     var counted_today: Bool? = nil
 }
 
+/// An announcement or wave from the owner, as the web reads it out of
+/// app_public_state. The apps did not read that call at all, so a wave reached
+/// nobody who had the app installed.
+struct HushAnnouncement: Identifiable, Equatable {
+    let id: String
+    let kind: String
+    let body: String
+}
+
+/// A notice addressed to me: a wave, a warning, a nudge.
+struct HushNotice: Identifiable, Equatable {
+    let id: String
+    let body: String
+}
+
 struct Sticker: Codable, Identifiable, Hashable {
     let id: String
     let owner: String

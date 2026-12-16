@@ -326,6 +326,24 @@ final class API {
         _ = try await post("rest/v1/rpc/\(name)", params, token: token, prefer: "return=minimal")
     }
 
+    /// Announcements, feature flags and platform minimums. Public: it answers
+    /// with no token, which is how the web reads it before sign-in.
+    func publicState(token: String?) async throws -> [String: Any] {
+        let data = try await post("rest/v1/rpc/app_public_state", [:], token: token)
+        if data.isEmpty { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
+    /// Notices addressed to me: a wave, a warning, a nudge from the owner.
+    func myNotices(token: String) async throws -> [[String: Any]] {
+        let out = try await rpcJSON("my_notices", [:], token: token)
+        return out as? [[String: Any]] ?? []
+    }
+
+    func noticesSeen(ids: [String], token: String) async throws {
+        try await rpc("notices_seen", ["p_ids": ids], token: token)
+    }
+
     /// Public role badges for one account, highest rank first.
     func roles(uid: String, token: String) async throws -> [[String: Any]] {
         let out = try await rpcJSON("roles_for", ["p_user": uid], token: token)

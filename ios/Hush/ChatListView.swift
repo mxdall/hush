@@ -25,6 +25,61 @@ struct ChatListView: View {
         }
     }
 
+    /// The owner's announcement and any notice addressed to me. Both were on
+    /// the web only: the apps never read app_public_state or my_notices, so a
+    /// wave reached nobody who had the app installed.
+    @ViewBuilder private var broadcastBar: some View {
+        let live = session.announcement.flatMap { a in
+            session.isAnnouncementDismissed(a.id) ? nil : a
+        }
+        if live != nil || !session.notices.isEmpty {
+            VStack(spacing: 6) {
+                if let a = live {
+                    broadcastRow(text: a.body, icon: a.kind == "wave" ? "hand.wave.fill" : "megaphone.fill",
+                                 tint: HushTheme.accent) {
+                        session.dismissAnnouncement(a.id)
+                    }
+                    .accessibilityIdentifier("announcementBar")
+                }
+                ForEach(session.notices) { n in
+                    broadcastRow(text: n.body, icon: "bell.badge.fill", tint: .orange) {
+                        session.dismissNotice(n.id)
+                    }
+                    .accessibilityIdentifier("noticeBar")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+        }
+    }
+
+    private func broadcastRow(text: String, icon: String, tint: Color, close: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(tint)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundColor(HushTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(HushTheme.muted)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
+    }
+
     enum Tab: String, CaseIterable, Identifiable {
         case chats = "Chats"
         case videos = "Videos"
@@ -50,6 +105,7 @@ struct ChatListView: View {
                 if session.offline {
                     offlineBar
                 }
+                broadcastBar
                 chatScroll
             } else if tab == .friends {
                 FriendsView()

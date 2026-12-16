@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The eleven themes the web client ships, token for token out of its
 /// stylesheet (js/theme.js). Each one is a full set, not a tint on the default,
@@ -309,5 +310,70 @@ enum HushDate {
         if cal.isDateInYesterday(d) { return "Yesterday" }
         f.dateFormat = "d MMMM"
         return f.string(from: d).uppercased()
+    }
+}
+
+/// The two families the web client serves, embedded as the same files.
+///
+/// The releases as delivered have malformed name tables: four of the five
+/// report a PostScript name of "false", and the bold face calls itself
+/// Semi-bold. Rather than guess one name and silently fall back to San
+/// Francisco, every face is probed by each name it could be registered under
+/// and the first that resolves is used. `probe()` reports what actually
+/// resolved, so a build log or a screenshot says which face is drawing.
+enum HushFont {
+    private static let satoshi: [String: [String]] = [
+        "light": ["Satoshi-Light", "SatoshiLight-Regular", "Satoshi Light", "Satoshi"],
+        "regular": ["Satoshi-Regular", "SatoshiRegular-Regular", "Satoshi Regular", "Satoshi"],
+        "medium": ["Satoshi-Medium", "SatoshiMedium-Regular", "Satoshi Medium", "Satoshi"],
+        "bold": ["Satoshi-Bold", "SatoshiBold-Regular", "Satoshi Bold", "Satoshi-SemiBold", "Satoshi"]
+    ]
+
+    private static let grotesk: [String: [String]] = [
+        "regular": ["SpaceGrotesk-Regular", "Space Grotesk", "SpaceGrotesk-Light", "Space Grotesk Light"],
+        "medium": ["SpaceGrotesk-Medium", "Space Grotesk Medium", "SpaceGrotesk-Regular", "Space Grotesk"]
+    ]
+
+    private static func firstResolved(_ names: [String]) -> String? {
+        names.first { UIFont(name: $0, size: 12) != nil }
+    }
+
+    private static func key(for weight: Font.Weight) -> String {
+        switch weight {
+        case .ultraLight, .thin, .light: return "light"
+        case .medium: return "medium"
+        case .semibold, .bold, .heavy, .black: return "bold"
+        default: return "regular"
+        }
+    }
+
+    /// Reading text: Satoshi, 300 light labels, 400 body, 500 medium, 700 bold.
+    static func reading(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        if let name = firstResolved(satoshi[key(for: weight)] ?? []) {
+            return .custom(name, size: size)
+        }
+        return .system(size: size, weight: weight)
+    }
+
+    /// Titles and numerals: Space Grotesk, 400 and 500.
+    static func title(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
+        let k = weight == .regular || weight == .light ? "regular" : "medium"
+        if let name = firstResolved(grotesk[k] ?? []) {
+            return .custom(name, size: size)
+        }
+        return .system(size: size, weight: weight)
+    }
+
+    /// What resolved, for the build log and for a screenshot to prove it.
+    static func probe() -> String {
+        var parts: [String] = []
+        for key in ["light", "regular", "medium", "bold"] {
+            parts.append("satoshi-" + key + "=" + (firstResolved(satoshi[key] ?? []) ?? "SYSTEM"))
+        }
+        for key in ["regular", "medium"] {
+            parts.append("grotesk-" + key + "=" + (firstResolved(grotesk[key] ?? []) ?? "SYSTEM"))
+        }
+        let families = UIFont.familyNames.filter { $0.lowercased().contains("satoshi") || $0.lowercased().contains("grotesk") }
+        return parts.joined(separator: " ") + " families=" + families.joined(separator: ",")
     }
 }

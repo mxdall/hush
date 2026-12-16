@@ -36,6 +36,13 @@ targets:
     info:
       path: Info.plist
       properties:
+        # the two families the web client serves, embedded as the same files
+        UIAppFonts:
+          - Satoshi-Light.ttf
+          - Satoshi-Regular.ttf
+          - Satoshi-Medium.ttf
+          - Satoshi-Bold.ttf
+          - SpaceGrotesk-Variable.ttf
         CFBundleDisplayName: Hush
         # expanded from the build settings, so the ipa carries the build
         # number the CI passes in. Hardcoded, every build said 1, and the

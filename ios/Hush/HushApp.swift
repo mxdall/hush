@@ -9,7 +9,10 @@ struct HushApp: App {
             RootView()
                 .environmentObject(session)
                 .tint(HushTheme.accent)
-                .task { await UpdateCheck.shared.check() }
+                .task {
+                    print("[fonts] " + HushFont.probe())
+                    await UpdateCheck.shared.check()
+                }
         }
     }
 }

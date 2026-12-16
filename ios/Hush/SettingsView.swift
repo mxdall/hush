@@ -395,10 +395,10 @@ struct SettingsSheet: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(HushTheme.muted)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+            .padding(.vertical, 14)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(HushTheme.hair).frame(height: 1)
+            }
         }
     }
 }

@@ -33,9 +33,9 @@ struct ProfileView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("You")
-                    .font(.system(size: 26, weight: .bold))
-                    .tracking(-0.8)
+                Text("you")
+                    .font(HushFont.title(22, .medium))
+                    .tracking(-0.4)
                     .foregroundColor(HushTheme.text)
                 Spacer(minLength: 0)
             }

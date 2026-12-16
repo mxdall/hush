@@ -148,9 +148,9 @@ struct ChatListView: View {
     private var topBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text("Hush")
-                    .font(.system(size: 26, weight: .bold))
-                    .tracking(-0.8)
+                Text("hush")
+                    .font(HushFont.title(22, .medium))
+                    .tracking(-0.4)
                     .foregroundColor(HushTheme.text)
 
                 Spacer(minLength: 0)
@@ -401,7 +401,7 @@ struct ChatListView: View {
                                     Image(systemName: item.icon)
                                         .font(.system(size: 20, weight: .regular))
                                     Text(item.rawValue.lowercased())
-                                        .font(.system(size: 9, weight: .medium))
+                                        .font(HushFont.reading(9, .regular))
                                         .tracking(0.9)
                                 }
                                 .foregroundColor(tab == item ? HushTheme.accent : HushTheme.muted2)
@@ -439,8 +439,8 @@ struct FriendRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(friend.profile.name)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .tracking(-0.15)
+                        .font(HushFont.reading(15, .medium))
+                        .tracking(-0.1)
                         .foregroundColor(HushTheme.text)
                         .lineLimit(1)
                     if let role, !role.isEmpty {
@@ -468,12 +468,12 @@ struct FriendRow: View {
                     }
                     if let last = last {
                         Text(HushDate.short(last.created_at))
-                            .font(.system(size: 11.5))
+                            .font(HushFont.reading(10, .regular))
                             .foregroundColor(HushTheme.muted2)
                     }
                 }
                 Text(last.map { $0.text } ?? "Say something")
-                    .font(.system(size: 13.5))
+                    .font(HushFont.reading(13, .regular))
                     .italic(last == nil)
                     .foregroundColor(last == nil ? HushTheme.muted2 : HushTheme.muted)
                     .lineLimit(1)

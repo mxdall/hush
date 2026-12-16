@@ -316,62 +316,73 @@ enum HushDate {
 /// The two families the web client serves, embedded as the same files.
 ///
 /// The releases as delivered have malformed name tables: four of the five
-/// report a PostScript name of "false", and the bold face calls itself
-/// Semi-bold. Rather than guess one name and silently fall back to San
-/// Francisco, every face is probed by each name it could be registered under
-/// and the first that resolves is used. `probe()` reports what actually
-/// resolved, so a build log or a screenshot says which face is drawing.
+/// report a PostScript name of the literal string "false", which iOS cannot
+/// resolve. Only the name table was rewritten: every other table, and so every
+/// glyph and every advance width, is byte-identical to the file the web draws.
+/// Each face is named by the weight the web uses it at, not by what the file
+/// says about itself.
+///
+/// Space Grotesk is variable and its default instance is Light, so it is never
+/// used at its default: the weight axis is set to 400 for numerals and 500 for
+/// titles on every call, and `probe()` reports the axis that came back.
 enum HushFont {
-    private static let satoshi: [String: [String]] = [
-        "light": ["Satoshi-Light", "SatoshiLight-Regular", "Satoshi Light", "Satoshi"],
-        "regular": ["Satoshi-Regular", "SatoshiRegular-Regular", "Satoshi Regular", "Satoshi"],
-        "medium": ["Satoshi-Medium", "SatoshiMedium-Regular", "Satoshi Medium", "Satoshi"],
-        "bold": ["Satoshi-Bold", "SatoshiBold-Regular", "Satoshi Bold", "Satoshi-SemiBold", "Satoshi"]
-    ]
+    static let satoshiLight = "Satoshi-Light"
+    static let satoshiRegular = "Satoshi-Regular"
+    static let satoshiMedium = "Satoshi-Medium"
+    static let satoshiBold = "Satoshi-Bold"
+    static let spaceGrotesk = "SpaceGrotesk"
 
-    private static let grotesk: [String: [String]] = [
-        "regular": ["SpaceGrotesk-Regular", "Space Grotesk", "SpaceGrotesk-Light", "Space Grotesk Light"],
-        "medium": ["SpaceGrotesk-Medium", "Space Grotesk Medium", "SpaceGrotesk-Regular", "Space Grotesk"]
-    ]
+    private static let weightAxis = NSNumber(value: 0x77676874 as UInt32) // 'wght'
 
-    private static func firstResolved(_ names: [String]) -> String? {
-        names.first { UIFont(name: $0, size: 12) != nil }
-    }
-
-    private static func key(for weight: Font.Weight) -> String {
-        switch weight {
-        case .ultraLight, .thin, .light: return "light"
-        case .medium: return "medium"
-        case .semibold, .bold, .heavy, .black: return "bold"
-        default: return "regular"
-        }
+    private static func exists(_ name: String) -> Bool {
+        UIFont(name: name, size: 12) != nil
     }
 
     /// Reading text: Satoshi, 300 light labels, 400 body, 500 medium, 700 bold.
     static func reading(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        if let name = firstResolved(satoshi[key(for: weight)] ?? []) {
-            return .custom(name, size: size)
+        let name: String
+        switch weight {
+        case .ultraLight, .thin, .light: name = satoshiLight
+        case .medium: name = satoshiMedium
+        case .semibold, .bold, .heavy, .black: name = satoshiBold
+        default: name = satoshiRegular
         }
+        if exists(name) { return .custom(name, size: size) }
         return .system(size: size, weight: weight)
     }
 
-    /// Titles and numerals: Space Grotesk, 400 and 500.
+    /// Titles and numerals: Space Grotesk, 400 for numerals, 500 for titles,
+    /// with the weight axis set explicitly so it is never the Light default.
     static func title(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
-        let k = weight == .regular || weight == .light ? "regular" : "medium"
-        if let name = firstResolved(grotesk[k] ?? []) {
-            return .custom(name, size: size)
-        }
+        let wght: CGFloat = (weight == .regular || weight == .light) ? 400 : 500
+        if let font = grotesk(size: size, wght: wght) { return Font(font) }
         return .system(size: size, weight: weight)
     }
 
-    /// What resolved, for the build log and for a screenshot to prove it.
+    static func numerals(_ size: CGFloat) -> Font {
+        title(size, .regular)
+    }
+
+    static func grotesk(size: CGFloat, wght: CGFloat) -> UIFont? {
+        guard let base = UIFont(name: spaceGrotesk, size: size) else { return nil }
+        let variations: [NSNumber: NSNumber] = [weightAxis: NSNumber(value: Double(wght))]
+        let attrs: [UIFontDescriptor.AttributeName: Any] = [
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): variations
+        ]
+        return UIFont(descriptor: base.fontDescriptor.addingAttributes(attrs), size: size)
+    }
+
+    /// What resolved, and at what axis, for the build log.
     static func probe() -> String {
         var parts: [String] = []
-        for key in ["light", "regular", "medium", "bold"] {
-            parts.append("satoshi-" + key + "=" + (firstResolved(satoshi[key] ?? []) ?? "SYSTEM"))
+        for name in [satoshiLight, satoshiRegular, satoshiMedium, satoshiBold] {
+            parts.append(name + "=" + (exists(name) ? "ok" : "SYSTEM"))
         }
-        for key in ["regular", "medium"] {
-            parts.append("grotesk-" + key + "=" + (firstResolved(grotesk[key] ?? []) ?? "SYSTEM"))
+        if let font = grotesk(size: 12, wght: 500) {
+            let axis = (CTFontCopyVariation(font as CTFont) as? [NSNumber: NSNumber])?[weightAxis]?.doubleValue
+            parts.append(spaceGrotesk + "=" + (axis.map { "wght" + String(Int($0)) } ?? "no-axis"))
+        } else {
+            parts.append(spaceGrotesk + "=SYSTEM")
         }
         let families = UIFont.familyNames.filter { $0.lowercased().contains("satoshi") || $0.lowercased().contains("grotesk") }
         return parts.joined(separator: " ") + " families=" + families.joined(separator: ",")

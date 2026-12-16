@@ -393,32 +393,41 @@ extension Session {
     func streak(with peer: String) -> Int {
         if let n = streaks[peer] { return n }
         guard let uid = me?.id else { return 0 }
-        let cal = Calendar.current
-        var days = Set<DateComponents>()
+        /* The view is the source of truth. This is only the number shown before
+           it loads, so it has to follow the same rule or the flame changes the
+           moment the view arrives: Cairo days, both people wrote, a run that
+           ends today or yesterday. It used to count any day either of them
+           wrote, in the device's own calendar. */
+        var cairo = Calendar(identifier: .gregorian)
+        cairo.timeZone = TimeZone(identifier: "Africa/Cairo") ?? TimeZone(identifier: "UTC")!
+        var mine = Set<DateComponents>()
+        var theirs = Set<DateComponents>()
         for m in allMessagesForStreak(peer: peer, uid: uid) {
             guard let raw = m.created_at, let d = hushDate(raw) else { continue }
-            let c = cal.dateComponents([.year, .month, .day], from: d)
-            days.insert(c)
+            let c = cairo.dateComponents([.year, .month, .day], from: d)
+            if m.sender == uid { mine.insert(c) } else { theirs.insert(c) }
         }
-        if days.isEmpty { return 0 }
+        let both = mine.intersection(theirs)
+        if both.isEmpty { return 0 }
         var cursor = Date()
-        var first = cal.dateComponents([.year, .month, .day], from: cursor)
-        if !days.contains(first) {
-            cursor = cal.date(byAdding: .day, value: -1, to: cursor) ?? cursor
-            first = cal.dateComponents([.year, .month, .day], from: cursor)
+        var day = cairo.dateComponents([.year, .month, .day], from: cursor)
+        if !both.contains(day) {
+            cursor = cairo.date(byAdding: .day, value: -1, to: cursor) ?? cursor
+            day = cairo.dateComponents([.year, .month, .day], from: cursor)
         }
         var count = 0
-        while days.contains(first) {
+        while both.contains(day) {
             count += 1
-            cursor = cal.date(byAdding: .day, value: -1, to: cursor) ?? cursor
-            first = cal.dateComponents([.year, .month, .day], from: cursor)
+            cursor = cairo.date(byAdding: .day, value: -1, to: cursor) ?? cursor
+            day = cairo.dateComponents([.year, .month, .day], from: cursor)
         }
         return count
     }
 
     private func allMessagesForStreak(peer: String, uid: String) -> [Message] {
+        /* only this pair: a message from me to someone else is not this streak */
         var out = chatMessages.filter {
-            $0.sender == peer || $0.recipient == peer || $0.sender == uid || $0.recipient == uid
+            ($0.sender == peer && $0.recipient == uid) || ($0.sender == uid && $0.recipient == peer)
         }
         if let last = lastByPeer[peer], !out.contains(where: { $0.id == last.id }) {
             out.append(last)

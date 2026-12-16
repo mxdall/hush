@@ -179,7 +179,7 @@ workflows:
             echo "A 403 or 404 here means the token lacks Contents read and write on mxdall/hush."
             exit 1
           fi
-          gh release edit ios --notes "Unsigned device IPA. Built from ${CM_COMMIT:-unknown} on $(date -u +%Y-%m-%d)." >/dev/null 2>&1 || true
+          gh release edit ios --notes "Unsigned device IPA. Built from ${CM_COMMIT:-unknown} on $(date -u +%Y-%m-%d). build ${BUILD_NUMBER:-0}" >/dev/null 2>&1 || true
 
           URL="https://github.com/mxdall/hush/releases/download/ios/Hush.ipa"
           echo "== verifying the link actually serves the file: $URL =="

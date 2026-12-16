@@ -29,17 +29,15 @@ struct ChatListView: View {
     /// the web only: the apps never read app_public_state or my_notices, so a
     /// wave reached nobody who had the app installed.
     @ViewBuilder private var broadcastBar: some View {
-        let live: HushAnnouncement? = session.announcement.flatMap { a -> HushAnnouncement? in
-            session.isAnnouncementDismissed(a.id) ? nil : a
-        }
-        if live != nil || !session.notices.isEmpty {
+        let notice = session.ownerNotice
+        if notice != nil || !session.notices.isEmpty {
             VStack(spacing: 6) {
-                if let a = live {
-                    broadcastRow(text: a.body, icon: a.kind == "wave" ? "hand.wave.fill" : "megaphone.fill",
-                                 tint: HushTheme.accent) {
-                        session.dismissAnnouncement(a.id)
-                    }
-                    .accessibilityIdentifier("announcementBar")
+                if let n = notice {
+                    /* the owner's announcement, from owner_shouts: the same row
+                       the web draws. It is not dismissible, because it is his
+                       until he takes it down. */
+                    broadcastRow(text: n.body, icon: "crown.fill", tint: HushTheme.accent, close: nil)
+                        .accessibilityIdentifier("announcementBar")
                 }
                 ForEach(session.notices) { n in
                     broadcastRow(text: n.body, icon: "bell.badge.fill", tint: .orange) {
@@ -54,7 +52,7 @@ struct ChatListView: View {
         }
     }
 
-    private func broadcastRow(text: String, icon: String, tint: Color, close: @escaping () -> Void) -> some View {
+    private func broadcastRow(text: String, icon: String, tint: Color, close: (() -> Void)? = nil) -> some View {
         HStack(alignment: .top, spacing: 9) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .bold))
@@ -65,14 +63,16 @@ struct ChatListView: View {
                 .foregroundColor(HushTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(HushTheme.muted)
-                    .frame(width: 22, height: 22)
+            if let close {
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(HushTheme.muted)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)

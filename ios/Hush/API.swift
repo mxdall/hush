@@ -334,6 +334,13 @@ final class API {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
 
+    /// The owner's live announcements and waves. The web polls this table every
+    /// twenty seconds; app_public_state.announcements is a different, empty list.
+    func shouts(token: String) async throws -> [[String: Any]] {
+        let data = try await call("rest/v1/owner_shouts", "select=*&active=eq.true&order=created_at.desc&limit=10", token: token)
+        return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+    }
+
     /// Notices addressed to me: a wave, a warning, a nudge from the owner.
     func myNotices(token: String) async throws -> [[String: Any]] {
         let out = try await rpcJSON("my_notices", [:], token: token)

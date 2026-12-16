@@ -45,6 +45,13 @@ final class Session: ObservableObject {
     /// to me. Both come from calls the apps never made: a wave from the owner
     /// showed up on the web and nowhere else.
     @Published var announcement: HushAnnouncement?
+    /// The owner's live announcement from owner_shouts, which is the table the
+    /// web actually draws from. app_public_state.announcements is a different,
+    /// empty list, so reading only that is why a wave never showed.
+    @Published var ownerNotice: HushShout?
+    @Published var recentShouts: [HushShout] = []
+    /// Set when a fresh wave arrives; RootView shows the full-screen band.
+    @Published var waveShowing = false
     @Published var notices: [HushNotice] = []
     @Published var dismissedAnnouncements: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "hush.announcements.dismissed") ?? [])
@@ -95,6 +102,7 @@ final class Session: ObservableObject {
     var openPeer: String?
     private let realtime = Realtime()
     private var refreshTask: Task<Void, Never>?
+    private var shoutPoll: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
     private var typingSentAt = Date(timeIntervalSince1970: 0)
     private var currentCallId: String?
@@ -174,6 +182,7 @@ final class Session: ObservableObject {
             if phase != .signedIn { phase = .signedIn }
             startRealtime()
             startPresence()
+            startShoutPoll()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
         } catch let e as APIError where e.network {
@@ -536,7 +545,8 @@ final class Session: ObservableObject {
         me = meProfile
         /* one announcement and one notice, so the screenshot harness and the
            smoke suite can see the banner the apps used to miss */
-        announcement = HushAnnouncement(id: "demo-announcement", kind: "wave", body: "Welcome to Hush")
+        ownerNotice = HushShout(id: "demo-announcement", kind: "notice", body: "Welcome to Hush",
+                                active: true, createdAt: Date())
         notices = [HushNotice(id: "demo-notice", body: "A wave from the owner")]
         friends = [
             Friend(id: qa.id, profile: qa),
@@ -1080,6 +1090,51 @@ final class Session: ObservableObject {
         notices.removeAll { $0.id == id }
         Task {
             if let t = try? await token() { try? await API.shared.noticesSeen(ids: [id], token: t) }
+        }
+    }
+
+    /// owner_shouts, polled every twenty seconds like the web does.
+    func refreshShouts() async {
+        if Session.demoMode || phase != .signedIn { return }
+        guard let t = try? await token() else { return }
+        guard let rows = try? await API.shared.shouts(token: t) else { return }
+        let parsed: [HushShout] = rows.compactMap { r in
+            guard let id = r["id"] as? String, let kind = r["kind"] as? String else { return nil }
+            return HushShout(id: id,
+                             kind: kind,
+                             body: (r["body"] as? String) ?? "",
+                             active: (r["active"] as? Bool) ?? true,
+                             createdAt: HushDate.parse((r["created_at"] as? String) ?? ""))
+        }
+        recentShouts = parsed
+        ownerNotice = parsed.first { $0.kind == "notice" && !$0.body.isEmpty }
+        if let wave = parsed.first(where: { $0.isWave }), let when = wave.createdAt {
+            let key = "hush.lastWave"
+            let last = UserDefaults.standard.double(forKey: key)
+            let stamp = when.timeIntervalSince1970
+            /* the web only shows a wave created in the last three minutes, and
+               only once, so a relaunch does not replay an old one */
+            if stamp > last, Date().timeIntervalSince(when) < 180 {
+                UserDefaults.standard.set(stamp, forKey: key)
+                await showWave()
+            }
+        }
+    }
+
+    @MainActor
+    private func showWave() async {
+        waveShowing = true
+        try? await Task.sleep(nanoseconds: 4_300_000_000)
+        waveShowing = false
+    }
+
+    func startShoutPoll() {
+        shoutPoll?.cancel()
+        shoutPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshShouts()
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
         }
     }
 

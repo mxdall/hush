@@ -42,6 +42,12 @@ struct RootView: View {
                 }
             }
         }
+        .overlay {
+            if session.waveShowing {
+                WaveBand()
+                    .transition(.opacity)
+            }
+        }
         .task {
             await session.boot()
             if Session.demoCall {
@@ -110,5 +116,35 @@ struct SplashView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(HushTheme.bg)
+    }
+}
+
+
+/// The full-screen band the web shows for a few seconds when the owner waves.
+/// Same words, drawn here rather than loaded from anywhere.
+struct WaveBand: View {
+    @State private var on = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            HStack(spacing: 10) {
+                Text("\u{1F451}").font(.system(size: 22))
+                Text("THE OWNER IS HERE")
+                    .font(.system(size: 17, weight: .heavy))
+                    .foregroundColor(.white)
+                    .kerning(1.2)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HushTheme.accent.opacity(0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(HushTheme.accent.opacity(0.7), lineWidth: 1))
+            .scaleEffect(on ? 1 : 0.92)
+            .opacity(on ? 1 : 0)
+        }
+        .accessibilityIdentifier("waveBand")
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { on = true }
+        }
     }
 }

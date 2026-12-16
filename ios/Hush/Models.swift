@@ -152,6 +152,17 @@ struct HushNotice: Identifiable, Equatable {
     let body: String
 }
 
+/// One row of owner_shouts: an announcement (kind notice) or a wave.
+struct HushShout: Identifiable, Equatable {
+    let id: String
+    let kind: String
+    let body: String
+    let active: Bool
+    let createdAt: Date?
+
+    var isWave: Bool { kind == "wave" }
+}
+
 struct Sticker: Codable, Identifiable, Hashable {
     let id: String
     let owner: String

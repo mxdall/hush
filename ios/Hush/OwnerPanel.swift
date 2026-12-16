@@ -67,6 +67,7 @@ struct OwnerPanelView: View {
     @State private var people: [OwnerUser] = []
     @State private var flags: [OwnerFlag] = []
     @State private var platforms: [OwnerPlatform] = []
+    @State private var shoutRows: [HushShout] = []
     @State private var audit: [OwnerAudit] = []
 
     @State private var tab = 0
@@ -457,8 +458,8 @@ struct OwnerPanelView: View {
                 .font(.system(size: 12.5))
                 .foregroundColor(HushTheme.muted)
             Picker("", selection: $shoutKind) {
-                Text("Info").tag("info")
-                Text("Warning").tag("warn")
+                Text("Announcement").tag("notice")
+                Text("Wave").tag("wave")
             }
             .pickerStyle(.segmented)
             TextEditor(text: $shoutText)
@@ -481,7 +482,44 @@ struct OwnerPanelView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 11))
             }
             .disabled(shoutText.isEmpty || busy)
+            if !shoutRows.isEmpty {
+                Text("Recent")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(HushTheme.muted)
+                    .padding(.top, 6)
+                ForEach(shoutRows) { row in
+                    HStack(spacing: 10) {
+                        Image(systemName: row.isWave ? "hand.wave.fill" : "megaphone.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(row.active ? HushTheme.accent : HushTheme.muted)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.body.isEmpty ? (row.isWave ? "Wave" : "(no text)") : row.body)
+                                .font(.system(size: 13))
+                                .foregroundColor(row.active ? HushTheme.text : HushTheme.muted)
+                                .lineLimit(2)
+                            Text(row.active ? "live" : "taken down")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(row.active ? HushTheme.online : HushTheme.muted)
+                        }
+                        Spacer(minLength: 6)
+                        if row.active {
+                            Button("Take down") { Task { await takeDownShout(row.id) } }
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(HushTheme.danger)
+                        }
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(HushTheme.panel))
+                }
+            }
         }
+    }
+
+    private func takeDownShout(_ id: String) async {
+        do {
+            _ = try await call("owner_shout_off", ["p_id": id])
+            await loadAll()
+        } catch { fail(error) }
     }
 
     private var switchesTab: some View {
@@ -646,6 +684,15 @@ struct OwnerPanelView: View {
             flags = OwnerPanelView.flagsFrom(try await call("owner_flags"))
             platforms = OwnerPanelView.platformsFrom(try await call("owner_app_config"))
             audit = OwnerPanelView.auditFrom(try await call("owner_audit_list", ["p_limit": 100]))
+            let shoutRaw = (try? await call("owner_shouts", ["p_limit": 20])) as? [[String: Any]] ?? []
+            shoutRows = shoutRaw.compactMap { r in
+                guard let id = r["id"] as? String, let kind = r["kind"] as? String else { return nil }
+                return HushShout(id: id,
+                                 kind: kind,
+                                 body: (r["body"] as? String) ?? "",
+                                 active: (r["active"] as? Bool) ?? false,
+                                 createdAt: HushDate.parse((r["created_at"] as? String) ?? ""))
+            }
             if platforms.count > 0, !platforms.contains(where: { $0.id == editPlatform }) {
                 editPlatform = platforms[0].id
             }

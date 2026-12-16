@@ -1,0 +1,139 @@
+/* App shell: the route stack and the few pieces that are not part of any one
+   screen. Everything visual comes from system.css, which is the approved
+   design set. */
+html, body { height: 100%; }
+body {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  position: relative;
+}
+#app { position: absolute; inset: 0; }
+
+/* route stack: one screen on top, the last one sliding out under it */
+.rt { position: absolute; inset: 0; display: none; }
+.rt.on { display: block; }
+.rt.fwd { animation: rt-in 300ms cubic-bezier(.22,.61,.36,1) both; }
+.rt.back { animation: rt-back-in 300ms cubic-bezier(.22,.61,.36,1) both; }
+.rt.leave { animation: rt-out 300ms cubic-bezier(.22,.61,.36,1) both; pointer-events: none; }
+.rt.leave-back { animation: rt-back-out 300ms cubic-bezier(.22,.61,.36,1) both; pointer-events: none; }
+@keyframes rt-in { from { transform: translateX(22px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rt-out { from { transform: none; opacity: 1; } to { transform: translateX(-14px); opacity: 0; } }
+@keyframes rt-back-in { from { transform: translateX(-22px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rt-back-out { from { transform: none; opacity: 1; } to { transform: translateX(22px); opacity: 0; } }
+
+/* the boot splash: his mark, nothing else, until the store is open */
+#boot {
+  position: fixed; inset: 0; background: var(--bg); z-index: 90;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 260ms cubic-bezier(.22,.61,.36,1);
+}
+#boot.gone { opacity: 0; pointer-events: none; }
+#boot .mark { width: 168px; animation: mark-in 700ms cubic-bezier(.22,.61,.36,1) both; }
+@keyframes mark-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(8px);
+  background: var(--tx); color: var(--inv);
+  font-size: 12px; letter-spacing: .04em; padding: 10px 15px; border-radius: 2px;
+  z-index: 95; opacity: 0; pointer-events: none;
+  transition: opacity 160ms, transform 160ms;
+}
+.toast.on { opacity: 1; transform: translateX(-50%); }
+
+/* one line of plain text under a field, for errors and hints */
+.amsg { font-size: 12.5px; color: var(--tx2); min-height: 18px; letter-spacing: .01em; }
+.amsg.bad { color: var(--tx); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rt.fwd, .rt.back, .rt.leave, .rt.leave-back, #boot .mark { animation-duration: 1ms; }
+}
+
+/* the send state sits beside the time, quiet until it matters */
+.stamp .tick { margin-left: 6px; letter-spacing: .04em; }
+.stamp .tick.bad { color: var(--tx); }
+
+/* media inside a bubble: the frame is the design's, the sizing is here */
+/* a picture keeps its own shape: a wide screenshot was being cropped to a
+   4:3 window and showed a fragment of itself. The frame takes the picture's
+   ratio as soon as the file arrives, and 4:3 stands in while it loads. */
+.bub .frame.media { width: 232px; max-width: 100%; height: auto; max-height: 340px; aspect-ratio: 4 / 3;
+  border-radius: 14px; overflow: hidden; position: relative; }
+.bub .frame.media img, .bub .frame.media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bub .frame.media.failed { width: auto; height: auto; padding: 10px 12px; }
+.bub .frame.media.failed::after { content: "photo could not load"; font-size: 12px; color: var(--tx3); letter-spacing: .02em; }
+
+/* a video is a compact row with its play disc, not a large empty frame */
+.bub .vidrow { display: flex; align-items: center; gap: 12px; min-width: 150px; }
+.bub .vidrow .play { width: 30px; height: 30px; border-radius: 50%; border: 1px solid currentColor; opacity: .9;
+  display: flex; align-items: center; justify-content: center; flex: none; }
+.bub .vidrow .play svg { width: 22px; height: 22px; }
+.bub .vidrow .vl { font-size: 13.5px; letter-spacing: .02em; }
+.bub .vidrow .dur { font-size: 11px; opacity: .6; margin-left: auto; }
+.bub .frame.media .play { position: absolute; }
+.bub .cap { margin-top: 8px; }
+.bub .voice { min-width: 180px; }
+/* the bars need their own height: a flex row with empty children has none */
+.bub .wave { align-items: stretch; }
+.bub .wave i { height: 60%; align-self: center; min-width: 2px; }
+.bub .file { font-size: 13px; color: var(--tx); }
+
+/* one picture, full screen, nothing else */
+.viewer { background: #000; }
+.viewer .vtop { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; z-index: 2; }
+.viewer .vbody { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.viewer img, .viewer video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer .vmsg { display: none; position: absolute; color: var(--tx2); font-size: 12.5px; }
+.viewer.bad img, .viewer.bad video { display: none; }
+.viewer.bad .vmsg { display: block; }
+
+/* avatars: the real picture fills the same disc the initial used */
+/* A picture inside an avatar is clipped to the disc and can never change the
+   layout, whatever its aspect ratio: the box is fixed and the image is
+   absolutely positioned inside it. This was the bug that let a portrait photo
+   paint over the whole chat list. */
+.av, .avbig, .me { position: relative; overflow: hidden; flex: none; }
+/* explicit sizes, so a picture can never be sized by the image itself */
+.av { width: 44px; height: 44px; border-radius: 50%; }
+.avbig { width: 96px; height: 96px; border-radius: 50%; }
+.me { width: 30px; height: 30px; border-radius: 50%; }
+.av.has-img, .avbig.has-img, .me.has-img { padding: 0; }
+.av.has-img img, .avbig.has-img img, .me.has-img img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+/* the picture sits on top of the letter, so a broken picture still shows the
+   person's initial instead of an empty disc */
+.av.has-img img, .avbig.has-img img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: block; border-radius: 50%;
+}
+.row-av { flex: none; }
+
+/* the banner sits behind the top of the profile, hairline under it */
+/* The banner is a fixed strip, clipped to its own box. A tall, wide or tiny
+   upload cannot change the layout because the height is hard and the overflow
+   is hidden. */
+.pbanner {
+  position: absolute; left: 0; right: 0; top: 0; height: 148px;
+  overflow: hidden; background: var(--surface); opacity: 0;
+  background-size: cover; background-position: center;
+  /* square bottom edge: the rounded corners read as a stray outline
+     against the black page, and the gradient already fades the strip out */
+}
+.pbanner.has { opacity: 1; }
+.pbanner.has::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,.35), var(--bg) 96%);
+}
+.phead { position: relative; z-index: 1; }
+
+/* the splash is the mark, and under it the version, nothing else */
+#boot { flex-direction: column; gap: 22px; }
+#boot .ver {
+  font-family: var(--font-display); font-size: 11px; letter-spacing: .3em;
+  color: var(--tx3); text-transform: lowercase;
+  animation: mark-in 700ms cubic-bezier(.22,.61,.36,1) 120ms both;
+}

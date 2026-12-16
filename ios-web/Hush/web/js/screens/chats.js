@@ -1,0 +1,465 @@
+/* Chat list and chat thread.
+   Both read the device first and never wait on the network to show something.
+   Sending is optimistic: the message appears at once as pending, the queue
+   takes it out, and the row swaps to sent when the server answers. */
+import { h, icon, esc, stamp, dayLabel, initial, toast, avatar } from '../ui.js';
+import { mountStories } from './stories.js';
+import { compressImage, pickFile, stamp as tick } from '../image.js';
+
+
+function row(chat, profile, name) {
+  const last = chat.last || {};
+  const words = { image: 'photo', photo: 'photo', video: 'video', voice: 'voice note', audio: 'voice note', file: 'file' };
+  const body = last.deleted_at
+    ? 'message deleted'
+    : last.body || (last.attachment_type ? words[String(last.attachment_type).toLowerCase()] || 'attachment' : '');
+  return (
+    // data-peer is a contract with the Android wrapper: it is the only place
+    // the peer exists in the DOM, and the watcher reads it to know which chat
+    // is open. Renaming it silently kills notifications.
+    '<div class="row" data-peer="' + esc(chat.peer) + '">' +
+    avatar(profile, { cls: 'row-av' }) +
+    '<div class="mid"><div class="nm">' + esc(name) + '</div>' +
+    '<div class="ms">' + esc(body) + '</div></div>' +
+    '<span class="right"><div class="tm">' + esc(stamp(last.created_at)) + '</div>' +
+    (chat.unread ? '<div class="badge">' + chat.unread + '</div>' : '') +
+    '</span></div>'
+  );
+}
+
+export function chatlist(ctx) {
+  const el = h(
+    '<section class="screen"><header><h1>chats</h1><span class="grow"></span>' +
+      '<div class="disc" data-act="search">' + icon('search') + '</div>' +
+      '<div class="me" data-act="you">' + esc(initial(ctx.me.name || '?')) + '</div></header>' +
+      '<div class="list" id="list"><div class="empty">loading</div></div>' +
+      '</section>'
+  );
+  const list = el.querySelector('#list');
+  const people = new Map();
+
+  async function personFor(peer) {
+    if (people.has(peer)) return people.get(peer);
+    let row = { id: peer, username: peer };
+    try {
+      const rows = await ctx.api.profiles([peer]);
+      if (rows && rows[0]) row = rows[0];
+    } catch (e) {
+      /* offline: the id is still a fair label until the profile loads */
+    }
+    const name = row.display_name || row.username || peer;
+    const person = { row, name };
+    people.set(peer, person);
+    return person;
+  }
+
+  async function render() {
+    const chats = await ctx.store.chats(ctx.me.id);
+    if (!chats.length) {
+      list.innerHTML = '<div class="empty">no chats yet. find someone in friends.</div>';
+      return;
+    }
+    const rows = [];
+    let day = null;
+    for (const c of chats) {
+      const person = await personFor(c.peer);
+      const d = dayLabel(c.last.created_at);
+      if (d !== day) {
+        day = d;
+        rows.push('<div class="day">' + esc(d) + '</div>');
+      }
+      rows.push(row(c, person.row, person.name));
+    }
+    list.innerHTML = rows.join('');
+    list.querySelectorAll('.row').forEach((r) => {
+      r.addEventListener('click', (e) => {
+        const person = people.get(r.dataset.peer);
+        const name = person ? person.name : r.dataset.peer;
+        // the picture or the name opens the person; anywhere else opens the chat
+        const onIdentity = e.target.closest('.row-av, .nm');
+        if (onIdentity) return ctx.go('person', { peer: r.dataset.peer, name });
+        ctx.go('thread', { peer: r.dataset.peer, name });
+      });
+    });
+  }
+
+  el.querySelector('[data-act=search]').addEventListener('click', () => ctx.go('search'));
+  el.querySelector('[data-act=you]').addEventListener('click', () => ctx.go('you'));
+
+  render();
+  mountStories(ctx, el);
+  (async () => {
+    try {
+      const rows = await ctx.api.profile(ctx.me.id);
+      const me = rows && rows[0];
+      if (me && me.avatar_url) {
+        const disc = el.querySelector('.me');
+        if (disc) {
+          disc.classList.add('has-img');
+          disc.textContent = '';
+          const img = document.createElement('img');
+          img.src = me.avatar_url;
+          img.alt = '';
+          img.onerror = () => {
+            disc.classList.remove('has-img');
+            disc.textContent = initial(ctx.me.name || '?');
+          };
+          disc.appendChild(img);
+        }
+      }
+    } catch (e) {
+      /* offline: the initial stays */
+    }
+  })();
+  const onSync = () => render();
+  ctx.bus.on('sync', onSync);
+  return {
+    el,
+    onLeave() {
+      ctx.bus.off('sync', onSync);
+    },
+  };
+}
+
+/* ---- the thread -------------------------------------------------------- */
+
+function attachment(m) {
+  const type = (m.attachment_type || '').toLowerCase();
+  const url = m.attachment_url || '';
+  const meta = m.attachment_meta || {};
+  if (!url) return '';
+
+  if (type === 'image' || type === 'photo' || /^image\//.test(type)) {
+    return (
+      '<div class="frame media" data-open="' + esc(url) + '" data-kind="image">' +
+      '<img loading="lazy" src="' + esc(url) + '" alt="" ' +
+      'onload="var f=this.parentNode;if(this.naturalWidth&&this.naturalHeight)f.style.aspectRatio=this.naturalWidth+\' / \'+this.naturalHeight" ' +
+      'onerror="var f=this.parentNode;f.classList.add(\'failed\');f.removeAttribute(\'data-open\');this.remove()">' +
+      '</div>'
+    );
+  }
+  if (type === 'video') {
+    const dur = meta.duration ? Math.round(meta.duration) + 's' : '';
+    return (
+      '<div class="vidrow" data-open="' + esc(url) + '" data-kind="video">' +
+      '<span class="play">' + icon('play').replace(/^<span[^>]*>|<\/span>$/g, '') + '</span>' +
+      '<span class="vl">video</span>' +
+      (dur ? '<span class="dur">' + esc(dur) + '</span>' : '') +
+      '</div>'
+    );
+  }
+  if (type === 'audio' || type === 'voice' || type === 'voice_note') {
+    const dur = meta.duration ? Math.round(meta.duration) + 's' : '';
+    return (
+      '<div class="voice" data-audio="' + esc(url) + '">' +
+      '<span class="play">' + icon('play').replace(/^<span[^>]*>|<\/span>$/g, '') + '</span>' +
+      '<span class="wave">' + new Array(28).fill('<i></i>').join('') + '</span>' +
+      (dur ? '<span class="dur">' + esc(dur) + '</span>' : '') +
+      '</div>'
+    );
+  }
+  const name = meta.name || meta.filename || type || 'file';
+  return '<div class="file"><span>' + esc(name) + '</span></div>';
+}
+
+function bubble(m, me) {
+  const out = m.sender === me;
+  const cls = out ? 'out' : 'in';
+  let inner = '';
+  if (m.deleted_at) {
+    inner = '<div class="bub ' + cls + ' gone">message deleted</div>';
+  } else {
+    const media = attachment(m);
+    const body = m.body ? '<div class="bub ' + cls + '">' + esc(m.body) + '</div>' : '';
+    if (media) {
+      inner =
+        '<div class="bub ' + cls + (m.body ? ' with-media' : ' media-only') + '">' +
+        media +
+        (m.body ? '<div class="cap">' + esc(m.body) + '</div>' : '') +
+        '</div>';
+    } else if (body) {
+      inner = body;
+    } else {
+      inner = '';
+    }
+  }
+  const mark =
+    out && m.status === 'pending'
+      ? '<span class="tick">sending</span>'
+      : out && m.status === 'failed'
+      ? '<span class="tick bad">not sent</span>'
+      : '';
+  if (!inner) return '';
+  const fresh = m.created_at && Date.now() - new Date(m.created_at).getTime() < 2500;
+  return (
+    '<div class="grp ' + (out ? 'out' : '') + (fresh ? ' fresh' : '') + (out ? '' : ' in-side') + '" data-cid="' + esc(m.client_id || '') + '">' +
+    inner +
+    '<div class="stamp">' + esc(stamp(m.created_at)) + mark + '</div>' +
+    '</div>'
+  );
+}
+
+export function thread(ctx, params) {
+  const peer = params.peer;
+  const peerName = params.name || peer;
+  const el = h(
+    '<section class="screen">' +
+      '<header class="chat"><span class="icon" data-back="1">' + icon('back') + '</span>' +
+      avatar(params.profile || { username: peerName }) +
+      '<span class="who"><span class="nm">' + esc(peerName) + '</span></span>' +
+      '<span class="acts"><span class="icon">' + icon('call') + '</span><span class="icon">' + icon('video') + '</span></span>' +
+      '</header>' +
+      '<div class="threadwrap"><div class="thread" id="thread"></div></div>' +
+      '<div class="composer"><div class="add" id="add">' + icon('plus').replace(/^<span[^>]*>|<\/span>$/g, '') + '</div>' +
+      '<input class="field" id="text" placeholder="message" autocomplete="off">' +
+      '<div class="ctl" id="send">' + icon('mic').replace(/^<span[^>]*>|<\/span>$/g, '') + '</div></div>' +
+      '</section>'
+  );
+
+  const list = el.querySelector('#thread');
+  const input = el.querySelector('#text');
+  const send = el.querySelector('#send');
+  let hasMore = false;
+  let loading = false;
+
+  function atBottom() {
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  }
+
+  async function render({ keepScroll = false } = {}) {
+    const stick = keepScroll ? atBottom() : true;
+    const page = await ctx.store.thread(peer, ctx.me.id, { limit: 40 });
+    hasMore = page.hasMore;
+    list.innerHTML =
+      page.messages.map((m) => bubble(m, ctx.me.id)).join('') || '<div class="empty">no messages yet</div>';
+    if (stick) list.scrollTop = list.scrollHeight;
+  }
+
+  async function loadOlder() {
+    if (!hasMore || loading) return;
+    loading = true;
+    const first = list.querySelector('.grp');
+    const oldest = first && first.dataset.cid;
+    const rows = await ctx.store.thread(peer, ctx.me.id, { limit: 200 });
+    const msgs = rows.messages;
+    if (msgs.length) {
+      const before = list.scrollHeight;
+      const keep = list.scrollTop;
+      const page = await ctx.store.thread(peer, ctx.me.id, {
+        limit: 40,
+        before: msgs[0].created_at,
+      });
+      hasMore = page.hasMore;
+      list.innerHTML =
+        page.messages.map((m) => bubble(m, ctx.me.id)).join('') + list.innerHTML;
+      list.scrollTop = list.scrollHeight - before + keep;
+    }
+    loading = false;
+  }
+
+  list.addEventListener('scroll', () => {
+    if (list.scrollTop < 60) loadOlder();
+  });
+
+  el.querySelector('[data-back]').addEventListener('click', () => ctx.back());
+
+  /* ---- attachments ---------------------------------------------------- */
+  /* The sheet only carries what the app can actually do. Voice notes need a
+     recorder and contacts need a permission flow, so they are not here yet:
+     a row that does nothing is worse than a row that is not there. */
+  function openSheet() {
+    const sheet = h(
+      '<div class="sheetwrap">' +
+        '<div class="scrim" data-close="1"></div>' +
+        '<div class="sheet">' +
+        '<div class="srow" data-pick="photo"><span class="i">' + icon('camera').replace(/^<span[^>]*>|<\/span>$/g, '') + '</span><span>photo</span></div>' +
+        '<div class="srow" data-pick="video"><span class="i">' + icon('videos').replace(/^<span[^>]*>|<\/span>$/g, '') + '</span><span>video</span></div>' +
+        '<div class="srow" data-pick="file"><span class="i">' + icon('storage').replace(/^<span[^>]*>|<\/span>$/g, '') + '</span><span>file</span></div>' +
+        '</div></div>'
+    );
+    el.appendChild(sheet);
+    const close = () => {
+      sheet.classList.add('closing');
+      setTimeout(() => sheet.remove(), 300);
+    };
+    sheet.querySelector('[data-close]').addEventListener('click', close);
+    sheet.querySelectorAll('[data-pick]').forEach((rowEl) => {
+      rowEl.addEventListener('click', async () => {
+        const kind = rowEl.dataset.pick;
+        close();
+        const accept = kind === 'photo' ? 'image/*' : kind === 'video' ? 'video/*' : '*/*';
+        const file = await pickFile({ accept });
+        if (file) await sendAttachment(file, kind);
+      });
+    });
+  }
+
+  /* One path for a picked file: compress pictures, upload, then send the
+     message with its attachment. Errors are shown, never swallowed. */
+  async function sendAttachment(file, kind) {
+    const MAX = 25 * 1024 * 1024;
+    if (file.size > MAX) {
+      toast('that file is too big. 25 MB is the limit.');
+      return;
+    }
+    toast(kind === 'photo' ? 'sending photo' : 'sending ' + kind);
+    try {
+      const blob = kind === 'photo' ? await compressImage(file) : file;
+      const ext = (blob.type && blob.type.split('/')[1]) || (file.name || '').split('.').pop() || 'bin';
+      const clean = String(ext).replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'bin';
+      const path = 'chat/' + ctx.me.id + '/' + tick() + '.' + clean;
+      const url = await ctx.api.upload(blob, path);
+      const type = kind === 'photo' ? 'image' : kind === 'video' ? 'video' : 'file';
+      const meta = kind === 'file' ? { name: file.name, size: file.size, mime: file.type } : { size: blob.size, mime: blob.type };
+      await ctx.store.queueMessage({
+        peer,
+        sender: ctx.me.id,
+        recipient: peer,
+        body: null,
+        attachment_url: url,
+        attachment_type: type,
+        attachment_meta: meta,
+        created_at: new Date().toISOString(),
+      });
+      await render();
+      ctx.bus.emit('sync');
+      await ctx.sync.once();
+      await render({ keepScroll: true });
+      ctx.bus.emit('sync');
+    } catch (e) {
+      toast(e.status === 0 ? 'no connection. it will send when you are back.' : e.message || 'that did not send');
+    }
+  }
+  // a test seam, the same code the sheet calls
+  el._sendAttachment = sendAttachment;
+
+  list.addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open]');
+    if (open) {
+      ctx.go('viewer', { url: open.dataset.open, kind: open.dataset.kind });
+      return;
+    }
+    const audio = e.target.closest('[data-audio]');
+    if (audio) playVoice(audio);
+  });
+
+  /* voice notes play in place; the bar fills as it goes, nothing faked */
+  let current = null;
+  function playVoice(box) {
+    const url = box.dataset.audio;
+    if (current && current.box === box) {
+      current.el.paused ? current.el.play() : current.el.pause();
+      return;
+    }
+    if (current) {
+      current.el.pause();
+      current.box.querySelectorAll('.wave i').forEach((i) => i.classList.remove('p'));
+    }
+    const el = new Audio(url);
+    current = { el, box };
+    el.addEventListener('timeupdate', () => {
+      const bars = box.querySelectorAll('.wave i');
+      const n = Math.round((el.currentTime / (el.duration || 1)) * bars.length);
+      bars.forEach((b, i) => b.classList.toggle('p', i < n));
+    });
+    el.addEventListener('ended', () => {
+      box.querySelectorAll('.wave i').forEach((i) => i.classList.remove('p'));
+    });
+    el.play().catch(() => {
+      box.classList.add('bad');
+    });
+  }
+
+  function refreshSend() {
+    const typed = input.value.trim().length > 0;
+    send.innerHTML = (typed ? icon('send') : icon('mic')).replace(/^<span[^>]*>|<\/span>$/g, '');
+    send.classList.toggle('ready', typed);
+  }
+
+  async function doSend() {
+    const body = input.value.trim();
+    if (!body) return;
+    input.value = '';
+    refreshSend();
+    const rec = await ctx.store.queueMessage({
+      peer,
+      sender: ctx.me.id,
+      recipient: peer,
+      body,
+      created_at: new Date().toISOString(),
+    });
+    await render();
+    ctx.bus.emit('sync');
+    try {
+      await ctx.sync.once();
+    } catch (e) {
+      /* stays pending; the next pass picks it up */
+    }
+    await render({ keepScroll: true });
+    ctx.bus.emit('sync');
+  }
+
+  el.querySelector('#add').addEventListener('click', openSheet);
+  input.addEventListener('input', refreshSend);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') doSend();
+  });
+  send.addEventListener('click', doSend);
+
+  render();
+  /* the header shows the real picture as soon as the profile is here */
+  (async () => {
+    try {
+      const rows = await ctx.api.profiles([peer]);
+      if (rows && rows[0]) {
+        const head = el.querySelector('header.chat .av, header.chat .avbig');
+        if (head) head.outerHTML = avatar(rows[0]);
+      }
+    } catch (e) {
+      /* offline: the initial stays, which is the honest empty state */
+    }
+  })();
+  /* opening the thread clears the unread on both sides */
+  (async () => {
+    try {
+      await ctx.store.markPeerSeen(peer, ctx.me.id);
+      await ctx.api.markSeen(ctx.me.id, peer);
+      ctx.bus.emit('sync');
+    } catch (e) {
+      /* offline: the count clears next time the connection is there */
+    }
+  })();
+  const onSync = () => render({ keepScroll: true });
+  ctx.bus.on('sync', onSync);
+
+  return {
+    el,
+    onEnter() {
+      input.focus();
+    },
+    onLeave() {
+      ctx.bus.off('sync', onSync);
+    },
+  };
+}
+
+/* Full screen for one picture or one video. Nothing to invent here: the media
+   is either there or the screen says it could not load. */
+export function viewer(ctx, params) {
+  const kind = params.kind === 'video' ? 'video' : 'image';
+  const url = params.url || '';
+  const el = h(
+    '<section class="screen viewer">' +
+      '<div class="vtop"><span class="icon" data-back="1">' + icon('close') + '</span></div>' +
+      '<div class="vbody">' +
+      (kind === 'video'
+        ? '<video src="' + esc(url) + '" controls autoplay playsinline></video>'
+        : '<img src="' + esc(url) + '" alt="">') +
+      '<div class="vmsg">could not load it. the file may have expired.</div>' +
+      '</div></section>'
+  );
+  const media = el.querySelector('img,video');
+  media.addEventListener('error', () => el.classList.add('bad'));
+  el.querySelector('[data-back]').addEventListener('click', () => ctx.back());
+  return { el };
+}

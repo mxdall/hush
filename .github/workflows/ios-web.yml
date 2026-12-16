@@ -1,0 +1,82 @@
+name: ios-web
+
+# Compiles the WebView wrapper on a Mac runner and leaves the unsigned IPA as
+# a build artifact. It publishes nothing: no release, no tag, no asset. The
+# wrapper lives in ios-web/ and the native app in ios/ is untouched.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-web]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd ios-web
+          xcodegen generate
+          xcodebuild -list -project Hush.xcodeproj
+
+      - name: Build unsigned
+        run: |
+          cd ios-web
+          set -o pipefail
+          xcodebuild -project Hush.xcodeproj -target Hush -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/obj" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -120
+
+      - name: Package the IPA
+        run: |
+          set -euo pipefail
+          cd ios-web
+          APP=$(find build -maxdepth 4 -name "Hush.app" -type d -print -quit)
+          echo "found app: $APP"
+          test -n "$APP"
+          rm -rf out
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/Hush.app
+          cd out
+          zip -qry Hush-web-2.0.1-35.ipa Payload
+          ls -lh Hush-web-2.0.1-35.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/Hush.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Hush.app/Info.plist
+          ls -la Payload/Hush.app/web | head -5
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: hush-web-ipa
+          path: ios-web/out/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hush-web-build-log
+          path: ios-web/build.log
+          if-no-files-found: ignore
+          retention-days: 14

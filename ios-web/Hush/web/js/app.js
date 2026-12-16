@@ -1,0 +1,220 @@
+/* Hush: boot, session, routes. */
+import { createApi } from './api.js';
+import { createStore, idbAdapter } from './store.js';
+import { createSync } from './sync.js';
+import { createRouter } from './router.js';
+import * as authScreens from './screens/auth.js';
+import * as chatScreens from './screens/chats.js';
+import * as profileScreens from './screens/profile.js';
+import * as peopleScreens from './screens/people.js';
+import * as settingsScreens from './screens/settings.js';
+import * as personScreens from './screens/person.js';
+import * as firstRun from './screens/firstrun.js';
+import * as feedScreens from './screens/feed.js';
+import * as storyScreens from './screens/stories.js';
+import { toast, tabbar, icon } from './ui.js';
+
+/* The Android wrapper reads this exact key and expects { access_token,
+   refresh_token, expires_at, user } as JSON, re-reading it every fifteen
+   seconds so a rotated token reaches its notification watcher. Renaming the
+   key or changing that shape kills notifications with no error. */
+const SESSION_KEY = 'hush-session-v2';
+const THEME_KEY = 'hush-theme';
+
+function bus() {
+  const map = new Map();
+  return {
+    on(ev, fn) {
+      if (!map.has(ev)) map.set(ev, new Set());
+      map.get(ev).add(fn);
+    },
+    off(ev, fn) {
+      if (map.has(ev)) map.get(ev).delete(fn);
+    },
+    emit(ev, data) {
+      if (map.has(ev)) for (const fn of [...map.get(ev)]) fn(data);
+    },
+  };
+}
+
+function readSession() {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+  } catch (e) {
+    return null;
+  }
+}
+
+async function boot() {
+  const app = document.getElementById('app');
+  const api = createApi();
+  const store = createStore(idbAdapter('hush'));
+  const events = bus();
+
+  let session = readSession();
+  if (session && session.access_token) api.setSession(session);
+
+  const state = {
+    me: session && session.user
+      ? { id: session.user.id, name: (session.user.email || '').split('@')[0] }
+      : null,
+  };
+
+  const sync = createSync({ store, api, me: () => (state.me ? state.me.id : null) });
+
+  const ctx = {
+    api,
+    store,
+    sync,
+    bus: events,
+    get me() {
+      return state.me;
+    },
+    go: (name, params) => router.go(name, params),
+    back: () => router.back(),
+    signedIn,
+    signedOut,
+    router: null,
+    startSync: null,
+  };
+
+  const routes = {
+    signin: () => authScreens.signin(ctx),
+    signup: () => authScreens.signup(ctx),
+    forgot: () => authScreens.forgot(ctx),
+    chats: () => chatScreens.chatlist(ctx),
+    /* the route is named "thread" on purpose: the Android wrapper watches for
+       this name to know which chat is open and stay quiet about it */
+    thread: (p) => chatScreens.thread(ctx, p),
+    you: () => profileScreens.profile(ctx),
+    edit: () => profileScreens.edit(ctx),
+    viewer: (p) => chatScreens.viewer(ctx, p),
+    friends: () => peopleScreens.friends(ctx),
+    search: () => peopleScreens.search(ctx),
+    settings: () => settingsScreens.settings(ctx),
+    person: (p) => personScreens.person(ctx, p),
+    firstrun: () => firstRun.themeStep(ctx),
+    tutorial: () => firstRun.tutorial(ctx),
+    feed: () => feedScreens.feed(ctx),
+    story: (p) => storyScreens.story(ctx, p),
+  };
+
+  /* The tab bar is built once and lives outside the router, so a navigation
+     never rebuilds it. That is what lets the pill travel instead of snapping. */
+  const bar = tabbar(icon);
+  document.body.appendChild(bar.el);
+
+
+  const TAB_ROUTES = { chats: 'chats', feed: 'feed', friends: 'friends', you: 'you' };
+
+  const router = createRouter(app, routes, {
+    onChange(name) {
+      document.body.dataset.route = name;
+      const tab = TAB_ROUTES[name] || null;
+      if (tab) {
+        const wasVisible = !bar.el.hidden;
+        bar.el.hidden = false;
+        document.body.dataset.tabbar = 'on';
+        /* the bar's width is zero while hidden, so the first placement after
+           it appears is instant, and every tap after that slides */
+        bar.set(tab, !wasVisible);
+      } else {
+        bar.el.hidden = true;
+        document.body.dataset.tabbar = 'off';
+      }
+    },
+  });
+
+  /* a tab tap is a switch, not a push: the stack resets to that tab root so
+     there is never a back control behind a tab */
+  bar.el.querySelectorAll('a').forEach((a) => {
+    a.addEventListener('click', () => {
+      const t = a.dataset.tab;
+      if (!t || router.current === t) return;
+      router.replace(t);
+    });
+  });
+
+  ctx.router = null;
+  ctx.startSync = null;
+
+  function signedIn() {
+    session = api.session;
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch (e) {}
+    state.me = {
+      id: session.user.id,
+      name: (session.user.email || '').split('@')[0],
+    };
+    router.replace('chats');
+    startSync();
+  }
+
+  async function signedOut() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+    await store.clear();
+    state.me = null;
+    router.replace('signin');
+  }
+
+  /* One sync pass now, then whenever the app comes back or the network does. */
+  let syncTimer = null;
+  function startSync() {
+    const pass = async () => {
+      try {
+        const res = await sync.once();
+        if (res.offline) return;
+        events.emit('sync', res);
+      } catch (e) {
+        /* offline: the queue keeps its order and we try again later */
+      }
+    };
+    pass();
+    clearInterval(syncTimer);
+    syncTimer = setInterval(pass, 15000);
+    window.addEventListener('online', pass);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pass();
+    });
+  }
+
+  /* theme: dark unless the person chose light */
+  const theme = localStorage.getItem(THEME_KEY) || 'dark';
+  document.documentElement.dataset.mode = theme;
+
+  ctx.router = router;
+  ctx.startSync = startSync;
+
+  if (state.me) {
+    router.replace(firstRun.firstRunDone(state.me.id) ? 'chats' : 'firstrun');
+    startSync();
+  } else {
+    router.replace('signin');
+  }
+
+  const bootEl = document.getElementById('boot');
+  if (bootEl) {
+    bootEl.classList.add('gone');
+    setTimeout(() => bootEl.remove(), 400);
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // a small hook so the smoke test can drive the same code the user does
+  window.__hush = { ctx, router, store, api, sync, state };
+}
+
+boot().catch((e) => {
+  const app = document.getElementById('app');
+  if (app) {
+    app.innerHTML =
+      '<section class="screen"><div class="auth"><div class="ttl">hush</div>' +
+      '<div class="asub">could not start. close and open the app again.</div></div></section>';
+  }
+  console.error('hush boot', e);
+});

@@ -1,0 +1,27 @@
+name: Hush
+options:
+  bundleIdPrefix: com.mxdall
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+targets:
+  Hush:
+    type: application
+    platform: iOS
+    sources:
+      - path: Hush
+        excludes:
+          - web
+      - path: Hush/web
+        type: folder
+    info:
+      path: Hush/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mxdall.hush
+        MARKETING_VERSION: "2.0.1"
+        CURRENT_PROJECT_VERSION: "35"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The design tokens the web rebuild landed on: a monochrome page, one accent,
-/// and hairlines instead of cards. Two modes, dark and light, and nothing else.
-/// A theme key stored by an older build folds into the mode it belonged to, so
-/// nobody's saved choice breaks.
+/// The eleven themes the web client ships, token for token out of its
+/// stylesheet (js/theme.js). Each one is a full set, not a tint on the default,
+/// and each carries its own accent and second colour, which is what the send
+/// and mic disc gradients are made from. The choice belongs to the account
+/// (profiles.app_theme); the app reads it at boot and writes it back.
 struct Palette {
     var key: String
     var label: String
@@ -22,66 +23,92 @@ struct Palette {
     var inv: Color       // --inv
     var accent: Color    // --acc
     var accentInk: Color // --acc-ink
-    var accentLine: Color
-    var accentSoft: Color
+    var accent2: Color   // --acc-2
 
-    /// What the settings grid draws. Two entries now, not fourteen.
-    static let themes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] = [
-        ("dark", "Dark", 0x000000, 0x0E1013, false),
-        ("light", "Light", 0xFFFFFF, 0xF4F4F4, false)
+    /// --acc-line and --acc-soft are derived from the accent in the web client
+    /// too, with the same two alphas, so every theme keeps the same edges.
+    var accentLine: Color { accent.opacity(0.55) }
+    var accentSoft: Color { accent.opacity(0.14) }
+
+    /// The theme table, exactly as the web client declares it.
+    static let defs: [(id: String, label: String, mode: String, bg: String, surface: String, raise: String,
+                       line: String, line2: String, hair: String, fill: String, tx: String, tx2: String,
+                       tx3: String, inv: String, acc: String, accInk: String, acc2: String)] = [
+        ("void", "void", "dark", "#000000", "#0c0c0c", "#141414", "#1e1e1e", "#2a2a2a", "#242424", "#1a1a1a",
+         "#ffffff", "#8a8a8a", "#4d4d4d", "#000000", "#4cd6ff", "#04161c", "#8b5cf6"),
+        ("abyss", "abyss", "dark", "#050a12", "#0b1220", "#111a2b", "#16233a", "#1d2f4b", "#1a2a42", "#101a2a",
+         "#f2f7ff", "#8298b5", "#4a5d78", "#04121f", "#5aa9ff", "#04121f", "#7d5cff"),
+        ("ember", "ember", "dark", "#0a0605", "#140d0a", "#1c1310", "#261914", "#33221b", "#2a1c16", "#1a1210",
+         "#fff6f1", "#b09284", "#6b5348", "#160a04", "#ff8a3d", "#1a0a02", "#ff4d6d"),
+        ("moss", "moss", "dark", "#050b08", "#0a1410", "#101c16", "#17271f", "#20362b", "#1b2e25", "#0f1a15",
+         "#f0fff8", "#84a596", "#4a6357", "#03110a", "#45e0a0", "#03140c", "#23c8b5"),
+        ("grape", "grape", "dark", "#0a0713", "#120d1e", "#1a1429", "#241c36", "#312647", "#281f3d", "#161028",
+         "#f7f2ff", "#9c8cb8", "#5d4f76", "#0c0518", "#b388ff", "#12052b", "#ff8ae0"),
+        ("rose", "rose", "dark", "#0c0609", "#150b10", "#1e1016", "#2a1720", "#3a2029", "#301b23", "#1a0f14",
+         "#fff3f7", "#b58a9b", "#6d4f5b", "#190509", "#ff6fa5", "#1d0410", "#ff9f5a"),
+        ("daylight", "daylight", "light", "#ffffff", "#f4f4f4", "#ececec", "#e2e2e2", "#d2d2d2", "#e8e8e8",
+         "#efefef", "#0a0a0a", "#6b6b6b", "#9a9a9a", "#ffffff", "#0a6e92", "#ffffff", "#1487b8"),
+        ("sand", "sand", "light", "#f8f2e8", "#f1e8da", "#e9dfcd", "#ded2bd", "#cdbfa6", "#e2d7c4", "#ece2d1",
+         "#241a10", "#7b6a55", "#a89478", "#fbf6ee", "#b4552a", "#fffaf5", "#d98a3d"),
+        ("mint", "mint", "light", "#f2fbf6", "#e8f5ee", "#ddeee4", "#cfe4d8", "#b9d6c7", "#d6e9de", "#e3f1ea",
+         "#07231a", "#4f7568", "#87a89a", "#fbfffd", "#12855a", "#ffffff", "#0f9c8a"),
+        ("paper", "paper", "light", "#fbfbfd", "#f2f3f8", "#e9eaf2", "#dfe0ec", "#cbcddd", "#e4e5ef", "#edeef6",
+         "#0b0c14", "#5f6280", "#9296b0", "#ffffff", "#4b57e0", "#ffffff", "#8a4be0"),
+        ("graphite", "graphite", "light", "#ececee", "#e3e3e6", "#d8d8dd", "#cdcdd3", "#b9b9c2", "#d2d2d8",
+         "#dedee3", "#141417", "#5c5c66", "#8b8b96", "#ffffff", "#6a3bff", "#ffffff", "#b03bff")
     ]
 
+    /// What the settings grid draws: key, label, page colour, surface colour.
+    static var themes: [(key: String, label: String, bg: UInt32, panel: UInt32, owner: Bool)] {
+        defs.map { ($0.id, $0.label, UInt32($0.bg.dropFirst(), radix: 16) ?? 0,
+                    UInt32($0.surface.dropFirst(), radix: 16) ?? 0, false) }
+    }
+
     static func isLight(_ key: String) -> Bool {
-        key == "light" || key == "ice" || key == "paper"
+        palette(for: key).light
     }
 
-    static let dark = Palette(
-        key: "dark", label: "Dark", light: false,
-        bg: Color(hex: 0x000000),
-        panel: Color(hex: 0x0E1013),
-        panel2: Color(hex: 0x171A1E),
-        fill: Color(hex: 0x1A1A1A),
-        text: Color(hex: 0xFFFFFF),
-        muted: Color(hex: 0x8A8A8A),
-        muted2: Color(hex: 0x4D4D4D),
-        line: Color(hex: 0x1E1E1E),
-        line2: Color(hex: 0x2A2A2A),
-        hair: Color(hex: 0x242424),
-        inv: Color(hex: 0x000000),
-        accent: Color(hex: 0x4CD6FF),
-        accentInk: Color(hex: 0x04161C),
-        accentLine: Color(red: 76.0/255, green: 214.0/255, blue: 255.0/255).opacity(0.55),
-        accentSoft: Color(red: 76.0/255, green: 214.0/255, blue: 255.0/255).opacity(0.14)
-    )
-
-    static let lightMode = Palette(
-        key: "light", label: "Light", light: true,
-        bg: Color(hex: 0xFFFFFF),
-        panel: Color(hex: 0xF4F4F4),
-        panel2: Color(hex: 0xECECEC),
-        fill: Color(hex: 0xEFEFEF),
-        text: Color(hex: 0x0A0A0A),
-        muted: Color(hex: 0x6B6B6B),
-        muted2: Color(hex: 0x9A9A9A),
-        line: Color(hex: 0xE2E2E2),
-        line2: Color(hex: 0xD2D2D2),
-        hair: Color(hex: 0xE8E8E8),
-        inv: Color(hex: 0xFFFFFF),
-        accent: Color(hex: 0x0A6E92),
-        accentInk: Color(hex: 0xFFFFFF),
-        accentLine: Color(red: 10.0/255, green: 110.0/255, blue: 146.0/255).opacity(0.45),
-        accentSoft: Color(red: 10.0/255, green: 110.0/255, blue: 146.0/255).opacity(0.10)
-    )
-
-    static func named(_ key: String) -> Palette {
-        isLight(key) ? .lightMode : .dark
+    /// A key from an older build folds into the nearest theme rather than
+    /// dropping the choice: the fourteeen old names all had a temperature.
+    static func fold(_ key: String) -> String {
+        switch key {
+        case "midnight", "mono", "dark", "slate": return "void"
+        case "ocean": return "abyss"
+        case "sunset", "crimson": return "ember"
+        case "forest": return "moss"
+        case "violet", "royal": return "grape"
+        case "rose": return "rose"
+        case "gold": return "sand"
+        case "light", "ice": return "daylight"
+        case "paper": return "paper"
+        default: return defs.contains(where: { $0.id == key }) ? key : "void"
+        }
     }
+
+    static func palette(for key: String) -> Palette {
+        let id = fold(key)
+        let d = defs.first(where: { $0.id == id }) ?? defs[0]
+        return Palette(
+            key: d.id, label: d.label, light: d.mode == "light",
+            bg: Color(hexString: d.bg), panel: Color(hexString: d.surface), panel2: Color(hexString: d.raise),
+            fill: Color(hexString: d.fill), text: Color(hexString: d.tx), muted: Color(hexString: d.tx2),
+            muted2: Color(hexString: d.tx3), line: Color(hexString: d.line), line2: Color(hexString: d.line2),
+            hair: Color(hexString: d.hair), inv: Color(hexString: d.inv), accent: Color(hexString: d.acc),
+            accentInk: Color(hexString: d.accInk), accent2: Color(hexString: d.acc2)
+        )
+    }
+
+    static func named(_ key: String) -> Palette { palette(for: key) }
+
+    static let dark = palette(for: "void")
+    static let lightMode = palette(for: "daylight")
 }
 
 enum HushTheme {
-    static var palette = Palette.dark
+    static var palette = Palette.named("void")
 
     static var isLight: Bool { palette.light }
+    static var themeName: String { palette.label }
 
     static var bg: Color { palette.bg }
     static var bg2: Color { palette.panel }
@@ -110,11 +137,12 @@ enum HushTheme {
     static var accentInk: Color { palette.accentInk }
     static var accentLine: Color { palette.accentLine }
     static var accentSoft: Color { palette.accentSoft }
-    static var accent2: Color { Color(hex: 0x8B5CF6) }
+    static var accent2: Color { palette.accent2 }
 
-    /// The send control is the one place a gradient is allowed.
+    /// The send and mic disc: this theme's accent into its second colour, the
+    /// one gradient the design allows.
     static var accentButton: LinearGradient {
-        LinearGradient(colors: [palette.accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [palette.accent, palette.accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     static var accentDeep: Color { palette.accentInk }
 
@@ -169,6 +197,13 @@ enum HushColor {
 }
 
 extension Color {
+    /// "#4cd6ff" from the theme table, with the leading hash optional.
+    init(hexString: String) {
+        var h = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if h.hasPrefix("#") { h.removeFirst() }
+        self.init(hex: UInt32(h, radix: 16) ?? 0)
+    }
+
     init(hex: UInt32) {
         let r = Double((hex >> 16) & 0xFF) / 255.0
         let g = Double((hex >> 8) & 0xFF) / 255.0

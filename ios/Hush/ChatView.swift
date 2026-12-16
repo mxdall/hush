@@ -497,8 +497,7 @@ struct ChatView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(working ? HushTheme.muted2 : HushTheme.muted)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.glass))
-                    .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
+                    .overlay(Circle().stroke(HushTheme.line2, lineWidth: 1))
             }
             .buttonStyle(PressableStyle())
             .accessibilityIdentifier("attachButton")
@@ -512,10 +511,9 @@ struct ChatView: View {
             } label: {
                 Image(systemName: "mic.fill")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(HushTheme.muted)
+                    .foregroundColor(HushTheme.accentInk)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.glass))
-                    .overlay(Circle().stroke(HushTheme.glassStroke, lineWidth: 1))
+                    .background(Circle().fill(HushTheme.accentButton))
             }
 
             TextField("Message", text: $draft, axis: .vertical)
@@ -529,10 +527,10 @@ struct ChatView: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 11)
                 .frame(minHeight: 42)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(HushTheme.glass))
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(HushTheme.fill))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(typing ? Color.white.opacity(0.20) : HushTheme.glassStroke, lineWidth: 1)
+                        .stroke(typing ? HushTheme.accentLine : Color.clear, lineWidth: 1)
                 )
 
             Button {

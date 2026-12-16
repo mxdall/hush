@@ -33,7 +33,7 @@ final class Session: ObservableObject {
     private var lastTypingPing: Date? = nil
     @Published var myStatus = "online"
     @Published var showLastSeen = true
-    @Published var appTheme = UserDefaults.standard.string(forKey: "hush.theme") ?? "midnight"
+    @Published var appTheme = UserDefaults.standard.string(forKey: "hush.theme") ?? "void"
     @Published var notificationsOn = UserDefaults.standard.bool(forKey: "hush.notifications")
     @Published var videoSound = UserDefaults.standard.bool(forKey: "hush.videoSound")
     @Published var chatThemes: [String: String] = [:]
@@ -129,8 +129,10 @@ final class Session: ObservableObject {
         // seed the sample data before the first frame so no splash is captured.
         /* Screenshot harness: -hushMode=light|dark forces a mode before the
            first frame, so a shot never depends on what the account saved. */
-        if let forced = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-hushMode=") }) {
-            HushTheme.palette = Palette.named(String(forced.dropFirst("-hushMode=".count)))
+        if let forced = ProcessInfo.processInfo.arguments.first(where: {
+            $0.hasPrefix("-hushTheme=") || $0.hasPrefix("-hushMode=")
+        }) {
+            HushTheme.palette = Palette.named(String(forced.split(separator: "=").last ?? "void"))
         } else {
             HushTheme.palette = Palette.named(appTheme)
         }

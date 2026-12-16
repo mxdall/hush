@@ -8,6 +8,7 @@ struct ProfileView: View {
     @State private var editing = false
     @State private var sharing = false
     @State private var badges: [(String, String, Color)] = []
+    @State private var settingsOpen = false
 
     static let emojis = ["🙂", "😎", "🔥", "🌙", "🎧", "👾", "🕊️", "🌊", "⚡", "🖤", "🍒", "🐍", "🎮", "💫", "🦴", "🥀", "🪐", "🌵"]
     static let swatches = ["#ffb86b", "#6f7cff", "#ff6b6b", "#7ee787", "#57d4ff", "#c084fc", "#ff8bd1", "#f4f4f6"]
@@ -38,7 +39,7 @@ struct ProfileView: View {
                     .foregroundColor(HushTheme.text)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, HushTheme.padList)
             .padding(.top, 14)
             .padding(.bottom, 6)
 
@@ -52,45 +53,50 @@ struct ProfileView: View {
                     Button {
                         editing = true
                     } label: {
-                        Text("Edit profile")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(HushTheme.text)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(HushTheme.panel2))
-                            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(HushTheme.line2, lineWidth: 1))
+                        HStack {
+                            Text("edit profile")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(HushTheme.text)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(HushTheme.muted2)
+                        }
+                        .padding(.vertical, 14)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(HushTheme.hair).frame(height: 1)
+                        }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, HushTheme.padList)
 
                     Button {
                         sharing = true
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             Image(systemName: "link")
-                                .font(.system(size: 16, weight: .semibold))
-                            Text("Share your invite link")
-                                .font(.system(size: 15.5, weight: .bold))
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(HushTheme.muted)
+                            Text("share your invite link")
+                                .font(.system(size: 15, weight: .medium))
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(HushTheme.muted2)
                         }
                         .foregroundColor(HushTheme.text)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                .fill(HushColor.mix(session.me?.accent, into: HushColor.base17, 0.30))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                .stroke(HushColor.accent(session.me?.accent, alpha: 0.55), lineWidth: 1)
-                        )
+                        .padding(.vertical, 14)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(HushTheme.hair).frame(height: 1)
+                        }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 22)
+                    .padding(.horizontal, HushTheme.padList)
+                    .padding(.top, 10)
 
                     Text("Anyone with your link can message you straight away.")
                         .font(.system(size: 12))
                         .foregroundColor(HushTheme.muted2)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, HushTheme.padList)
                         .padding(.top, 9)
 
                     Button {
@@ -103,29 +109,52 @@ struct ProfileView: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(HushTheme.text)
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(HushTheme.panel))
-                        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 14)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(HushTheme.hair).frame(height: 1)
+                        }
                     }
                     .disabled(session.busy)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
+                    .padding(.horizontal, HushTheme.padList)
+                    .padding(.top, 6)
                     .accessibilityIdentifier("connectGoogle")
+
+                    Button {
+                        settingsOpen = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("theme")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(HushTheme.text)
+                            Spacer(minLength: 0)
+                            Text(HushTheme.themeName)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(HushTheme.accent)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(HushTheme.muted2)
+                        }
+                        .padding(.vertical, 14)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(HushTheme.hair).frame(height: 1)
+                        }
+                    }
+                    .padding(.horizontal, HushTheme.padList)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("themeRow")
 
                     Button {
                         session.signOut()
                     } label: {
-                        Text("Sign out")
-                            .font(.system(size: 15, weight: .semibold))
+                        Text("sign out")
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundColor(HushTheme.danger)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(HushTheme.panel))
-                            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(HushTheme.line, lineWidth: 1))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 14)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 30)
+                    .padding(.horizontal, HushTheme.padList)
+                    .padding(.top, 10)
                     .padding(.bottom, 30)
                 }
             }
@@ -138,6 +167,10 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $sharing) {
             ShareSheet(items: session.inviteShareItems)
+        }
+        .sheet(isPresented: $settingsOpen) {
+            SettingsSheet()
+                .environmentObject(session)
         }
     }
 

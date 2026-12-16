@@ -42,5 +42,11 @@ final class ShotsSignIn: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["chats"].waitForExistence(timeout: 20),
                       "the app did not reach the signed-in state")
+
+        /* the notification permission alert sits over the app and every later
+           screenshot would be a picture of it, so answer it once here */
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 8) { allow.tap() }
     }
 }

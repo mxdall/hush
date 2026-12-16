@@ -112,11 +112,12 @@ jobs:
           shoot () {
             NAME="$1"; MODE="$2"; shift 2
             xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
-            sleep 1
-            xcrun simctl launch "$DEVICE" com.mxdall.hush -hushMode="$MODE" "$@" >/dev/null 2>&1
-            sleep 8
+            sleep 2
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.mxdall.hush -hushMode="$MODE" "$@" >/dev/null 2>&1
+            sleep 9
             xcrun simctl io "$DEVICE" screenshot "shots/$NAME.png"
-            echo "$NAME: $(stat -f%z "shots/$NAME.png" 2>/dev/null || echo 0) bytes"
+            echo "$NAME: $(stat -f%z "shots/$NAME.png" 2>/dev/null || echo 0) bytes md5=$(md5 -q "shots/$NAME.png")"
+            xcrun simctl spawn "$DEVICE" log show --style compact --last 20s --predicate 'process == "Hush"' 2>/dev/null | grep -m1 "\[fonts\]" || true
           }
           for MODE in dark light; do
             shoot "chats-$MODE" "$MODE"

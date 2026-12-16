@@ -29,7 +29,7 @@ struct ChatListView: View {
     /// the web only: the apps never read app_public_state or my_notices, so a
     /// wave reached nobody who had the app installed.
     @ViewBuilder private var broadcastBar: some View {
-        let live = session.announcement.flatMap { a in
+        let live: HushAnnouncement? = session.announcement.flatMap { a -> HushAnnouncement? in
             session.isAnnouncementDismissed(a.id) ? nil : a
         }
         if live != nil || !session.notices.isEmpty {

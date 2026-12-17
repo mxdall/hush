@@ -37,6 +37,9 @@ final class Session: ObservableObject {
     @Published var myStatus = "online"
     @Published var showLastSeen = true
     @Published var appTheme = UserDefaults.standard.string(forKey: "hush.theme") ?? "void"
+    /// False until this account has seen the first-run pages. Existing users
+    /// have already seen them, so the default is true and boot lowers it.
+    @Published var firstRunDone = true
     @Published var notificationsOn = UserDefaults.standard.bool(forKey: "hush.notifications")
     @Published var videoSound = UserDefaults.standard.bool(forKey: "hush.videoSound")
     @Published var chatThemes: [String: String] = [:]
@@ -186,6 +189,7 @@ final class Session: ObservableObject {
             let t = try await token()
             if let uid = me?.id, let p = try await API.shared.profile(id: uid, token: t) {
                 me = p
+                firstRunDone = FirstRun.done(uid)
             }
             await loadAll()
             await refreshBroadcasts()

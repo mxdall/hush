@@ -30,6 +30,11 @@ struct ProfileView: View {
         isTester ? Color(hex: 0x1C1400) : .white
     }
 
+    private var hasBanner: Bool {
+        let me = session.me
+        return !(me?.banner_url ?? "").isEmpty || !(me?.banner_style ?? "").isEmpty
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -41,120 +46,60 @@ struct ProfileView: View {
             }
             .padding(.horizontal, HushTheme.padList)
             .padding(.top, 14)
-            .padding(.bottom, 6)
+            .padding(.bottom, 4)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(HushTheme.hair)
+                    .frame(height: 1)
+                    .padding(.horizontal, HushTheme.padList)
+            }
 
             ScrollView {
                 VStack(spacing: 0) {
-                    profileCard
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                        .padding(.bottom, 18)
+                    /* the banner only when there is one: no strip on an account
+                       with none set, which is what the web does */
+                    if hasBanner {
+                        bannerStrip
+                    }
+
+                    AvatarView(profile: session.me ?? Profile(id: "me"), size: 96, ring: session.me?.ring ?? "glow")
+                        .padding(.top, hasBanner ? 18 : 28)
+
+                    Text(session.me?.name ?? "you")
+                        .font(HushFont.reading(17, .medium))
+                        .foregroundColor(HushTheme.accent)
+                        .padding(.top, 10)
+
+                    statsRow
+                        .padding(.top, 18)
 
                     Button {
                         editing = true
                     } label: {
-                        HStack {
-                            Text("edit profile")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(HushTheme.text)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(HushTheme.muted2)
-                        }
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(HushTheme.hair).frame(height: 1)
-                        }
+                        Text("edit profile")
+                            .font(HushFont.reading(14.5, .medium))
+                            .foregroundColor(HushTheme.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .overlay(Capsule().stroke(HushTheme.line2, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, HushTheme.padList)
+                    .padding(.top, 22)
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("account")
+                            .font(HushFont.reading(9, .medium))
+                            .tracking(2.16)
+                            .foregroundColor(HushTheme.muted2)
+                            .padding(.top, 26)
+                            .padding(.bottom, 4)
+
+                        accountRow("moon", "theme", value: HushTheme.themeName) { settingsOpen = true }
+                            .accessibilityIdentifier("themeRow")
+                        accountRow("link", "share invite", value: nil) { sharing = true }
+                        accountRow("xmark", "sign out", value: nil, danger: true) { session.signOut() }
                     }
                     .padding(.horizontal, HushTheme.padList)
-
-                    Button {
-                        sharing = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "link")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(HushTheme.muted)
-                            Text("share your invite link")
-                                .font(.system(size: 15, weight: .medium))
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(HushTheme.muted2)
-                        }
-                        .foregroundColor(HushTheme.text)
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(HushTheme.hair).frame(height: 1)
-                        }
-                    }
-                    .padding(.horizontal, HushTheme.padList)
-                    .padding(.top, 10)
-
-                    Text("Anyone with your link can message you straight away.")
-                        .font(.system(size: 12))
-                        .foregroundColor(HushTheme.muted2)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, HushTheme.padList)
-                        .padding(.top, 9)
-
-                    Button {
-                        Task { await session.linkGoogle() }
-                    } label: {
-                        HStack(spacing: 9) {
-                            GoogleGlyph()
-                                .frame(width: 18, height: 18)
-                            Text(session.googleNote.isEmpty ? "Connect Google" : session.googleNote)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(HushTheme.text)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(HushTheme.hair).frame(height: 1)
-                        }
-                    }
-                    .disabled(session.busy)
-                    .padding(.horizontal, HushTheme.padList)
-                    .padding(.top, 6)
-                    .accessibilityIdentifier("connectGoogle")
-
-                    Button {
-                        settingsOpen = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Text("theme")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(HushTheme.text)
-                            Spacer(minLength: 0)
-                            Text(HushTheme.themeName)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(HushTheme.accent)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(HushTheme.muted2)
-                        }
-                        .padding(.vertical, 14)
-                        .overlay(alignment: .bottom) {
-                            Rectangle().fill(HushTheme.hair).frame(height: 1)
-                        }
-                    }
-                    .padding(.horizontal, HushTheme.padList)
-                    .padding(.top, 6)
-                    .accessibilityIdentifier("themeRow")
-
-                    Button {
-                        session.signOut()
-                    } label: {
-                        Text("sign out")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(HushTheme.danger)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 14)
-                    }
-                    .padding(.horizontal, HushTheme.padList)
-                    .padding(.top, 10)
                     .padding(.bottom, 30)
                 }
             }
@@ -172,6 +117,56 @@ struct ProfileView: View {
             SettingsSheet()
                 .environmentObject(session)
         }
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            statBlock("friends", "friends", session.friends.count)
+            Rectangle().fill(HushTheme.hair).frame(width: 1, height: 26)
+            statBlock("chats", "chats", session.lastByPeer.count)
+        }
+    }
+
+    private func statBlock(_ id: String, _ caption: String, _ n: Int) -> some View {
+        VStack(spacing: 4) {
+            Text(String(n))
+                .font(HushFont.numerals(20))
+                .foregroundColor(HushTheme.text)
+            Text(caption)
+                .font(HushFont.reading(9, .medium))
+                .tracking(2.16)
+                .foregroundColor(HushTheme.muted2)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("stat-" + id)
+    }
+
+    private func accountRow(_ icon: String, _ title: String, value: String?, danger: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(danger ? HushTheme.danger : HushTheme.muted)
+                    .frame(width: 22)
+                Text(title)
+                    .font(HushFont.reading(15, .regular))
+                    .foregroundColor(danger ? HushTheme.danger : HushTheme.text)
+                Spacer(minLength: 0)
+                if let value {
+                    Text(value)
+                        .font(HushFont.reading(13, .regular))
+                        .foregroundColor(HushTheme.muted2)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(HushTheme.muted2)
+            }
+            .padding(.vertical, 14)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(HushTheme.hair).frame(height: 1)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     /// Public role badges: emoji, label, colour, highest rank first. A plain

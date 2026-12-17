@@ -6,6 +6,7 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recoveryCode: String?
     @State private var recoveryOpen = false
+    @State private var shareOpen = false
     @State private var noticeOpen = false
     @State private var resetOpen = false
     @State private var panelOpen = false
@@ -59,6 +60,9 @@ struct SettingsSheet: View {
             }
         }
         .presentationDetents([.large])
+        .sheet(isPresented: $shareOpen) {
+            ShareSheet(items: session.inviteShareItems)
+        }
         .sheet(isPresented: $recoveryOpen) {
             recoverySheet
         }
@@ -218,6 +222,10 @@ struct SettingsSheet: View {
     private var signInBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
             label("SIGN-IN")
+            row("Roles", value: (session.me?.role ?? "none")) {}
+            row("Share invite", value: "Send") {
+                shareOpen = true
+            }
             row("Connect Google", value: session.googleLinked ? "On" : "Link") {
                 Task { await session.linkGoogle() }
             }

@@ -38,6 +38,9 @@ struct RootView: View {
                         CallView(call: demoCall)
                     } else if Session.demoChat, let first = session.friends.first {
                         ChatView(peer: first)
+                    } else if !session.firstRunDone {
+                        FirstRunView()
+                            .environmentObject(session)
                     } else {
                         ChatListView()
                     }

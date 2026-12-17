@@ -153,6 +153,7 @@ struct GroupChatView: View {
                     .background(Circle().fill(HushTheme.panel))
                     .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
             }
+            .accessibilityIdentifier("groupBack")
 
             Text(group.emoji)
                 .font(.system(size: 20))

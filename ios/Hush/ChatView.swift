@@ -228,6 +228,7 @@ struct ChatView: View {
                     .background(Circle().fill(HushTheme.panel))
                     .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
             }
+            .accessibilityIdentifier("threadBack")
 
             Button {
                 showPeerProfile = true

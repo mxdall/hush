@@ -7,10 +7,14 @@ import XCTest
 /// the session does not survive a relaunch, so a relaunched app always comes
 /// up signed out. In-process the session is live, so the screens are real.
 ///
-/// Every route gets a frame, in both themes, not just the four tab roots. A
-/// frame that is missing is a screen nobody checked.
+/// Every route gets a frame, in both themes, and every step is verified: a tab
+/// that did not come up, or a route that did not open, is recorded and fails
+/// the test at the end. The last run shot eleven frames of which five were the
+/// same picture, because a pushed screen was never left and every later tap
+/// landed on nothing. A frame nobody can trust is worse than a red build.
 final class ShotsSignIn: XCTestCase {
     private let app = XCUIApplication()
+    private var failures: [String] = []
 
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -29,8 +33,6 @@ final class ShotsSignIn: XCTestCase {
         return app.staticTexts.allElementsBoundByIndex.prefix(10).map { $0.label }.joined(separator: " / ")
     }
 
-    /// Signed in means either the chats list is up, or the first run is: a fresh
-    /// account sees the first run before it ever sees the tabs.
     private func waitForSignedIn(_ timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -41,12 +43,6 @@ final class ShotsSignIn: XCTestCase {
         return false
     }
 
-    /// Signs the shot account in and says whether it really got there.
-    ///
-    /// It never creates an account. It used to fall back to the create form when
-    /// the sign-in failed, which once produced eight shots of the sign-up form
-    /// with a "username is taken" error on them. Every one looked like a real
-    /// screen. A failed sign-in now fails the test instead.
     private func signIn() -> Bool {
         let env = ProcessInfo.processInfo.environment
         let user = env["HUSH_SHOT_USER"] ?? "shots1"
@@ -54,7 +50,6 @@ final class ShotsSignIn: XCTestCase {
 
         app.launch()
 
-        // The sign-in form is the default. If the create form is up, go back.
         if app.textFields["displayField"].waitForExistence(timeout: 3) {
             let back = app.buttons["authSwitch"]
             if back.exists { back.tap() }
@@ -76,7 +71,7 @@ final class ShotsSignIn: XCTestCase {
             let submit = app.buttons["authSubmit"]
             if submit.exists { submit.tap() }
             if waitForSignedIn(25) { return true }
-            NSLog("sign-in attempt %d did not reach the signed-in state. on screen: %@", attempt, onScreen())
+            NSLog("[shots] sign-in attempt %d did not reach the signed-in state. on screen: %@", attempt, onScreen())
         }
 
         shoot("auth-failure")
@@ -117,155 +112,171 @@ final class ShotsSignIn: XCTestCase {
         }
     }
 
-    private func tap(_ id: String, _ timeout: TimeInterval = 5) -> Bool {
-        let el = app.buttons[id]
-        if el.waitForExistence(timeout: timeout) {
-            el.tap()
-            Thread.sleep(forTimeInterval: 1.6)
-            return true
+    // MARK: - getting in and out of screens
+
+    /// Leaves whatever is on top: a pushed thread, a sheet, or nothing at all.
+    private func escape() {
+        for id in ["threadBack", "groupBack", "Done"] {
+            let b = app.buttons[id]
+            if b.exists && b.isHittable {
+                b.tap()
+                Thread.sleep(forTimeInterval: 1.2)
+                return
+            }
         }
+        /* a sheet without a Done button, or a screen with no back control */
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        Thread.sleep(forTimeInterval: 1.2)
+    }
+
+    private func tabMarker(_ tab: String) -> XCUIElement {
+        switch tab {
+        case "chats": return app.staticTexts["chats"]
+        case "feed": return app.staticTexts["feed"]
+        case "friends": return app.staticTexts["friends"]
+        default: return app.buttons["settingsGear"]
+        }
+    }
+
+    /// Taps a tab and says whether that tab actually came up.
+    @discardableResult
+    private func goToTab(_ tab: String) -> Bool {
+        for attempt in 1...3 {
+            let button = app.buttons["tab-" + tab]
+            if button.waitForExistence(timeout: 6) {
+                button.tap()
+                Thread.sleep(forTimeInterval: 1.4)
+                if tabMarker(tab).waitForExistence(timeout: 8) { return true }
+                NSLog("[shots] tab %@ did not come up on attempt %d", tab, attempt)
+            } else {
+                NSLog("[shots] tab button %@ is not on screen on attempt %d", tab, attempt)
+            }
+            escape()
+        }
+        failures.append("tab " + tab)
         return false
     }
 
-    /// Closes whatever sheet is up: Done if the sheet has one, otherwise a drag
-    /// down from the top of the sheet.
-    private func closeSheet() {
-        let done = app.buttons["Done"]
-        if done.exists {
-            done.tap()
-        } else {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-            start.press(forDuration: 0.05, thenDragTo: end)
+    /// Opens a control, waits, and says whether it opened. Records the failure
+    /// unless the caller says the control is optional on this account.
+    @discardableResult
+    private func open(_ id: String, _ name: String, mode: String, required: Bool = true, timeout: TimeInterval = 6) -> Bool {
+        let el = app.buttons[id]
+        guard el.waitForExistence(timeout: timeout) else {
+            if required {
+                failures.append(name)
+                NSLog("[shots] could not open %@ (%@)", name, id)
+            }
+            return false
         }
-        Thread.sleep(forTimeInterval: 1.2)
-    }
-
-    /// Leaves a pushed screen: the back chevron if there is one, else a swipe
-    /// from the left edge.
-    private func goBack() {
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.exists && back.isHittable {
-            back.tap()
-        } else {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: end)
-        }
-        Thread.sleep(forTimeInterval: 1.2)
-    }
-
-    private func backToChats() {
-        if tap("tab-chats", 4) { return }
-        goBack()
+        el.tap()
+        Thread.sleep(forTimeInterval: 1.8)
+        shoot(name + "-" + mode)
+        escape()
+        return true
     }
 
     // MARK: - the routes
 
     private func shootTabs(_ mode: String) {
-        let tabs: [(String, String)] = [
-            ("tab-chats", "chats"),
-            ("tab-feed", "feed"),
-            ("tab-friends", "friends"),
-            ("tab-you", "you")
-        ]
-        for (identifier, name) in tabs {
-            _ = tap(identifier, 8)
-            Thread.sleep(forTimeInterval: 1.2)
-            shoot(name + "-" + mode)
+        for tab in ["chats", "feed", "friends", "you"] {
+            if goToTab(tab) {
+                shoot(tab + "-" + mode)
+            } else {
+                shoot("missing-" + tab + "-" + mode)
+            }
         }
     }
 
-    /// Everything reachable from the chats tab: the thread, its menu, the peer
-    /// card, search, archived, and the group sheet.
     private func shootChatRoutes(_ mode: String) {
-        _ = tap("tab-chats")
+        guard goToTab("chats") else { return }
 
-        if app.buttons["chatRow"].firstMatch.waitForExistence(timeout: 8) {
-            app.buttons["chatRow"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 2.0)
-            shoot("thread-" + mode)
+        /* the thread is pushed, and its own controls only exist while it is up,
+           so it is walked here rather than through open() */
+        let row = app.buttons["chatRow"].firstMatch
+        if row.waitForExistence(timeout: 8) {
+            row.tap()
+            Thread.sleep(forTimeInterval: 2.2)
+            if app.buttons["threadBack"].waitForExistence(timeout: 8) {
+                shoot("thread-" + mode)
 
-            if tap("chatMenu", 5) {
-                shoot("thread-menu-" + mode)
-                closeSheet()
+                if app.buttons["chatMenu"].waitForExistence(timeout: 5) {
+                    app.buttons["chatMenu"].tap()
+                    Thread.sleep(forTimeInterval: 1.8)
+                    shoot("thread-menu-" + mode)
+                    escape()
+                } else {
+                    failures.append("thread menu")
+                }
+
+                if app.buttons["peerProfileButton"].waitForExistence(timeout: 5) {
+                    app.buttons["peerProfileButton"].tap()
+                    Thread.sleep(forTimeInterval: 1.8)
+                    shoot("peer-card-" + mode)
+                    escape()
+                } else {
+                    failures.append("peer card")
+                }
+
+                let back = app.buttons["threadBack"]
+                if back.exists && back.isHittable {
+                    back.tap()
+                    Thread.sleep(forTimeInterval: 1.2)
+                }
+            } else {
+                failures.append("thread")
+                shoot("missing-thread-" + mode)
+                escape()
             }
-            if tap("peerProfileButton", 5) {
-                shoot("peer-card-" + mode)
-                closeSheet()
-            }
-            goBack()
         } else {
-            NSLog("[shots] no chat row to open for %@", mode)
+            failures.append("chat row")
         }
 
-        if tap("searchDisc") {
-            shoot("search-" + mode)
-            if tap("searchDisc") { }
-        }
-
-        if tap("archivedRow") {
-            shoot("archived-" + mode)
-        }
-
-        if tap("newDisc") {
-            shoot("new-group-" + mode)
-            closeSheet()
-        }
+        guard goToTab("chats") else { return }
+        _ = open("searchDisc", "search", mode: mode)
+        _ = open("archivedRow", "archived", mode: mode, required: false, timeout: 2)
+        _ = open("newDisc", "new-group", mode: mode)
+        goToTab("chats")
     }
 
-    /// Everything reachable from the you tab: settings, the theme grid, the two
-    /// account sheets, and the profile editor.
     private func shootYouRoutes(_ mode: String) {
-        _ = tap("tab-you")
+        guard goToTab("you") else { return }
 
-        if tap("settingsGear", 6) {
-            shoot("settings-" + mode)
-            /* the theme grid is further down the same sheet: scroll to it and
-               shoot it there, without tapping a tile, because tapping one would
-               change the theme halfway through the pass */
+        if open("settingsGear", "settings", mode: mode) {
+            /* the theme grid is further down the same sheet */
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1.0)
             shoot("settings-themes-" + mode)
-            closeSheet()
+            escape()
         }
 
-        if tap("recoveryRow", 6) {
-            shoot("recovery-" + mode)
-            closeSheet()
-        }
-
-        if tap("passwordRow", 6) {
-            shoot("password-" + mode)
-            closeSheet()
-        }
-
-        if tap("editProfile", 6) {
-            shoot("edit-profile-" + mode)
-            closeSheet()
-        }
+        _ = open("recoveryRow", "recovery", mode: mode)
+        _ = open("passwordRow", "password", mode: mode)
+        _ = open("editProfile", "edit-profile", mode: mode)
+        goToTab("you")
     }
 
-    private func switchMode(_ label: String, themeKey: String) {
-        _ = tap("tab-you")
-        if tap("settingsGear", 6) {
-            /* the grid sits below the first screenful of the sheet */
-            for _ in 0..<3 {
-                if app.buttons["theme-" + themeKey].exists { break }
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 0.8)
-            }
-            if tap("theme-" + themeKey, 8) {
-                NSLog("[shots] switched theme to %@", themeKey)
-            } else {
-                NSLog("[shots] could not reach the %@ tile", themeKey)
-            }
-            closeSheet()
-        } else {
-            NSLog("[shots] could not open settings to switch to %@", label)
+    private func switchMode(_ themeKey: String) {
+        guard goToTab("you") else { return }
+        guard open("settingsGear", "settings-before-switch", mode: "switch", required: false) else { return }
+
+        for _ in 0..<3 {
+            if app.buttons["theme-" + themeKey].exists { break }
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
         }
-        _ = tap("tab-chats")
-        Thread.sleep(forTimeInterval: 1.5)
+        let tile = app.buttons["theme-" + themeKey]
+        if tile.waitForExistence(timeout: 8) {
+            tile.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            NSLog("[shots] switched theme to %@", themeKey)
+        } else {
+            failures.append("theme " + themeKey)
+            NSLog("[shots] could not reach the %@ tile", themeKey)
+        }
+        escape()
     }
 
     func testShots() {
@@ -279,11 +290,14 @@ final class ShotsSignIn: XCTestCase {
         shootChatRoutes("dark")
         shootYouRoutes("dark")
 
-        switchMode("light", themeKey: "daylight")
+        switchMode("daylight")
 
         shootTabs("light")
         shootChatRoutes("light")
         shootYouRoutes("light")
-        backToChats()
+
+        if !failures.isEmpty {
+            XCTFail("these screens were not shot: " + failures.joined(separator: ", "))
+        }
     }
 }

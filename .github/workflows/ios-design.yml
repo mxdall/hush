@@ -143,7 +143,7 @@ jobs:
         if: always()
         run: |
           DEVICE="${{ steps.sim.outputs.device }}"
-          xcrun simctl spawn "$DEVICE" log show --last 25m --predicate 'process == "Hush"' --style compact > app.log 2>&1 || true
+          xcrun simctl spawn "$DEVICE" log show --last 30m --info --debug --predicate 'process == "Hush"' --style compact > app.log 2>&1 || true
           echo "== the app's [net] lines =="
           grep -F "[net]" app.log | tail -100 || echo "none"
           echo "== the app's [shots] lines =="

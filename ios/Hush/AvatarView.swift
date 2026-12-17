@@ -85,11 +85,26 @@ struct AvatarView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if let status {
-                Circle()
-                    .fill(AvatarView.dotColor(status))
-                    .frame(width: max(size * 0.26, 9), height: max(size * 0.26, 9))
-                    .overlay(Circle().stroke(HushTheme.dotRing, lineWidth: 2))
+            /* The web's dot and the web's rule: green for online, an amber ring
+               for away, red for do not disturb, and nothing at all for offline.
+               A mark every avatar carries says nothing, and a grey disc sitting
+               on the picture reads as a smudge, not as information. */
+            if let status, status != "offline", let fill = AvatarView.dotFill(status) {
+                let d = max(size * 0.25, 11)
+                ZStack {
+                    Circle()
+                        .fill(HushTheme.dotRing)
+                        .frame(width: d, height: d)
+                    if status == "away" {
+                        Circle()
+                            .stroke(AvatarView.awayRing, lineWidth: 2)
+                            .frame(width: d - 4, height: d - 4)
+                    } else {
+                        Circle()
+                            .fill(fill)
+                            .frame(width: d - 4, height: d - 4)
+                    }
+                }
             }
         }
     }
@@ -100,12 +115,28 @@ struct AvatarView: View {
         return String(first).uppercased()
     }
 
+    /// The web's colours: #34d399 online, #ff4d4d do not disturb, #fbbf24 the
+    /// ring for away. Anything else, offline included, draws no dot at all.
+    static let awayRing = Color(hex: 0xFBBF24)
+
+    /// The status picker's swatches, which are a different job from the dot on
+    /// an avatar: four choices, and every one of them has to be visible, so
+    /// offline is a grey disc here rather than nothing.
     static func dotColor(_ status: String) -> Color {
         switch status {
         case "online": return HushTheme.online
         case "away": return HushTheme.accent
-        case "dnd": return Color(hex: 0xFF5C5C)
+        case "dnd": return Color(hex: 0xFF4D4D)
         default: return HushTheme.offline
+        }
+    }
+
+    static func dotFill(_ status: String) -> Color? {
+        switch status {
+        case "online": return HushTheme.online
+        case "dnd": return Color(hex: 0xFF4D4D)
+        case "away": return Color(hex: 0xFBBF24)
+        default: return nil
         }
     }
 }

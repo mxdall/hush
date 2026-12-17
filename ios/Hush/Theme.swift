@@ -148,7 +148,7 @@ enum HushTheme {
     static var accentDeep: Color { palette.accentInk }
 
     static let danger = Color(hex: 0xFF6B6B)
-    static let online = Color(hex: 0x43D98A)
+    static let online = Color(hex: 0x34D399)
     static let offline = Color(hex: 0x5B5B66)
 
     /* metrics, straight from the web tokens */

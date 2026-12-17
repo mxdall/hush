@@ -87,6 +87,7 @@ struct ChatView: View {
         .sheet(isPresented: $showPeerProfile) {
             PeerProfileSheet(profile: peer.profile,
                              status: session.statusLabel(peer.id),
+                             statusKey: session.statusOf(peer.id),
                              owner: session.isOwner(peer.id))
         }
         .sheet(isPresented: $showStickers) {
@@ -250,12 +251,12 @@ struct ChatView: View {
                         Text("·")
                             .foregroundColor(HushTheme.muted2)
                     }
-                    Text(peer.profile.handle)
-                        .foregroundColor(HushTheme.muted2)
-                    Text("·")
-                        .foregroundColor(HushTheme.muted2)
+                    /* The web's sub line is presence, not the handle: "online",
+                       "last seen 5m ago", or nothing when they hide it. The
+                       handle had nowhere to sit and was being cut to "@mari…",
+                       and a cut handle is worse than no line. */
                     Text(peerStatusLine)
-                        .foregroundColor(peerStatusColor)
+                        .foregroundColor(HushTheme.muted2)
                 }
                 .font(.system(size: 12))
                 .lineLimit(1)
@@ -505,20 +506,6 @@ struct ChatView: View {
             .buttonStyle(PressableStyle())
             .accessibilityIdentifier("attachButton")
 
-            Button {
-                Task {
-                    if recorder.recording { return }
-                    let ok = await recorder.start()
-                    if !ok { session.error = "Microphone access is needed for voice notes." }
-                }
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(HushTheme.accentInk)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(HushTheme.accentButton))
-            }
-
             TextField("Message", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
@@ -536,22 +523,32 @@ struct ChatView: View {
                         .stroke(typing ? HushTheme.accentLine : Color.clear, lineWidth: 1)
                 )
 
+            /* One action at a time, the way the web's composer works: a mic
+               while the field is empty, the send arrow once there is something
+               to send. Two bright discs side by side told the eye nothing about
+               which one was live. */
             Button {
-                send()
+                if canSend {
+                    send()
+                    return
+                }
+                Task {
+                    if recorder.recording { return }
+                    let ok = await recorder.start()
+                    if !ok { session.error = "Microphone access is needed for voice notes." }
+                }
             } label: {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 17, weight: .heavy))
-                    .foregroundColor(HushTheme.accentDeep)
+                Image(systemName: canSend ? "arrow.up" : "mic.fill")
+                    .font(.system(size: 17, weight: canSend ? .heavy : .semibold))
+                    .foregroundColor(HushTheme.accentInk)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(HushTheme.accentButton))
                     .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
                     .shadow(color: HushTheme.accent.opacity(0.35), radius: 14, x: 0, y: 6)
             }
             .buttonStyle(PressableStyle(scale: 0.94))
-            .disabled(!canSend)
-            .opacity(canSend ? 1 : 0.4)
-            .accessibilityIdentifier("sendMessage")
-            .accessibilityLabel("Send")
+            .accessibilityIdentifier(canSend ? "sendMessage" : "micButton")
+            .accessibilityLabel(canSend ? "Send" : "Record a voice note")
         }
         .padding(.horizontal, 12)
         .padding(.top, 10)
@@ -827,15 +824,12 @@ struct ChatView: View {
         }
     }
 
+    /// The web's sub line, word for word: "online" while they are within the
+    /// ninety seconds that count as being here, otherwise "last seen 5m ago",
+    /// and nothing at all when there is no row or they hide it.
     private var peerStatusLine: String {
-        let label = session.statusLabel(peer.id)
-        if session.statusOf(peer.id) == "online" { return label }
-        let seen = session.lastSeenLine(peer.id)
-        return seen.isEmpty ? label : label + " · " + seen
-    }
-
-    private var peerStatusColor: Color {
-        AvatarView.dotColor(session.statusOf(peer.id))
+        if session.statusOf(peer.id) != "offline" { return "online" }
+        return session.lastSeenLine(peer.id).lowercased()
     }
 
     private var typingBubble: some View {

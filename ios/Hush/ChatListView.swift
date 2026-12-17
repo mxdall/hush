@@ -137,6 +137,7 @@ struct ChatListView: View {
         .sheet(item: $profileOf) { friend in
             PeerProfileSheet(profile: friend.profile,
                              status: session.statusLabel(friend.id),
+                             statusKey: session.statusOf(friend.id),
                              owner: session.isOwner(friend.id))
         }
         .task {

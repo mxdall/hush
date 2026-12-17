@@ -83,7 +83,10 @@ struct ProfileView: View {
                         accountRow("xmark", "sign out", value: nil, danger: true) { session.signOut() }
                     }
                     .padding(.horizontal, HushTheme.padList)
-                    .padding(.bottom, 30)
+                    /* The web's own number for this screen: its you tab keeps
+                       104px under the rows so nothing sits under the tab bar.
+                       At 30 the sign out row was cut in half by the bar. */
+                    .padding(.bottom, 104)
                 }
             }
         }

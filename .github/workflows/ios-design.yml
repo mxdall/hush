@@ -55,7 +55,12 @@ jobs:
   shots:
     needs: build
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    # A walk of every route in both themes spends fifteen minutes before it
+    # takes a picture (xcodegen, the simulator build, booting a phone, and the
+    # UI test bundle compiling inside the shoot step) and then about half an
+    # hour shooting. At forty-five the job was killed mid-walk and published
+    # nothing.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -165,13 +170,22 @@ jobs:
           if-no-files-found: warn
 
       # The job used to stay green while the test failed, which is how eight
-      # shots of the sign-up form were uploaded as if they were the app.
+      # shots of the sign-up form were uploaded as if they were the app. Then a
+      # killed walk passed this check too, because a test that never finished
+      # never writes the word FAILED. So the test now has to say it succeeded,
+      # and silence counts as failure.
       - name: Fail when the shot test failed
         if: always()
         run: |
           if grep -qE "\*\* TEST (FAILED|EXECUTE FAILED) \*\*" test.log; then
             echo "the shot test failed; the screenshots above are not the app"
             grep -E "did not reach|error:|Test Case" test.log | tail -20
+            exit 1
+          fi
+          if ! grep -qE "\*\* TEST SUCCEEDED \*\*" test.log; then
+            echo "the shot test never finished: there is no TEST SUCCEEDED in its log,"
+            echo "so nothing here is proof of anything, whatever was uploaded"
+            grep -E "Test Case|Test Suite" test.log | tail -20
             exit 1
           fi
           echo "the shot test passed"

@@ -555,6 +555,9 @@ struct ProfileBanner: View {
 struct PeerProfileSheet: View {
     let profile: Profile
     let status: String
+    /// The presence key for the dot, kept apart from the label above: the dot
+    /// reads "online" / "away" / "dnd", while the row under it reads "Offline".
+    var statusKey: String = "offline"
     /// From the database's own answer, not from profiles.role.
     var owner: Bool = false
     @Environment(\.dismiss) private var dismiss
@@ -571,7 +574,7 @@ struct PeerProfileSheet: View {
                 VStack(spacing: 0) {
                     ProfileBanner(profile: profile, height: 132)
 
-                    AvatarView(profile: profile, size: 96, status: status)
+                    AvatarView(profile: profile, size: 96, status: statusKey)
                         .overlay(Circle().stroke(HushTheme.bg, lineWidth: 3))
                         .padding(.top, -34)
 

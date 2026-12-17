@@ -1326,6 +1326,14 @@ document.addEventListener('click', async (e) => {
       say('#op-danger-msg', 'Warning sent and recorded.', 'good');
       return;
     }
+    if (act === 'clearstrikes') {
+      const user = hit.dataset.user;
+      if (!window.confirm('Clear every warning on this account?')) return;
+      const n = await call('owner_strike_clear', { p_session: S.session, p_user: user });
+      await loadStrikes(user);
+      say('#op-person-msg', (n || 0) + (n === 1 ? ' strike cleared.' : ' strikes cleared.'), 'good');
+      return;
+    }
     if (act === 'verify') {
       const user = hit.dataset.user;
       const on = hit.dataset.on === '1';

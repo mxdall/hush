@@ -165,12 +165,14 @@ struct ChatListView: View {
                 } label: {
                     iconLabel("plus")
                 }
+                .accessibilityIdentifier("newDisc")
 
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) { searchOn.toggle() }
                 } label: {
                     iconLabel("magnifyingglass")
                 }
+                .accessibilityIdentifier("searchDisc")
 
                 Button {
                     tab = .you
@@ -309,6 +311,7 @@ struct ChatListView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("chatRow")
                         .contextMenu {
                             Button {
                                 profileOf = friend

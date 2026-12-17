@@ -61,6 +61,7 @@ struct ProfileView: View {
                             .overlay(Capsule().stroke(HushTheme.line2, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("editProfile")
                     .padding(.horizontal, HushTheme.padList)
                     .padding(.top, 22)
 

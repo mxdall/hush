@@ -366,6 +366,40 @@ final class API {
         try await rpc("notices_seen", ["p_ids": ids], token: token)
     }
 
+    /// The recovery question this account set, read from the account rather
+    /// than from a device, so it follows him to another phone.
+    func recoveryQuestion(username: String, token: String) async -> String? {
+        let out = try? await rpcJSON("recovery_question_for", ["u": username], token: token)
+        if let text = out as? String { return text.isEmpty ? nil : text }
+        if let rows = out as? [[String: Any]], let first = rows.first,
+           let text = first["recovery_question_for"] as? String, !text.isEmpty {
+            return text
+        }
+        return nil
+    }
+
+    func hasRecoveryCode(token: String) async -> Bool {
+        let out = try? await rpcJSON("has_recovery_code", [:], token: token)
+        return (out as? Bool) ?? false
+    }
+
+    /// Same two calls the web makes, in the same order: the question and its
+    /// hashed answer, falling back to the older code-only function when the
+    /// database has not been changed yet.
+    func setRecoveryQuestion(_ question: String, code: String, token: String) async throws {
+        do {
+            try await rpc("set_recovery_question", ["q": question, "a": code], token: token)
+        } catch {
+            try await rpc("set_recovery_code", ["code": code], token: token)
+        }
+    }
+
+    /// PUT /auth/v1/user, which is how the web changes a password.
+    func changePassword(_ password: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["password": password])
+        _ = try await call("auth/v1/user", "", method: "PUT", token: token, body: body)
+    }
+
     /// Whether the database says this account is the owner.
     ///
     /// The function compares against a fixed id inside a SECURITY DEFINER

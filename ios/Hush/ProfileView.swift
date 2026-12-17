@@ -9,6 +9,8 @@ struct ProfileView: View {
     @State private var sharing = false
     @State private var badges: [(String, String, Color)] = []
     @State private var settingsOpen = false
+    @State private var recoveryOpen = false
+    @State private var passwordOpen = false
 
     static let emojis = ["🙂", "😎", "🔥", "🌙", "🎧", "👾", "🕊️", "🌊", "⚡", "🖤", "🍒", "🐍", "🎮", "💫", "🦴", "🥀", "🪐", "🌵"]
     static let swatches = ["#ffb86b", "#6f7cff", "#ff6b6b", "#7ee787", "#57d4ff", "#c084fc", "#ff8bd1", "#f4f4f6"]
@@ -17,47 +19,25 @@ struct ProfileView: View {
     ]
     static let banners = ["aurora", "sunset", "ocean", "forest", "candy", "mono"]
 
-    private var isOwner: Bool { session.me?.role == "owner" }
-    private var isTester: Bool { session.me?.role == "tester" }
-
-    private var hasBanner: Bool {
-        let me = session.me
-        return !(me?.banner_url ?? "").isEmpty || !(me?.banner_style ?? "").isEmpty
-    }
-
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("you")
-                    .font(HushFont.title(22, .medium))
-                    .tracking(-0.4)
-                    .foregroundColor(HushTheme.text)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, HushTheme.padList)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(HushTheme.hair)
-                    .frame(height: 1)
-                    .padding(.horizontal, HushTheme.padList)
-            }
-
+            /* No title bar: the web's you screen starts at the banner, and the
+               tab bar is the way out of a tab root. */
             ScrollView {
                 VStack(spacing: 0) {
-                    /* the banner only when there is one: no strip on an account
-                       with none set, which is what the web does */
-                    if hasBanner {
-                        bannerStrip
-                    }
+                    /* The web's banner is a 150pt box that is simply empty when
+                       nothing is set, with the gear inside it top right. It is
+                       never filled with a colour of its own. */
+                    bannerStrip
 
-                    AvatarView(profile: session.me ?? Profile(id: "me"), size: 96, ring: session.me?.ring ?? "glow")
-                        .padding(.top, hasBanner ? 18 : 28)
+                    AvatarView(profile: session.me ?? Profile(id: "me"), size: 92, ring: session.me?.ring ?? "glow")
+                        .padding(.top, 18)
 
                     Text(session.me?.name ?? "you")
-                        .font(HushFont.reading(17, .medium))
+                        .font(HushFont.reading(23, .light))
+                        .tracking(-0.46)
                         .foregroundColor(HushTheme.accent)
-                        .padding(.top, 10)
+                        .padding(.top, 20)
 
                     if let joined = joinedCaption {
                         Text(joined)
@@ -92,6 +72,10 @@ struct ProfileView: View {
                             .padding(.top, 26)
                             .padding(.bottom, 4)
 
+                        accountRow("lock", "recovery", value: session.recoveryText) { recoveryOpen = true }
+                            .accessibilityIdentifier("recoveryRow")
+                        accountRow("key", "change password", value: nil) { passwordOpen = true }
+                            .accessibilityIdentifier("passwordRow")
                         accountRow("moon", "theme", value: HushTheme.themeName) { settingsOpen = true }
                             .accessibilityIdentifier("themeRow")
                         accountRow("link", "share invite", value: nil) { sharing = true }
@@ -104,6 +88,7 @@ struct ProfileView: View {
         }
         .background(HushTheme.bg.ignoresSafeArea())
         .task { await loadBadges() }
+        .task { await session.loadRecovery() }
         .sheet(isPresented: $editing) {
             EditProfileSheet()
                 .environmentObject(session)
@@ -113,6 +98,14 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $settingsOpen) {
             SettingsSheet()
+                .environmentObject(session)
+        }
+        .sheet(isPresented: $recoveryOpen) {
+            RecoverySheet()
+                .environmentObject(session)
+        }
+        .sheet(isPresented: $passwordOpen) {
+            ChangePasswordSheet()
                 .environmentObject(session)
         }
     }
@@ -257,43 +250,46 @@ struct ProfileView: View {
     /// corners read as a stray outline against the page, and the fade already
     /// ends the strip. A tall, wide or tiny upload cannot change the layout.
     private var bannerStrip: some View {
-        banner
-            .frame(height: 148)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay(
-                LinearGradient(colors: [Color.black.opacity(0.35), HushTheme.bg],
-                               startPoint: .top, endPoint: .bottom)
-            )
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(HushTheme.hair).frame(height: 1)
+        ZStack(alignment: .topTrailing) {
+            banner
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            /* the gear is the way into settings, and the web keeps it here */
+            Button {
+                settingsOpen = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.black.opacity(0.42)))
             }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .padding(.trailing, 16)
+            .accessibilityIdentifier("settingsGear")
+        }
+        .frame(height: 150)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(HushTheme.hair).frame(height: 1)
+        }
     }
 
     @ViewBuilder private var banner: some View {
-        if isOwner {
-            LinearGradient(
-                colors: [Color(hex: 0xE01B24).opacity(0.55), Color(hex: 0x5A000A).opacity(0.20)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else if isTester {
-            LinearGradient(
-                colors: [Color(hex: 0xFFD76A).opacity(0.45), Color(hex: 0x785000).opacity(0.15)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        if let raw = session.me?.banner_url, !raw.isEmpty, let url = URL(string: raw) {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    HushTheme.bg
+                }
+            }
         } else if let style = session.me?.banner_style, !style.isEmpty {
             BannerSwatch.gradient(style)
         } else {
-            LinearGradient(
-                colors: [
-                    HushColor.mix(session.me?.accent, into: HushColor.base15, 0.70),
-                    HushColor.mix(session.me?.accent, into: HushColor.base15, 0.22)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            HushTheme.bg
         }
     }
 }

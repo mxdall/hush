@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -235,6 +236,88 @@ final class Session: ObservableObject {
             let result = try await group.next()!
             group.cancelAll()
             return result
+        }
+    }
+
+    // MARK: - recovery question and password
+
+    /// The seven questions the web offers, in its order.
+    static let recoveryQuestions = [
+        "the name of your first pet",
+        "the name of your first school",
+        "the street you grew up on",
+        "the nickname only your family used",
+        "your favourite teacher",
+        "the first song you ever loved",
+        "the town your mother was born in"
+    ]
+
+    @Published var recoveryQuestion: String?
+    @Published var recoveryText: String = "not set"
+
+    /// Case, spacing and punctuation are not part of what someone remembers, so
+    /// they are not part of what is hashed. Same normalisation as the web.
+    static func normalize(_ text: String) -> String {
+        var out = ""
+        for scalar in text.lowercased().unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) || scalar == " " {
+                out.unicodeScalars.append(scalar)
+            } else {
+                out.append(" ")
+            }
+        }
+        return out.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+    }
+
+    /// "hush|question|answer", SHA-256, lowercase hex: the code the backend
+    /// stores and checks. The answer itself never leaves the device.
+    static func recoveryCode(question: String, answer: String) -> String {
+        let seed = "hush|" + normalize(question) + "|" + normalize(answer)
+        let digest = SHA256.hash(data: Data(seed.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    func loadRecovery() async {
+        guard let me, !Session.demoMode else { return }
+        guard let t = try? await token() else { return }
+        let username = me.username.lowercased()
+        let question = await API.shared.recoveryQuestion(username: username, token: t)
+        let code = await API.shared.hasRecoveryCode(token: t)
+        recoveryQuestion = question
+        recoveryText = question != nil ? "question set" : (code ? "code only" : "not set")
+    }
+
+    /// Saves the question and its hashed answer. Returns nil on success, or the
+    /// words to show if it did not save.
+    func saveRecovery(question: String, answer: String) async -> String? {
+        guard !Session.demoMode else { return nil }
+        guard question.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6 else {
+            return "pick a question, or write one with at least six characters"
+        }
+        guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "an answer is needed"
+        }
+        do {
+            let t = try await token()
+            let code = Session.recoveryCode(question: question, answer: answer)
+            try await API.shared.setRecoveryQuestion(question, code: code, token: t)
+            recoveryQuestion = question
+            recoveryText = "question set"
+            return nil
+        } catch {
+            return (error as? APIError)?.message ?? "could not save that"
+        }
+    }
+
+    func changePassword(_ password: String) async -> String? {
+        guard !Session.demoMode else { return nil }
+        guard password.count >= 8 else { return "a password needs 8 characters or more" }
+        do {
+            let t = try await token()
+            try await API.shared.changePassword(password, token: t)
+            return nil
+        } catch {
+            return (error as? APIError)?.message ?? "could not change it"
         }
     }
 

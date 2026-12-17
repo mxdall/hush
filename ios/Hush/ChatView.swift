@@ -158,7 +158,6 @@ struct ChatView: View {
                                     session.chatMessages.first(where: { $0.id == id })
                                 },
                                 reactions: session.reactionRows(for: message),
-                                owner: message.sender.map { session.isOwner($0) } ?? false,
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
                                 onSlideEnd: { point in slideEnd(message.id, at: point) },
@@ -949,7 +948,6 @@ struct Bubble: View {
     let accent: String?
     let quoted: Message?
     let reactions: [ReactionChip]
-    var owner: Bool = false
     let onSlideStart: () -> Void
     let onSlideMove: (CGPoint) -> Void
     let onSlideEnd: (CGPoint) -> Void
@@ -1037,10 +1035,11 @@ struct Bubble: View {
     /* the chosen treatment: outline in, solid out. Mine is the page's text
        colour as a solid with an accent edge; theirs is the page itself inside
        a hairline. Colour stays on the edge, which is the only place it means
-       anything here. */
+       anything here. The owner gets no edge of their own: the web marks the
+       owner with a badge beside the name, not with something on every message
+       they send. */
     private var borderColor: Color {
-        if owner { return Color(hex: 0xE01B24).opacity(0.6) }
-        return mine ? HushTheme.accentLine : HushTheme.hair
+        mine ? HushTheme.accentLine : HushTheme.hair
     }
 
     private var bubbleFill: Color {
@@ -1098,11 +1097,10 @@ struct Bubble: View {
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
 
+    /* No crown, no tint: the web has neither. The owner is marked once, by the
+       badge beside the name, and a message is a message. */
     private var bubbleText: Text {
-        if owner {
-            return Text("👑 ").font(.system(size: 11)) + Text(text).font(.system(size: 15))
-        }
-        return Text(text).font(.system(size: 15))
+        Text(text).font(.system(size: 15))
     }
 
     private var content: some View {

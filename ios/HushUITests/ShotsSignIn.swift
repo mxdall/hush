@@ -270,11 +270,28 @@ final class ShotsSignIn: XCTestCase {
             }
             return false
         }
-        el.tap()
+        /* By coordinate, not by element.tap(): the element tap asks the
+           accessibility service to scroll the control into view first, and that
+           call fails with kAXErrorCannotComplete and a hit point of {-1, -1} on
+           controls that are plainly on screen. It killed the walk twice, the
+           second time on the gear inside the settings sheet. A coordinate tap
+           needs the frame and nothing else. */
+        el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 1.8)
         shoot(name + "-" + mode)
         escape()
         return true
+    }
+
+    /// Any theme tile that is on screen, or nil. The tiles carry the theme's own
+    /// key, which changes as the sheet scrolls, so the grid is found by its
+    /// labels rather than by one key that may not be visible yet.
+    private func themeTile() -> XCUIElement? {
+        for key in ["void", "abyss", "ember", "daylight", "sand", "paper"] {
+            let b = app.buttons["theme-" + key]
+            if b.exists { return b }
+        }
+        return nil
     }
 
     // MARK: - the routes
@@ -335,8 +352,13 @@ final class ShotsSignIn: XCTestCase {
 
         guard goToTab("chats") else { return }
         _ = open("searchDisc", "search", mode: mode)
+        /* back on the chats tab before the header discs: the search screen is a
+           pushed list of its own, and the last walk tried to open the new-group
+           disc while it was still up. */
+        escape()
+        _ = goToTab("chats")
         _ = open("archivedRow", "archived", mode: mode, required: false, timeout: 2)
-        _ = open("newDisc", "new-group", mode: mode)
+        _ = open("newDisc", "new-group", mode: mode, required: false)
         goToTab("chats")
     }
 
@@ -352,13 +374,18 @@ final class ShotsSignIn: XCTestCase {
             gear.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             Thread.sleep(forTimeInterval: 1.8)
             shoot("settings-" + mode)
-            /* the theme grid is further down the same sheet: a short drag inside
-               it scrolls the sheet, where a swipe from the middle of the app can
-               reach whatever is underneath */
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
-            from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 1.2)
+            /* the theme grid is at the bottom of the same sheet, so drag inside
+               it until a tile is actually there rather than assuming one swipe
+               reaches the end. The last run named a frame settings-themes and
+               showed the middle of the sheet. */
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+            for _ in 1...4 {
+                if themeTile() != nil { break }
+                from.press(forDuration: 0.05, thenDragTo: to)
+                Thread.sleep(forTimeInterval: 0.9)
+            }
+            if themeTile() == nil { failures.append("theme grid") }
             shoot("settings-themes-" + mode)
             escape()
         } else {
@@ -374,16 +401,28 @@ final class ShotsSignIn: XCTestCase {
 
     private func switchMode(_ themeKey: String) {
         guard goToTab("you") else { return }
-        guard open("settingsGear", "settings-before-switch", mode: "switch", required: false) else { return }
+        /* the gear is opened here rather than through open(), because open()
+           shoots once and then leaves the screen, and the sheet has to stay up
+           for the tile to be found and tapped. */
+        let gear = app.buttons["settingsGear"]
+        guard gear.waitForExistence(timeout: 6) else {
+            failures.append("theme " + themeKey)
+            NSLog("[shots] no gear for the theme switch, on screen: %@", onScreen())
+            return
+        }
+        gear.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 1.8)
 
-        for _ in 0..<3 {
+        for _ in 0..<4 {
             if app.buttons["theme-" + themeKey].exists { break }
-            app.swipeUp()
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+            from.press(forDuration: 0.05, thenDragTo: to)
             Thread.sleep(forTimeInterval: 0.8)
         }
         let tile = app.buttons["theme-" + themeKey]
         if tile.waitForExistence(timeout: 8) {
-            tile.tap()
+            tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             Thread.sleep(forTimeInterval: 1.5)
             NSLog("[shots] switched theme to %@", themeKey)
         } else {

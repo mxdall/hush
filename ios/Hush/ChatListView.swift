@@ -157,6 +157,15 @@ struct ChatListView: View {
 
                 Spacer(minLength: 0)
 
+                /* The web's header is three discs: new, search, and you. The
+                   people and gear discs are gone from here: the web reaches
+                   those from the friends tab and the you screen. */
+                Button {
+                    newGroupOpen = true
+                } label: {
+                    iconLabel("plus")
+                }
+
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) { searchOn.toggle() }
                 } label: {
@@ -164,19 +173,10 @@ struct ChatListView: View {
                 }
 
                 Button {
-                    newGroupOpen = true
+                    tab = .you
                 } label: {
-                    iconLabel("person.badge.plus")
+                    AvatarView(profile: session.me ?? Profile(id: "me"), size: 32)
                 }
-
-                Button {
-                    settingsOpen = true
-                } label: {
-                    iconLabel("gearshape")
-                }
-
-                AvatarView(profile: session.me ?? Profile(id: "me"), size: 36)
-                    .overlay(Circle().stroke(HushTheme.line2, lineWidth: 1))
             }
 
             if searchOn {

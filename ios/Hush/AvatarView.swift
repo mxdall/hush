@@ -11,13 +11,40 @@ struct AvatarView: View {
     var status: String? = nil
     var ring: String? = nil
 
+    /// The web's six avatar tones, in its order. The disc is the person's
+    /// colour and their initial, hashed from the account id exactly the way the
+    /// web does it, so the same person is the same colour on both. It is never
+    /// an emoji and never a stock face.
+    static let tones: [(bg: UInt32, ink: UInt32)] = [
+        (0x4CD6FF, 0x04161C),
+        (0x8B5CF6, 0xFFFFFF),
+        (0xFF6BA8, 0x2A0410),
+        (0xFFB84D, 0x2A1A00),
+        (0x2DD4BF, 0x00201C),
+        (0x5B8CFF, 0x03102E)
+    ]
+
+    /// h = (h * 31 + charCode) >>> 0, then h % 6, which is the web's toneFor().
+    static func toneIndex(_ key: String) -> Int {
+        var h: UInt32 = 0
+        for scalar in key.unicodeScalars {
+            h = h &* 31 &+ UInt32(scalar.value)
+        }
+        return Int(h % UInt32(tones.count))
+    }
+
+    private var tone: (bg: Color, ink: Color) {
+        let t = AvatarView.tones[AvatarView.toneIndex(profile.id)]
+        return (Color(hex: t.bg), Color(hex: t.ink))
+    }
+
     var body: some View {
         ZStack {
             Circle()
-                .fill(HushTheme.fill)
-            Text(profile.emoji.isEmpty ? initials : profile.emoji)
-                .font(.system(size: size * 0.44, weight: .medium))
-                .foregroundColor(HushTheme.muted)
+                .fill(tone.bg)
+            Text(initials)
+                .font(.system(size: size * 0.32, weight: .medium))
+                .foregroundColor(tone.ink)
 
             if let raw = profile.avatar_url, !raw.isEmpty, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in

@@ -284,21 +284,28 @@ enum HushDate {
         return f.string(from: d)
     }
 
+    /// The web's chat-row time, copied from its own stamp(): 24-hour HH:MM for
+    /// today, the lowercase weekday for anything inside the week, and
+    /// "15 dec" for older. Nothing else, and never a year.
     static func short(_ raw: String?) -> String {
         guard let d = parse(raw) else { return "" }
+        let now = Date()
         let cal = Calendar.current
-        let f = DateFormatter()
-        f.locale = Locale.current
-        if cal.isDateInToday(d) {
-            f.timeStyle = .short
-            f.dateStyle = .none
-        } else if cal.isDateInYesterday(d) {
-            return "Yesterday"
-        } else {
-            f.timeStyle = .none
-            f.dateStyle = .medium
+        if cal.isDate(d, inSameDayAs: now) {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "HH:mm"
+            return f.string(from: d)
         }
-        return f.string(from: d)
+        let days = (cal.startOfDay(for: now).timeIntervalSince(cal.startOfDay(for: d)) / 86400).rounded()
+        let weekdays = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+        if days < 7 {
+            let idx = cal.component(.weekday, from: d) - 1
+            return weekdays[max(0, min(6, idx))]
+        }
+        let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        let m = cal.component(.month, from: d) - 1
+        return "\(cal.component(.day, from: d)) " + months[max(0, min(11, m))]
     }
 
     /// The web's chat-list caption: today, yesterday, or the weekday, lowercase.

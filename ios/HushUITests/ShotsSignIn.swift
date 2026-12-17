@@ -98,6 +98,9 @@ final class ShotsSignIn: XCTestCase {
     }
 
     private func shoot(_ name: String) {
+        if app.otherElements["offlineBar"].exists {
+            NSLog("[shots] the offline bar is up in %@", name)
+        }
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name

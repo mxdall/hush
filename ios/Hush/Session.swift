@@ -193,6 +193,7 @@ final class Session: ObservableObject {
             }
             await loadAll()
             await refreshBroadcasts()
+            NSLog("[net] offline false (boot refresh came back)")
             offline = false
             if phase != .signedIn { phase = .signedIn }
             startRealtime()
@@ -201,9 +202,11 @@ final class Session: ObservableObject {
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
         } catch let e as APIError where e.network {
+            NSLog("[net] offline true (boot refresh failed: %@)", e.message)
             /* no signal is not a signed-out user: keep what is on disk */
             if restoreOffline() {
                 offline = true
+                scheduleOfflineRetry()
                 if phase != .signedIn { phase = .signedIn }
             } else if phase != .signedIn {
                 phase = .signedOut
@@ -235,6 +238,31 @@ final class Session: ObservableObject {
     }
 
     // MARK: - offline
+
+    /// One failed load raises the bar, and the only thing that ever cleared it
+    /// was another load: the chat list polls every five seconds, but only while
+    /// that list is on screen, so anyone sitting on another tab kept the bar
+    /// until they happened to come back or restarted the app. This tries again
+    /// on its own, backing off, and stops the moment a load gets through.
+    private var offlineRetry: Task<Void, Never>?
+
+    private func scheduleOfflineRetry() {
+        if offlineRetry != nil { return }
+        offlineRetry = Task { [weak self] in
+            var wait: UInt64 = 3
+            for attempt in 1...8 {
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                if Task.isCancelled { break }
+                guard let self else { break }
+                if !self.offline { break }
+                NSLog("[net] offline retry %d", attempt)
+                await self.loadAll()
+                if !self.offline { break }
+                wait = min(wait * 2, 60)
+            }
+            self?.offlineRetry = nil
+        }
+    }
 
     private func snapshot() -> OfflineSnapshot {
         OfflineSnapshot(
@@ -711,13 +739,16 @@ final class Session: ObservableObject {
                 }
             }
             error = nil
+            if offline { NSLog("[net] offline false (loadAll came back)") }
             offline = false
             saveOffline()
             await flushPending()
         } catch let e as APIError where e.network {
             /* keep the list that is already on screen and say why */
+            NSLog("[net] offline true (loadAll failed: %@)", e.message)
             offline = true
             restoreOffline()
+            scheduleOfflineRetry()
         } catch {
             self.error = error.localizedDescription
         }

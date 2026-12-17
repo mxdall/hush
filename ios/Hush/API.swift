@@ -60,13 +60,19 @@ final class API {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: req)
-        } catch is URLError {
+        } catch let e as URLError {
+            /* The message the person sees is still "You are offline.", but the
+               cause has to reach the log or nobody can tell a slow runner from
+               a real outage. */
+            NSLog("[net] %@ %@ failed: URLError %d %@", method, path, e.errorCode, e.localizedDescription)
             throw APIError(message: "You are offline.", network: true)
         } catch {
+            NSLog("[net] %@ %@ failed: %@", method, path, String(describing: error))
             throw APIError(message: "You are offline.", network: true)
         }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(code) {
+            NSLog("[net] %@ %@ -> %d", method, path, code)
             throw APIError(message: API.errorMessage(data, code))
         }
         return data

@@ -136,6 +136,19 @@ jobs:
           ls -la ../shots
           for f in ../shots/*.png; do echo "$f $(stat -f%z "$f" 2>/dev/null) $(md5 -q "$f" 2>/dev/null)"; done
 
+      # NSLog from the app itself never reaches test.log, so ask the simulator
+      # for its unified log and pull out the lines the app writes about the
+      # network and about the frames it shot.
+      - name: Collect the app's own log
+        if: always()
+        run: |
+          DEVICE="${{ steps.sim.outputs.device }}"
+          xcrun simctl spawn "$DEVICE" log show --last 25m --predicate 'process == "Hush"' --style compact > app.log 2>&1 || true
+          echo "== the app's [net] lines =="
+          grep -F "[net]" app.log | tail -100 || echo "none"
+          echo "== the app's [shots] lines =="
+          grep -F "[shots]" app.log | tail -40 || echo "none"
+
       - name: Upload the screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -144,6 +157,7 @@ jobs:
           path: |
             shots/*.png
             test.log
+            app.log
           if-no-files-found: warn
 
       # The job used to stay green while the test failed, which is how eight

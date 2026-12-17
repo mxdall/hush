@@ -640,6 +640,7 @@ struct PeerProfileSheet: View {
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(HushTheme.glass))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(HushTheme.glassStroke, lineWidth: 1))
                     }
+                    .accessibilityIdentifier("peerClose")
                     .padding(.top, 18)
                 }
                 .padding(.horizontal, 18)

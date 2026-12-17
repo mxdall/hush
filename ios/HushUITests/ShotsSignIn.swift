@@ -192,19 +192,36 @@ final class ShotsSignIn: XCTestCase {
 
     /// Leaves whatever is on top: a pushed thread, a sheet, or nothing at all.
     private func escape() {
-        for id in ["threadBack", "groupBack", "Done"] {
+        /* every control that leaves a screen has to be here, or the walk stalls
+           on it and every frame after it is the same picture */
+        for id in ["threadBack", "groupBack", "peerClose", "Done", "Close"] {
             let b = app.buttons[id]
             if b.exists && b.isHittable {
                 b.tap()
                 Thread.sleep(forTimeInterval: 1.2)
-                return
+                if backOnATab() { return }
             }
         }
-        /* a sheet without a Done button, or a screen with no back control */
+        /* a pushed screen goes back with a rightward swipe */
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
         Thread.sleep(forTimeInterval: 1.2)
+        if backOnATab() { return }
+        /* a sheet goes away with a downward drag */
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+        top.press(forDuration: 0.05, thenDragTo: bottom)
+        Thread.sleep(forTimeInterval: 1.2)
+    }
+
+    /// True when the tab bar is reachable again, which is the only thing that
+    /// means the screen on top actually went away.
+    private func backOnATab() -> Bool {
+        for tab in ["chats", "feed", "friends", "you"] where app.buttons["tab-" + tab].exists {
+            return true
+        }
+        return false
     }
 
     private func tabMarker(_ tab: String) -> XCUIElement {
@@ -227,7 +244,7 @@ final class ShotsSignIn: XCTestCase {
                 if tabMarker(tab).waitForExistence(timeout: 8) { return true }
                 NSLog("[shots] tab %@ did not come up on attempt %d", tab, attempt)
             } else {
-                NSLog("[shots] tab button %@ is not on screen on attempt %d", tab, attempt)
+                NSLog("[shots] tab button %@ is not on screen on attempt %d, on screen: %@", tab, attempt, onScreen())
             }
             escape()
         }

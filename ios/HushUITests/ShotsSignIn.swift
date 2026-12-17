@@ -43,6 +43,18 @@ final class ShotsSignIn: XCTestCase {
         XCTAssertTrue(app.staticTexts["chats"].waitForExistence(timeout: 20),
                       "the app did not reach the signed-in state")
 
+        /* a fresh account lands on the first-run pages; walk them once so the
+           later launches land on the tabs instead of on page one every time */
+        let firstRun = app.otherElements["firstRun"]
+        if firstRun.waitForExistence(timeout: 6) {
+            if app.buttons["firstRun-dark"].exists { app.buttons["firstRun-dark"].tap() }
+            else if app.buttons["firstRun-light"].exists { app.buttons["firstRun-light"].tap() }
+            for _ in 0..<4 {
+                let next = app.buttons["firstRunNext"]
+                if next.waitForExistence(timeout: 4) { next.tap() }
+            }
+        }
+
         /* the notification permission alert sits over the app and every later
            screenshot would be a picture of it, so answer it once here */
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

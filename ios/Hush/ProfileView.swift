@@ -69,6 +69,14 @@ struct ProfileView: View {
                         .foregroundColor(HushTheme.accent)
                         .padding(.top, 10)
 
+                    if let joined = joinedCaption {
+                        Text(joined)
+                            .font(HushFont.reading(9, .medium))
+                            .tracking(2.16)
+                            .foregroundColor(HushTheme.muted2)
+                            .padding(.top, 8)
+                    }
+
                     statsRow
                         .padding(.top, 18)
 
@@ -117,6 +125,15 @@ struct ProfileView: View {
             SettingsSheet()
                 .environmentObject(session)
         }
+    }
+
+    /// The web's caption: "joined december 2026", lowercase month.
+    private var joinedCaption: String? {
+        guard let raw = session.me?.created_at, let d = HushDate.parse(raw) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMMM yyyy"
+        return "joined " + f.string(from: d).lowercased()
     }
 
     private var statsRow: some View {

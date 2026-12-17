@@ -17,6 +17,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var banner_style: String? = nil
     var app_theme: String? = nil
     var mood: String? = nil
+    var created_at: String? = nil
 
     var name: String {
         if let d = display_name, !d.isEmpty { return d }

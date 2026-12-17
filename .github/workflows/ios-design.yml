@@ -102,13 +102,40 @@ jobs:
         run: |
           set +e
           DEVICE="${{ steps.sim.outputs.device }}"
+          # The runner once failed to initialize for UI testing at all ("Timed
+          # out waiting for AX loaded notification") on a phone that had been up
+          # for a few minutes, and that failure looks identical to a green run
+          # from the outside because nothing gets shot. A clean reboot before
+          # the test costs a minute and is the standard fix for it.
+          xcrun simctl shutdown "$DEVICE" || true
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b || true
+          xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           cd ios
-          xcodebuild test -project Hush.xcodeproj -scheme Hush \
-            -destination "platform=iOS Simulator,id=$DEVICE" \
-            -only-testing:HushUITests/ShotsSignIn \
-            -resultBundlePath "$PWD/shots.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | tee "$GITHUB_WORKSPACE/test.log" | grep -E "Test Case|error:|did not reach|passed|failed" | tail -60
+          # A runner that never initializes for UI testing costs eight minutes
+          # and proves nothing, so it is worth one more go inside the same job
+          # rather than a whole run. Only that failure is retried: a walk that
+          # ran and failed its own assertions is an answer, not a flake.
+          attempt=1
+          while true; do
+            rm -rf shots.xcresult
+            xcodebuild test -project Hush.xcodeproj -scheme Hush \
+              -destination "platform=iOS Simulator,id=$DEVICE" \
+              -only-testing:HushUITests/ShotsSignIn \
+              -resultBundlePath "$PWD/shots.xcresult" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              2>&1 | tee "$GITHUB_WORKSPACE/test.log" | grep -E "Test Case|error:|did not reach|passed|failed|TEST (SUCCEEDED|FAILED)" | tail -60
+            if grep -q "Failed to initialize for UI testing" "$GITHUB_WORKSPACE/test.log" && [ "$attempt" -lt 2 ]; then
+              echo "== the runner never initialized for UI testing; rebooting the phone and trying once more =="
+              attempt=$((attempt + 1))
+              xcrun simctl shutdown "$DEVICE" || true
+              xcrun simctl boot "$DEVICE" || true
+              xcrun simctl bootstatus "$DEVICE" -b || true
+              xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+              continue
+            fi
+            break
+          done
           echo "== exporting the shots from the result bundle =="
           mkdir -p ../shots
           xcrun xcresulttool export attachments --path "$PWD/shots.xcresult" --output-path ../shots 2>&1 | tail -5

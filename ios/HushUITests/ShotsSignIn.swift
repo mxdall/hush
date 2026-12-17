@@ -1,4 +1,6 @@
 import XCTest
+import CryptoKit
+import UIKit
 
 /// Signs the screenshot account in and shoots every screen the app has.
 ///
@@ -15,6 +17,11 @@ import XCTest
 final class ShotsSignIn: XCTestCase {
     private let app = XCUIApplication()
     private var failures: [String] = []
+    /// Every frame's hash and average brightness, so two identical pictures and
+    /// a theme switch that never happened are both caught by the harness rather
+    /// than by whoever happens to look at the artifact.
+    private var frameHashes: [(name: String, hash: String)] = []
+    private var frameLuma: [(name: String, luma: Double)] = []
 
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -90,7 +97,58 @@ final class ShotsSignIn: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        NSLog("[shots] shot %@", name)
+
+        if let png = shot.image.pngData() {
+            let digest = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+            frameHashes.append((name: name, hash: digest))
+        }
+        let luma = averageLuma(shot.image)
+        frameLuma.append((name: name, luma: luma))
+        NSLog("[shots] shot %@ hash %@ luma %.3f", name, String(frameHashes.last?.hash.prefix(12) ?? ""), luma)
+    }
+
+    /// The average colour of the whole frame, drawn into a single pixel. A dark
+    /// theme lands near 0.05 and a light one near 0.9, so the two cannot be
+    /// confused and a theme switch that did not happen is visible here.
+    private func averageLuma(_ image: UIImage) -> Double {
+        guard let cg = image.cgImage else { return -1 }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let ctx = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8,
+                                  bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let r = Double(pixel[0]) / 255
+        let g = Double(pixel[1]) / 255
+        let b = Double(pixel[2]) / 255
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /// Two frames with the same hash are one picture shot twice, which means a
+    /// tap went nowhere. That is a failure, not something to notice later.
+    private func checkDistinct() {
+        var seen: [String: String] = [:]
+        for frame in frameHashes {
+            if let first = seen[frame.hash] {
+                failures.append("frame " + frame.name + " is the same picture as " + first)
+            } else {
+                seen[frame.hash] = frame.name
+            }
+        }
+    }
+
+    /// A frame named -light has to look light, and one named -dark has to look
+    /// dark. Five dark frames were labelled light once and nothing noticed.
+    private func checkThemes() {
+        for frame in frameLuma {
+            guard frame.luma >= 0 else { continue }
+            if frame.name.hasSuffix("-light") && frame.luma < 0.5 {
+                failures.append("frame " + frame.name + " is not light (luma " + String(format: "%.2f", frame.luma) + ")")
+            }
+            if frame.name.hasSuffix("-dark") && frame.luma > 0.5 {
+                failures.append("frame " + frame.name + " is not dark (luma " + String(format: "%.2f", frame.luma) + ")")
+            }
+        }
     }
 
     private func clearSystemPrompts() {
@@ -296,8 +354,11 @@ final class ShotsSignIn: XCTestCase {
         shootChatRoutes("light")
         shootYouRoutes("light")
 
+        checkDistinct()
+        checkThemes()
+
         if !failures.isEmpty {
-            XCTFail("these screens were not shot: " + failures.joined(separator: ", "))
+            XCTFail("the pair set is not trustworthy: " + failures.joined(separator: ", "))
         }
     }
 }

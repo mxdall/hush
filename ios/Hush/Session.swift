@@ -238,6 +238,27 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: - who the owner is
+
+    /// The accounts the database says are the owner, asked once each and kept.
+    /// Every owner badge on every screen reads this and nothing else.
+    @Published var ownerIds: Set<String> = []
+    private var ownerChecked: Set<String> = []
+
+    func isOwner(_ uid: String) -> Bool { ownerIds.contains(uid) }
+
+    private func refreshOwners(_ ids: Set<String>, token: String) async {
+        let todo = ids.subtracting(ownerChecked)
+        if todo.isEmpty { return }
+        var found = ownerIds
+        for id in todo {
+            let owner = await API.shared.isOwner(id, token: token)
+            ownerChecked.insert(id)
+            if owner { found.insert(id) } else { found.remove(id) }
+        }
+        if found != ownerIds { ownerIds = found }
+    }
+
     // MARK: - offline
 
     /// One failed load raises the bar, and the only thing that ever cleared it
@@ -733,6 +754,11 @@ final class Session: ObservableObject {
 
             friends = rows
             lastByPeer = last
+
+            var ownerTargets = Set(last.keys)
+            ownerTargets.formUnion(rows.map { $0.id })
+            ownerTargets.insert(uid)
+            await refreshOwners(ownerTargets, token: t)
 
             await checkGroupCalls(uid: uid, token: t)
             if incomingCall == nil, !callOpen {

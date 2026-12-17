@@ -20,16 +20,6 @@ struct ProfileView: View {
     private var isOwner: Bool { session.me?.role == "owner" }
     private var isTester: Bool { session.me?.role == "tester" }
 
-    private var roleFill: Color {
-        if isOwner { return Color(hex: 0xE01B24) }
-        if isTester { return Color(hex: 0xFFD76A) }
-        return HushTheme.panel2
-    }
-
-    private var roleInk: Color {
-        isTester ? Color(hex: 0x1C1400) : .white
-    }
-
     private var hasBanner: Bool {
         let me = session.me
         return !(me?.banner_url ?? "").isEmpty || !(me?.banner_style ?? "").isEmpty
@@ -226,14 +216,14 @@ struct ProfileView: View {
                     Text(session.me?.name ?? "You")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(HushTheme.text)
-                    if let role = session.me?.role, !role.isEmpty {
-                        Text(role.uppercased())
+                    if let me = session.me, session.isOwner(me.id) {
+                        Text("owner")
                             .font(.system(size: 9, weight: .heavy))
                             .tracking(0.7)
-                            .foregroundColor(roleInk)
+                            .foregroundColor(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(roleFill))
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(hex: 0xE01B24)))
                     }
                 }
                 Text(session.me?.handle ?? "")

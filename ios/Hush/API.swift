@@ -366,6 +366,17 @@ final class API {
         try await rpc("notices_seen", ["p_ids": ids], token: token)
     }
 
+    /// Whether the database says this account is the owner.
+    ///
+    /// The function compares against a fixed id inside a SECURITY DEFINER
+    /// function, so no client can make itself the owner by writing a row. The
+    /// badge is drawn from this answer and from nothing else: reading
+    /// profiles.role is what put a MEMBER badge on every single row.
+    func isOwner(_ uid: String, token: String) async -> Bool {
+        let out = try? await rpcJSON("is_owner", ["uid": uid], token: token)
+        return (out as? Bool) ?? false
+    }
+
     /// Public role badges for one account, highest rank first.
     func roles(uid: String, token: String) async throws -> [[String: Any]] {
         let out = try await rpcJSON("roles_for", ["p_user": uid], token: token)

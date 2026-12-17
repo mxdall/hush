@@ -135,7 +135,9 @@ struct ChatListView: View {
                 .environmentObject(session)
         }
         .sheet(item: $profileOf) { friend in
-            PeerProfileSheet(profile: friend.profile, status: session.statusLabel(friend.id))
+            PeerProfileSheet(profile: friend.profile,
+                             status: session.statusLabel(friend.id),
+                             owner: session.isOwner(friend.id))
         }
         .task {
             await session.loadChatThemes()
@@ -299,7 +301,7 @@ struct ChatListView: View {
                                 friend: friend,
                                 last: session.lastByPeer[friend.id],
                                 status: session.statusOf(friend.id),
-                                role: friend.profile.role,
+                                owner: session.isOwner(friend.id),
                                 muted: session.isMuted(friend.id),
                                 streak: session.streak(with: friend.id),
                                 streakCounted: session.streakCountedToday(with: friend.id),
@@ -459,7 +461,9 @@ struct FriendRow: View {
     let friend: Friend
     let last: Message?
     var status: String? = nil
-    var role: String? = nil
+    /// The database says this account is the owner. Nothing else earns a badge:
+    /// there is no MEMBER badge, because everyone would have one.
+    var owner: Bool = false
     var muted: Bool = false
     var streak: Int = 0
     var streakCounted: Bool = false
@@ -476,16 +480,16 @@ struct FriendRow: View {
                         .tracking(-0.075)
                         .foregroundColor(HushTheme.text)
                         .lineLimit(1)
-                    if let role, !role.isEmpty {
-                        Text(role.uppercased())
+                    if owner {
+                        Text("owner")
                             .font(HushFont.reading(8.5, .bold))
                             .tracking(0.6)
-                            .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : HushTheme.inv)
+                            .foregroundColor(HushTheme.inv)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(role == "owner" ? Color(hex: 0xE01B24) : (role == "tester" ? Color(hex: 0xFFD76A) : HushTheme.panel2))
+                                    .fill(Color(hex: 0xE01B24))
                             )
                     }
                     if streak >= 2 {

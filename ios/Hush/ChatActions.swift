@@ -555,6 +555,8 @@ struct ProfileBanner: View {
 struct PeerProfileSheet: View {
     let profile: Profile
     let status: String
+    /// From the database's own answer, not from profiles.role.
+    var owner: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     private var mood: String? {
@@ -578,16 +580,16 @@ struct PeerProfileSheet: View {
                             .font(.system(size: 22, weight: .bold))
                             .tracking(-0.6)
                             .foregroundColor(HushTheme.text)
-                        if let role = profile.role, !role.isEmpty {
-                            Text(role.uppercased())
+                        if owner {
+                            Text("owner")
                                 .font(.system(size: 9, weight: .heavy))
                                 .tracking(0.6)
-                                .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : .white)
+                                .foregroundColor(.white)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(role == "owner" ? Color(hex: 0xE01B24) : (role == "tester" ? Color(hex: 0xFFD76A) : HushTheme.panel2))
+                                        .fill(Color(hex: 0xE01B24))
                                 )
                         }
                     }

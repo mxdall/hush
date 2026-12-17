@@ -85,7 +85,9 @@ struct ChatView: View {
             chatSearchSheet
         }
         .sheet(isPresented: $showPeerProfile) {
-            PeerProfileSheet(profile: peer.profile, status: session.statusLabel(peer.id))
+            PeerProfileSheet(profile: peer.profile,
+                             status: session.statusLabel(peer.id),
+                             owner: session.isOwner(peer.id))
         }
         .sheet(isPresented: $showStickers) {
             StickerSheet(stickers: session.stickers) { url in
@@ -155,7 +157,7 @@ struct ChatView: View {
                                     session.chatMessages.first(where: { $0.id == id })
                                 },
                                 reactions: session.reactionRows(for: message),
-                                owner: session.profileFor(message.sender).role == "owner",
+                                owner: session.isOwner(message.sender),
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
                                 onSlideEnd: { point in slideEnd(message.id, at: point) },

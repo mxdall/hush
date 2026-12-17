@@ -157,16 +157,34 @@ final class ShotsSignIn: XCTestCase {
         if allow.waitForExistence(timeout: 8) { allow.tap() }
     }
 
+    /// The first run is a theme choice and then five slides, and the last one
+    /// says "start". Four taps used to leave it unfinished, which put every tab
+    /// out of reach and made the whole pass photograph one screen.
     private func walkFirstRunIfNeeded() {
         let firstRun = app.otherElements["firstRun"]
-        if firstRun.waitForExistence(timeout: 6) {
-            shoot("first-run")
-            if app.buttons["firstRun-dark"].exists { app.buttons["firstRun-dark"].tap() }
-            else if app.buttons["firstRun-light"].exists { app.buttons["firstRun-light"].tap() }
-            for _ in 0..<4 {
-                let next = app.buttons["firstRunNext"]
-                if next.waitForExistence(timeout: 4) { next.tap() }
+        guard firstRun.waitForExistence(timeout: 6) else { return }
+        shoot("first-run")
+        if app.buttons["firstRun-dark"].exists {
+            app.buttons["firstRun-dark"].tap()
+            Thread.sleep(forTimeInterval: 1.0)
+        } else if app.buttons["firstRun-light"].exists {
+            app.buttons["firstRun-light"].tap()
+            Thread.sleep(forTimeInterval: 1.0)
+        }
+        for _ in 0..<10 {
+            if app.staticTexts["chats"].waitForExistence(timeout: 2) { return }
+            let next = app.buttons["firstRunNext"]
+            if next.exists {
+                next.tap()
+                Thread.sleep(forTimeInterval: 0.8)
+            } else {
+                break
             }
+        }
+        if !app.staticTexts["chats"].waitForExistence(timeout: 10) {
+            NSLog("[shots] the first run did not finish. on screen: %@", onScreen())
+            shoot("first-run-stuck")
+            failures.append("first run did not finish")
         }
     }
 

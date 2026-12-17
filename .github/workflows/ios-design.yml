@@ -125,8 +125,12 @@ jobs:
                       src = os.path.join(root, att.get('exportedFileName', ''))
                       name = att.get('suggestedHumanReadableName') or att.get('name') or ''
                       name = name.replace('/', '-').replace(' ', '-')
-                      if name and os.path.exists(src):
-                          dst = os.path.join(root, name if name.endswith('.png') else name + '.png')
+                      if not att.get('exportedFileName', '').lower().endswith('.png'):
+                          print('skipped a non-picture export:', att.get('exportedFileName'))
+                          continue
+                      safe = ''.join(c if (c.isalnum() or c in '-_.') else '-' for c in name)
+                      if safe and os.path.exists(src):
+                          dst = os.path.join(root, safe if safe.endswith('.png') else safe + '.png')
                           shutil.copyfile(src, dst)
                           done.append(src)
                           print('named', dst)

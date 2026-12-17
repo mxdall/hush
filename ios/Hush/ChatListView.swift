@@ -302,7 +302,8 @@ struct ChatListView: View {
                                 role: friend.profile.role,
                                 muted: session.isMuted(friend.id),
                                 streak: session.streak(with: friend.id),
-                                streakCounted: session.streakCountedToday(with: friend.id)
+                                streakCounted: session.streakCountedToday(with: friend.id),
+                                unread: session.unreadByPeer[friend.id] ?? 0
                             )
                         }
                         .buttonStyle(.plain)
@@ -465,23 +466,24 @@ struct FriendRow: View {
     var muted: Bool = false
     var streak: Int = 0
     var streakCounted: Bool = false
+    var unread: Int = 0
 
     var body: some View {
-        HStack(spacing: 13) {
-            AvatarView(profile: friend.profile, size: 46, status: status)
+        HStack(spacing: 14) {
+            AvatarView(profile: friend.profile, size: 44, status: status)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(friend.profile.name)
                         .font(HushFont.reading(15, .medium))
-                        .tracking(-0.1)
+                        .tracking(-0.075)
                         .foregroundColor(HushTheme.text)
                         .lineLimit(1)
                     if let role, !role.isEmpty {
                         Text(role.uppercased())
-                            .font(.system(size: 8.5, weight: .heavy))
+                            .font(HushFont.reading(8.5, .bold))
                             .tracking(0.6)
-                            .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : .white)
+                            .foregroundColor(role == "tester" ? Color(hex: 0x1C1400) : HushTheme.inv)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(
@@ -489,29 +491,40 @@ struct FriendRow: View {
                                     .fill(role == "owner" ? Color(hex: 0xE01B24) : (role == "tester" ? Color(hex: 0xFFD76A) : HushTheme.panel2))
                             )
                     }
-                    Spacer(minLength: 4)
                     if streak >= 2 {
-                        Text("\u{1F525} " + String(streak))
-                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(String(streak))
+                            .font(HushFont.numerals(10))
                             .foregroundColor(streakCounted ? HushTheme.accent : HushTheme.muted2)
                     }
                     if muted {
                         Image(systemName: "bell.slash.fill")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(HushTheme.muted2)
                     }
-                    if let last = last {
-                        Text(HushDate.short(last.created_at))
-                            .font(HushFont.reading(10, .regular))
-                            .foregroundColor(HushTheme.muted2)
-                    }
+                    Spacer(minLength: 0)
                 }
-                Text(last.map { $0.text } ?? "Say something")
+                Text(last.map { $0.text } ?? "say something")
                     .font(HushFont.reading(13, .regular))
-                    .italic(last == nil)
-                    .foregroundColor(last == nil ? HushTheme.muted2 : HushTheme.muted)
+                    .foregroundColor(HushTheme.muted)
                     .lineLimit(1)
             }
+
+            /* the right column: the time, and the unread disc under it */
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(HushDate.short(last?.created_at))
+                    .font(HushFont.reading(10, .regular))
+                    .tracking(0.4)
+                    .foregroundColor(HushTheme.muted2)
+                if unread > 0 {
+                    Text(String(unread))
+                        .font(HushFont.numerals(10.5))
+                        .foregroundColor(HushTheme.accentInk)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Capsule().fill(HushTheme.accent))
+                }
+            }
+            .frame(minWidth: 34, alignment: .trailing)
         }
         .padding(.vertical, 9)
         .overlay(alignment: .bottom) {

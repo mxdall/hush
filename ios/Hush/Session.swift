@@ -19,6 +19,9 @@ final class Session: ObservableObject {
     @Published var me: Profile?
     @Published var friends: [Friend] = []
     @Published var lastByPeer: [String: Message] = [:]
+    /// Messages from that peer that are still unseen, the number the web puts
+    /// in the disc on the right of a chat row.
+    @Published var unreadByPeer: [String: Int] = [:]
     @Published var chatMessages: [Message] = []
     @Published var error: String?
     @Published var busy = false
@@ -666,11 +669,16 @@ final class Session: ObservableObject {
             outgoing = friendships.filter { $0.requester == uid && $0.status == "pending" }
 
             var last: [String: Message] = [:]
+            var unread: [String: Int] = [:]
             for m in messages {
                 guard let s = m.sender, let r = m.recipient else { continue }
                 let peer = (s == uid) ? r : s
                 if last[peer] == nil { last[peer] = m }
+                if r == uid, s != uid, m.seen_at == nil {
+                    unread[s, default: 0] += 1
+                }
             }
+            unreadByPeer = unread
 
             var rows: [Friend] = []
             for f in friendships where f.status == "accepted" {

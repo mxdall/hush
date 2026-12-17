@@ -280,7 +280,7 @@ final class Session: ObservableObject {
     func loadRecovery() async {
         guard let me, !Session.demoMode else { return }
         guard let t = try? await token() else { return }
-        let username = me.username.lowercased()
+        let username = (me.username ?? "").lowercased()
         let question = await API.shared.recoveryQuestion(username: username, token: t)
         let code = await API.shared.hasRecoveryCode(token: t)
         recoveryQuestion = question

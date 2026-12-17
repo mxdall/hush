@@ -157,7 +157,7 @@ struct ChatView: View {
                                     session.chatMessages.first(where: { $0.id == id })
                                 },
                                 reactions: session.reactionRows(for: message),
-                                owner: session.isOwner(message.sender),
+                                owner: message.sender.map { session.isOwner($0) } ?? false,
                                 onSlideStart: { slideStart(message.id) },
                                 onSlideMove: { point in fingerX = point.x },
                                 onSlideEnd: { point in slideEnd(message.id, at: point) },

@@ -198,6 +198,7 @@ final class Session: ObservableObject {
             if phase != .signedIn { phase = .signedIn }
             startRealtime()
             startPresence()
+            startListPoll()
             startShoutPoll()
             BackgroundKeeper.shared.start()
             Notifier.shared.requestPermission()
@@ -396,6 +397,7 @@ final class Session: ObservableObject {
         phase = .signedIn
         startRealtime()
         startPresence()
+        startListPoll()
         BackgroundKeeper.shared.start()
         Notifier.shared.requestPermission()
     }
@@ -530,6 +532,7 @@ final class Session: ObservableObject {
         phase = .signedIn
         startRealtime()
         startPresence()
+        startListPoll()
         BackgroundKeeper.shared.start()
         Notifier.shared.requestPermission()
     }
@@ -555,6 +558,9 @@ final class Session: ObservableObject {
         refreshTask?.cancel()
         heartbeat?.cancel()
         heartbeat = nil
+        stopListPoll()
+        offlineRetry?.cancel()
+        offlineRetry = nil
         realtime.stop()
         presence = [:]
         peerTyping = false
@@ -749,6 +755,10 @@ final class Session: ObservableObject {
             offline = true
             restoreOffline()
             scheduleOfflineRetry()
+        } catch let e as APIError where e.cancelled {
+            /* the screen that asked for this load went away mid-request: the
+               next one will pick it up, and nobody needs to be told */
+            _ = e
         } catch {
             self.error = error.localizedDescription
         }
@@ -777,6 +787,24 @@ final class Session: ObservableObject {
             await loadAll()
             try? await Task.sleep(nanoseconds: 5_000_000_000)
         }
+    }
+
+    /// The poll used to live in the chats screen, so leaving that tab cancelled
+    /// the request it had in the air, and a cancelled request was reported as
+    /// being offline. It belongs to the session: one poll, started when someone
+    /// signs in and stopped when they sign out.
+    private var listPoll: Task<Void, Never>?
+
+    func startListPoll() {
+        if listPoll != nil { return }
+        listPoll = Task { [weak self] in
+            await self?.pollChatList()
+        }
+    }
+
+    func stopListPoll() {
+        listPoll?.cancel()
+        listPoll = nil
     }
 
     func openChat(_ peer: String) async {

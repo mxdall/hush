@@ -324,9 +324,6 @@ struct ChatListView: View {
         .refreshable {
             await session.loadAll()
         }
-        .task {
-            await session.pollChatList()
-        }
     }
 
     private var visibleGroups: [Group] {

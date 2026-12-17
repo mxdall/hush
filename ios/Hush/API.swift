@@ -4,6 +4,9 @@ struct APIError: LocalizedError {
     let message: String
     /// The request never reached the server: worth keeping and retrying.
     var network: Bool = false
+    /// The app cancelled the request itself, because the screen that asked for
+    /// it went away. That is not the network failing and it is not news.
+    var cancelled: Bool = false
     var errorDescription: String? { message }
 
     var isInvalidCredentials: Bool {
@@ -63,7 +66,13 @@ final class API {
         } catch let e as URLError {
             /* The message the person sees is still "You are offline.", but the
                cause has to reach the log or nobody can tell a slow runner from
-               a real outage. */
+               a real outage. A cancelled request is not an outage: it is the
+               screen that asked going away, and calling that offline put the
+               offline bar up for no reason every time a tab was switched. */
+            if e.code == .cancelled {
+                NSLog("[net] %@ %@ cancelled (the screen went away, not offline)", method, path)
+                throw APIError(message: "Cancelled.", cancelled: true)
+            }
             NSLog("[net] %@ %@ failed: URLError %d %@", method, path, e.errorCode, e.localizedDescription)
             throw APIError(message: "You are offline.", network: true)
         } catch {

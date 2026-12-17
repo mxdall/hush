@@ -13,40 +13,70 @@ final class ShotsSignIn: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func signIn() {
+    private func clear(_ field: XCUIElement) {
+        field.tap()
+        if let value = field.value as? String, !value.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count + 2))
+        }
+    }
+
+    private func onScreen() -> String {
+        return app.staticTexts.allElementsBoundByIndex.prefix(10).map { $0.label }.joined(separator: " / ")
+    }
+
+    /// Signed in means either the chats list is up, or the first run is: a fresh
+    /// account sees the first run before it ever sees the tabs.
+    private func waitForSignedIn(_ timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if app.staticTexts["chats"].exists { return true }
+            if app.otherElements["firstRun"].exists { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+
+    /// Signs the shot account in and says whether it really got there.
+    ///
+    /// It never creates an account. It used to fall back to the create form when
+    /// the sign-in failed, which once produced eight shots of the sign-up form
+    /// with a "username is taken" error on them. Every one looked like a real
+    /// screen. A failed sign-in now fails the test instead.
+    private func signIn() -> Bool {
         let env = ProcessInfo.processInfo.environment
         let user = env["HUSH_SHOT_USER"] ?? "shots1"
         let pass = env["HUSH_SHOT_PASS"] ?? "Shots-2026-hush"
 
         app.launch()
 
-        let username = app.textFields["usernameField"]
-        if username.waitForExistence(timeout: 25) {
-            username.tap()
-            username.typeText(user)
-            let password = app.secureTextFields["passwordField"]
-            password.tap()
-            password.typeText(pass)
-            app.buttons["authSubmit"].tap()
-            if app.staticTexts["chats"].waitForExistence(timeout: 8) { return }
+        // The sign-in form is the default. If the create form is up, go back.
+        if app.textFields["displayField"].waitForExistence(timeout: 3) {
+            let back = app.buttons["authSwitch"]
+            if back.exists { back.tap() }
         }
 
-        let switcher = app.buttons["authSwitch"]
-        if switcher.waitForExistence(timeout: 5) { switcher.tap() }
-        let name = app.textFields["usernameField"]
-        if name.waitForExistence(timeout: 10) {
-            name.tap()
-            name.typeText(user)
-            let display = app.textFields["displayField"]
-            if display.waitForExistence(timeout: 3) {
-                display.tap()
-                display.typeText("shots")
-            }
-            let password = app.secureTextFields["passwordField"]
-            password.tap()
-            password.typeText(pass)
-            app.buttons["authSubmit"].tap()
+        let username = app.textFields["usernameField"]
+        guard username.waitForExistence(timeout: 25) else {
+            shoot("auth-failure")
+            XCTFail("no sign-in form after launch")
+            return false
         }
+        clear(username)
+        username.typeText(user)
+        let password = app.secureTextFields["passwordField"]
+        clear(password)
+        password.typeText(pass)
+
+        for attempt in 1...2 {
+            let submit = app.buttons["authSubmit"]
+            if submit.exists { submit.tap() }
+            if waitForSignedIn(25) { return true }
+            NSLog("sign-in attempt %d did not reach the signed-in state. on screen: %@", attempt, onScreen())
+        }
+
+        shoot("auth-failure")
+        XCTFail("sign-in as " + user + " did not reach the signed-in state. on screen: " + onScreen())
+        return false
     }
 
     private func clearSystemPrompts() {
@@ -116,11 +146,11 @@ final class ShotsSignIn: XCTestCase {
     }
 
     func testShots() {
-        signIn()
-        XCTAssertTrue(app.staticTexts["chats"].waitForExistence(timeout: 25),
-                      "the app did not reach the signed-in state")
+        guard signIn() else { return }
         clearSystemPrompts()
         walkFirstRunIfNeeded()
+        XCTAssertTrue(app.staticTexts["chats"].waitForExistence(timeout: 25),
+                      "signed in but the chats list never came up. on screen: " + onScreen())
 
         shootTabs("dark")
         switchMode("light", themeKey: "daylight")

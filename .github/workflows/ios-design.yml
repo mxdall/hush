@@ -103,11 +103,37 @@ jobs:
             -only-testing:HushUITests/ShotsSignIn \
             -resultBundlePath "$PWD/shots.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | grep -E "Test Case|error:|passed|failed" | tail -40
+            2>&1 | tee "$GITHUB_WORKSPACE/test.log" | grep -E "Test Case|error:|did not reach|passed|failed" | tail -60
           echo "== exporting the shots from the result bundle =="
           mkdir -p ../shots
           xcrun xcresulttool export attachments --path "$PWD/shots.xcresult" --output-path ../shots 2>&1 | tail -5
-          ls -la ../shots | head -20
+          echo "== naming each shot after its attachment =="
+          python3 - <<'PYEOF'
+          import json, os, shutil
+          root = '../shots'
+          manifest = os.path.join(root, 'manifest.json')
+          if not os.path.exists(manifest):
+              print('no manifest.json, the exported files keep their ids')
+          else:
+              data = json.load(open(manifest))
+              print('manifest entries:', len(data))
+              print('first entry keys:', list(data[0].keys()) if data else 'none')
+              done = []
+              for entry in data:
+                  for att in entry.get('attachments', []):
+                      print('attachment keys:', list(att.keys()))
+                      src = os.path.join(root, att.get('exportedFileName', ''))
+                      name = att.get('suggestedHumanReadableName') or att.get('name') or ''
+                      name = name.replace('/', '-').replace(' ', '-')
+                      if name and os.path.exists(src):
+                          dst = os.path.join(root, name if name.endswith('.png') else name + '.png')
+                          shutil.copyfile(src, dst)
+                          done.append(src)
+                          print('named', dst)
+              for src in done:
+                  os.remove(src)
+          PYEOF
+          ls -la ../shots
           for f in ../shots/*.png; do echo "$f $(stat -f%z "$f" 2>/dev/null) $(md5 -q "$f" 2>/dev/null)"; done
 
       - name: Upload the screenshots
@@ -115,5 +141,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios-design-shots
-          path: shots/*.png
+          path: |
+            shots/*.png
+            test.log
           if-no-files-found: warn
+
+      # The job used to stay green while the test failed, which is how eight
+      # shots of the sign-up form were uploaded as if they were the app.
+      - name: Fail when the shot test failed
+        if: always()
+        run: |
+          if grep -qE "\*\* TEST (FAILED|EXECUTE FAILED) \*\*" test.log; then
+            echo "the shot test failed; the screenshots above are not the app"
+            grep -E "did not reach|error:|Test Case" test.log | tail -20
+            exit 1
+          fi
+          echo "the shot test passed"

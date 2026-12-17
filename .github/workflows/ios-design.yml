@@ -90,7 +90,7 @@ jobs:
           xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
 
-      - name: Sign the screenshot account in once
+      - name: Shoot every tab in both modes
         env:
           HUSH_SHOT_USER: shots1
           HUSH_SHOT_PASS: Shots-2026-hush
@@ -101,31 +101,14 @@ jobs:
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
             -destination "platform=iOS Simulator,id=$DEVICE" \
             -only-testing:HushUITests/ShotsSignIn \
+            -resultBundlePath "$PWD/shots.xcresult" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | grep -E "Test Case|error:|passed|failed" | tail -30
-
-      - name: Shoot every tab in both modes
-        run: |
-          set -uo pipefail
-          DEVICE="${{ steps.sim.outputs.device }}"
-          mkdir -p shots
-          shoot () {
-            NAME="$1"; MODE="$2"; shift 2
-            xcrun simctl terminate "$DEVICE" com.mxdall.hush >/dev/null 2>&1 || true
-            sleep 2
-            xcrun simctl launch --terminate-running-process "$DEVICE" com.mxdall.hush -hushMode="$MODE" "$@" >/dev/null 2>&1
-            sleep 9
-            xcrun simctl io "$DEVICE" screenshot "shots/$NAME.png"
-            echo "$NAME: $(stat -f%z "shots/$NAME.png" 2>/dev/null || echo 0) bytes md5=$(md5 -q "shots/$NAME.png")"
-            xcrun simctl spawn "$DEVICE" log show --style compact --last 20s --predicate 'process == "Hush"' 2>/dev/null | grep -m1 "\[fonts\]" || true
-          }
-          for MODE in dark light; do
-            shoot "chats-$MODE" "$MODE"
-            shoot "feed-$MODE" "$MODE" -hushTab=videos
-            shoot "friends-$MODE" "$MODE" -hushTab=friends
-            shoot "you-$MODE" "$MODE" -hushTab=you
-          done
-          ls -lh shots
+            2>&1 | grep -E "Test Case|error:|passed|failed" | tail -40
+          echo "== exporting the shots from the result bundle =="
+          mkdir -p ../shots
+          xcrun xcresulttool export attachments --path "$PWD/shots.xcresult" --output-path ../shots 2>&1 | tail -5
+          ls -la ../shots | head -20
+          for f in ../shots/*.png; do echo "$f $(stat -f%z "$f" 2>/dev/null) $(md5 -q "$f" 2>/dev/null)"; done
 
       - name: Upload the screenshots
         if: always()

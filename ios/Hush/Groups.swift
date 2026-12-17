@@ -347,18 +347,7 @@ struct GroupInfoSheet: View {
                                 Text(profile.name)
                                     .font(.system(size: 14.5, weight: .semibold))
                                     .foregroundColor(HushTheme.text)
-                                if session.isOwner(uid) {
-                                    Text("owner")
-                                        .font(.system(size: 8.5, weight: .heavy))
-                                        .tracking(0.6)
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                .fill(Color(hex: 0xE01B24))
-                                        )
-                                }
+                                if session.isOwner(uid) { OwnerBadge() }
                                 Spacer(minLength: 0)
                                 if uid == session.me?.id {
                                     Text("You")

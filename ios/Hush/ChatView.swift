@@ -544,7 +544,6 @@ struct ChatView: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(HushTheme.accentButton))
                     .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                    .shadow(color: HushTheme.accent.opacity(0.35), radius: 14, x: 0, y: 6)
             }
             .buttonStyle(PressableStyle(scale: 0.94))
             .accessibilityIdentifier(canSend ? "sendMessage" : "micButton")

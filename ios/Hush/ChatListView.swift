@@ -484,18 +484,6 @@ struct FriendRow: View {
                         .tracking(-0.075)
                         .foregroundColor(HushTheme.text)
                         .lineLimit(1)
-                    if owner {
-                        Text("owner")
-                            .font(HushFont.reading(8.5, .bold))
-                            .tracking(0.6)
-                            .foregroundColor(HushTheme.inv)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color(hex: 0xE01B24))
-                            )
-                    }
                     if streak >= 2 {
                         Text(String(streak))
                             .font(HushFont.numerals(10))
@@ -506,6 +494,9 @@ struct FriendRow: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(HushTheme.muted2)
                     }
+                    /* The web's order after the name: streak chip, mute mark,
+                       then the owner badge last in the line. */
+                    if owner { OwnerBadge() }
                     Spacer(minLength: 0)
                 }
                 Text(last.map { $0.text } ?? "say something")
@@ -514,19 +505,21 @@ struct FriendRow: View {
                     .lineLimit(1)
             }
 
-            /* the right column: the time, and the unread disc under it */
-            VStack(alignment: .trailing, spacing: 6) {
+            /* the right column: the time, and the unread disc under it. The
+               disc is the web's own: a 19pt circle of the accent with the
+               numeral in accent ink at 10pt, four points under the time. */
+            VStack(alignment: .trailing, spacing: 4) {
                 Text(HushDate.short(last?.created_at))
                     .font(HushFont.reading(10, .regular))
                     .tracking(0.4)
                     .foregroundColor(HushTheme.muted2)
                 if unread > 0 {
                     Text(String(unread))
-                        .font(HushFont.numerals(10.5))
+                        .font(HushFont.numerals(10))
+                        .fontWeight(.medium)
                         .foregroundColor(HushTheme.accentInk)
-                        .padding(.horizontal, 5)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(Capsule().fill(HushTheme.accent))
+                        .frame(width: 19, height: 19)
+                        .background(Circle().fill(HushTheme.accent))
                 }
             }
             .frame(minWidth: 34, alignment: .trailing)

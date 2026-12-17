@@ -27,28 +27,30 @@ struct ProfileView: View {
                 VStack(spacing: 0) {
                     /* The web's banner is a 150pt box that is simply empty when
                        nothing is set, with the gear inside it top right. It is
-                       never filled with a colour of its own. */
+                       never filled with a colour of its own. It is 116 here
+                       because this page has to fit one screen; the banner and
+                       the gaps give up the height, not the rows. */
                     bannerStrip
 
                     AvatarView(profile: session.me ?? Profile(id: "me"), size: 92, ring: session.me?.ring ?? "glow")
-                        .padding(.top, 18)
+                        .padding(.top, 10)
 
                     Text(session.me?.name ?? "you")
                         .font(HushFont.reading(23, .light))
                         .tracking(-0.46)
                         .foregroundColor(HushTheme.accent)
-                        .padding(.top, 20)
+                        .padding(.top, 12)
 
                     if let joined = joinedCaption {
                         Text(joined)
                             .font(HushFont.reading(9, .medium))
                             .tracking(2.16)
                             .foregroundColor(HushTheme.muted2)
-                            .padding(.top, 8)
+                            .padding(.top, 6)
                     }
 
                     statsRow
-                        .padding(.top, 18)
+                        .padding(.top, 10)
 
                     Button {
                         editing = true
@@ -63,30 +65,34 @@ struct ProfileView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("editProfile")
                     .padding(.horizontal, HushTheme.padList)
-                    .padding(.top, 22)
+                    .padding(.top, 14)
 
                     VStack(alignment: .leading, spacing: 0) {
                         Text("account")
                             .font(HushFont.reading(9, .medium))
                             .tracking(2.16)
                             .foregroundColor(HushTheme.muted2)
-                            .padding(.top, 26)
+                            .padding(.top, 16)
                             .padding(.bottom, 4)
 
+                        /* The web's account block, in the web's order: invite a
+                           friend, recovery, change password, theme, sign out. */
+                        accountRow("paperplane", "invite a friend", value: "send your link") { sharing = true }
+                            .accessibilityIdentifier("inviteRow")
                         accountRow("lock", "recovery", value: session.recoveryText) { recoveryOpen = true }
                             .accessibilityIdentifier("recoveryRow")
                         accountRow("key", "change password", value: nil) { passwordOpen = true }
                             .accessibilityIdentifier("passwordRow")
                         accountRow("moon", "theme", value: HushTheme.themeName) { settingsOpen = true }
                             .accessibilityIdentifier("themeRow")
-                        accountRow("link", "share invite", value: nil) { sharing = true }
                         accountRow("xmark", "sign out", value: nil, danger: true) { session.signOut() }
                     }
                     .padding(.horizontal, HushTheme.padList)
-                    /* The web's own number for this screen: its you tab keeps
-                       104px under the rows so nothing sits under the tab bar.
-                       At 30 the sign out row was cut in half by the bar. */
-                    .padding(.bottom, 104)
+                    /* The page now fits one screen, so there is nothing to
+                       scroll and the fold lands in this empty space below sign
+                       out rather than through a row. 28 is what keeps the last
+                       row clear of the bar if the page ever grows. */
+                    .padding(.bottom, 28)
                 }
             }
         }
@@ -213,15 +219,7 @@ struct ProfileView: View {
                     Text(session.me?.name ?? "You")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(HushTheme.text)
-                    if let me = session.me, session.isOwner(me.id) {
-                        Text("owner")
-                            .font(.system(size: 9, weight: .heavy))
-                            .tracking(0.7)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(hex: 0xE01B24)))
-                    }
+                    if let me = session.me, session.isOwner(me.id) { OwnerBadge() }
                 }
                 Text(session.me?.handle ?? "")
                     .font(.system(size: 13))
@@ -273,7 +271,10 @@ struct ProfileView: View {
             .padding(.trailing, 16)
             .accessibilityIdentifier("settingsGear")
         }
-        .frame(height: 150)
+        /* 116, not the web's 150: main's call. The whole page has to sit on one
+           phone screen with the fold in empty space, and the height comes out of
+           the banner and the gaps rather than out of the rows. */
+        .frame(height: 116)
         .frame(maxWidth: .infinity)
         .clipped()
         .overlay(alignment: .bottom) {

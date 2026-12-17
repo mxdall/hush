@@ -583,18 +583,7 @@ struct PeerProfileSheet: View {
                             .font(.system(size: 22, weight: .bold))
                             .tracking(-0.6)
                             .foregroundColor(HushTheme.text)
-                        if owner {
-                            Text("owner")
-                                .font(.system(size: 9, weight: .heavy))
-                                .tracking(0.6)
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(Color(hex: 0xE01B24))
-                                )
-                        }
+                        if owner { OwnerBadge() }
                     }
                     .padding(.top, 14)
 

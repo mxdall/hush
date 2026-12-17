@@ -407,3 +407,28 @@ enum HushFont {
         return parts.joined(separator: " ") + " families=" + families.joined(separator: ",")
     }
 }
+
+/// The web's owner badge, copied from its own .obadge rule: outlined in red
+/// rather than filled, uppercase at 9pt with .08em tracking, 4pt corners, and
+/// tight to the name so a long name ellipsises instead of pushing it down.
+/// A member draws nothing at all, because everyone would have a badge; the
+/// answer comes from the database's is_owner(), never from a column a client
+/// can write.
+struct OwnerBadge: View {
+    private static let red = Color(hex: 0xFF3B52)
+
+    var body: some View {
+        Text("owner")
+            .font(HushFont.reading(9, .medium))
+            .tracking(0.72)              // .08em at 9pt
+            .textCase(.uppercase)
+            .foregroundColor(Self.red)
+            .padding(.horizontal, 5)
+            .padding(.top, 1)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(Self.red.opacity(0.5), lineWidth: 1)
+            )
+            .fixedSize()
+    }
+}

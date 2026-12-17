@@ -239,7 +239,13 @@ final class ShotsSignIn: XCTestCase {
         for attempt in 1...3 {
             let button = app.buttons["tab-" + tab]
             if button.waitForExistence(timeout: 6) {
-                button.tap()
+                /* Tapped by coordinate, not by element.tap(): the element tap
+                   asks the accessibility service to scroll it into view first,
+                   and that call is what failed on the last run with
+                   kAXErrorCannotComplete and a hit point of {-1, -1} on a tab
+                   that was plainly on screen. A coordinate tap needs the frame
+                   and nothing else. */
+                button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 Thread.sleep(forTimeInterval: 1.4)
                 if tabMarker(tab).waitForExistence(timeout: 8) { return true }
                 NSLog("[shots] tab %@ did not come up on attempt %d", tab, attempt)
@@ -260,7 +266,7 @@ final class ShotsSignIn: XCTestCase {
         guard el.waitForExistence(timeout: timeout) else {
             if required {
                 failures.append(name)
-                NSLog("[shots] could not open %@ (%@)", name, id)
+                NSLog("[shots] could not open %@ (%@), on screen: %@", name, id, onScreen())
             }
             return false
         }
@@ -337,12 +343,27 @@ final class ShotsSignIn: XCTestCase {
     private func shootYouRoutes(_ mode: String) {
         guard goToTab("you") else { return }
 
-        if open("settingsGear", "settings", mode: mode) {
-            /* the theme grid is further down the same sheet */
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1.0)
+        /* The settings sheet holds two frames, so it is walked here rather than
+           through open(), which shoots once and leaves the screen. The last run
+           named a frame settings-themes and showed the you page, because open()
+           had already closed the sheet before the scroll. */
+        let gear = app.buttons["settingsGear"]
+        if gear.waitForExistence(timeout: 6) {
+            gear.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1.8)
+            shoot("settings-" + mode)
+            /* the theme grid is further down the same sheet: a short drag inside
+               it scrolls the sheet, where a swipe from the middle of the app can
+               reach whatever is underneath */
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 1.2)
             shoot("settings-themes-" + mode)
             escape()
+        } else {
+            failures.append("settings")
+            NSLog("[shots] could not open settings (settingsGear), on screen: %@", onScreen())
         }
 
         _ = open("recoveryRow", "recovery", mode: mode)

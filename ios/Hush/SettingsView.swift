@@ -109,9 +109,9 @@ struct SettingsSheet: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
-            .tracking(1.4)
+        Text(text.lowercased())
+            .font(HushFont.reading(9, .medium))
+            .tracking(2.16)
             .foregroundColor(HushTheme.muted2)
     }
 
@@ -146,34 +146,40 @@ struct SettingsSheet: View {
         }
     }
 
+    /// The web's theme grid: three columns, eleven tiles, each tile the theme's
+    /// own page colour with a dot of its accent, the name lowercase underneath,
+    /// the selected tile outlined in its own accent.
     private var themeBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            label("APP THEME")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            label("THEME")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 14) {
                 ForEach(visibleThemes.indices, id: \.self) { index in
                     let theme = visibleThemes[index]
+                    let pal = Palette.palette(for: theme.key)
                     Button {
                         session.setAppTheme(theme.key)
                     } label: {
-                        VStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(Color(hex: theme.bg))
-                                .frame(height: 46)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .stroke(session.appTheme == theme.key ? HushTheme.accent : HushTheme.line2, lineWidth: 1)
-                                )
-                                .overlay(alignment: .bottomLeading) {
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(Color(hex: theme.panel))
-                                        .frame(width: 24, height: 11)
-                                        .padding(6)
-                                }
-                            Text(theme.label + (theme.owner ? " 👑" : ""))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(session.appTheme == theme.key ? HushTheme.accent : HushTheme.muted)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(pal.bg)
+                                Circle()
+                                    .fill(pal.accent)
+                                    .frame(width: 16, height: 16)
+                            }
+                            .frame(height: 56)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(session.appTheme == theme.key ? pal.accent : HushTheme.hair,
+                                            lineWidth: 1)
+                            )
+                            Text(theme.label)
+                                .font(HushFont.reading(11, .medium))
+                                .foregroundColor(session.appTheme == theme.key ? pal.accent : HushTheme.muted)
                         }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("theme-" + theme.key)
                 }
             }
         }

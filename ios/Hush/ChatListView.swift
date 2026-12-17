@@ -148,7 +148,7 @@ struct ChatListView: View {
     private var topBar: some View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Text("hush")
+                Text("chats")
                     .font(HushFont.title(22, .medium))
                     .tracking(-0.4)
                     .foregroundColor(HushTheme.text)
@@ -194,7 +194,12 @@ struct ChatListView: View {
         }
         .padding(.horizontal, HushTheme.padList)
         .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.bottom, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(HushTheme.hair)
+                .frame(height: 1)
+                .padding(.horizontal, HushTheme.padList)
+        }
     }
 
     private func iconLabel(_ name: String) -> some View {
@@ -276,7 +281,17 @@ struct ChatListView: View {
                 if visibleFriends.isEmpty && session.groups.isEmpty {
                     emptyState
                 } else {
-                    ForEach(showArchived ? session.friends : visibleFriends) { friend in
+                    ForEach(Array(friendRows.enumerated()), id: \.element.1.id) { _, row in
+                        let friend = row.1
+                        if let caption = row.0 {
+                            Text(caption)
+                                .font(HushFont.reading(9, .medium))
+                                .tracking(2.16)
+                                .foregroundColor(HushTheme.muted2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 6)
+                                .padding(.bottom, 8)
+                        }
                         NavigationLink {
                             ChatView(peer: friend)
                         } label: {
@@ -315,6 +330,25 @@ struct ChatListView: View {
 
     private var visibleGroups: [Group] {
         showArchived ? session.groups : session.groups.filter { !session.isArchived($0.id) }
+    }
+
+    /// The web sorts the list by the last message and drops a lowercase day
+    /// caption above the first row of each day.
+    private var friendRows: [(String?, Friend)] {
+        let list = (showArchived ? session.friends : visibleFriends)
+            .sorted { (session.lastByPeer[$0.id]?.created_at ?? "") > (session.lastByPeer[$1.id]?.created_at ?? "") }
+        var out: [(String?, Friend)] = []
+        var current = "\u{0}"
+        for friend in list {
+            let label = HushDate.dayCaption(session.lastByPeer[friend.id]?.created_at)
+            if label != current {
+                out.append((label, friend))
+                current = label
+            } else {
+                out.append((nil, friend))
+            }
+        }
+        return out
     }
 
     private var visibleFriends: [Friend] {
@@ -479,7 +513,7 @@ struct FriendRow: View {
                     .lineLimit(1)
             }
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 9)
         .overlay(alignment: .bottom) {
             Rectangle().fill(HushTheme.hair).frame(height: 1)
         }

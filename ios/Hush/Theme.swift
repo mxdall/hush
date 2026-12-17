@@ -301,6 +301,18 @@ enum HushDate {
         return f.string(from: d)
     }
 
+    /// The web's chat-list caption: today, yesterday, or the weekday, lowercase.
+    static func dayCaption(_ raw: String?) -> String {
+        guard let d = parse(raw) else { return "" }
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "today" }
+        if cal.isDateInYesterday(d) { return "yesterday" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEEE"
+        return f.string(from: d).lowercased()
+    }
+
     static func dayLabel(_ raw: String?) -> String {
         guard let d = parse(raw) else { return "" }
         let cal = Calendar.current

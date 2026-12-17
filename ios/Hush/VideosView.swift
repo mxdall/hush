@@ -23,8 +23,8 @@ struct VideosView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Videos")
-                    .font(.system(size: 26, weight: .bold))
+                Text("feed")
+                    .font(HushFont.title(22, .medium))
                     .tracking(-0.8)
                     .foregroundColor(HushTheme.text)
                 Spacer(minLength: 0)
@@ -37,7 +37,7 @@ struct VideosView: View {
                         .overlay(Circle().stroke(HushTheme.line, lineWidth: 1))
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, HushTheme.padList)
             .padding(.top, 14)
             .padding(.bottom, 10)
 

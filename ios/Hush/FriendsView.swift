@@ -59,13 +59,13 @@ struct FriendsView: View {
 
     private var topBar: some View {
         HStack {
-            Text("Friends")
-                .font(.system(size: 26, weight: .bold))
+            Text("friends")
+                .font(HushFont.title(22, .medium))
                 .tracking(-0.8)
                 .foregroundColor(HushTheme.text)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, HushTheme.padList)
         .padding(.top, 14)
         .padding(.bottom, 6)
     }

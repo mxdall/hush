@@ -50,7 +50,12 @@ object HushDesign {
         tx2 = Color(0xFF8A8A8A),
         tx3 = Color(0xFF4D4D4D),
         inv = Color(0xFF000000),
-        light = false
+        light = false,
+        acc = Color(0xFF4CD6FF),
+        accInk = Color(0xFF04161C),
+        accLine = Color(0x8C4CD6FF),
+        accSoft = Color(0x244CD6FF),
+        acc2 = Color(0xFF8B5CF6)
     )
 
     fun light(): HushColors = HushColors(
@@ -65,7 +70,12 @@ object HushDesign {
         tx2 = Color(0xFF6B6B6B),
         tx3 = Color(0xFF9A9A9A),
         inv = Color(0xFFFFFFFF),
-        light = true
+        light = true,
+        acc = Color(0xFF0A6E92),
+        accInk = Color(0xFFFFFFFF),
+        accLine = Color(0x730A6E92),
+        accSoft = Color(0x1A0A6E92),
+        acc2 = Color(0xFF8B5CF6)
     )
 }
 
@@ -82,7 +92,15 @@ data class HushColors(
     val tx2: Color,
     val tx3: Color,
     val inv: Color,
-    val light: Boolean
+    val light: Boolean,
+    /** The web's one accent, from edge.css: live states only - the selected tab, an unread count,
+     *  a link, the send disc, the ring on your own bubble, a story ring. */
+    val acc: Color,
+    val accInk: Color,
+    val accLine: Color,
+    val accSoft: Color,
+    /** The second stop of the story and send gradient. */
+    val acc2: Color
 )
 
 /**

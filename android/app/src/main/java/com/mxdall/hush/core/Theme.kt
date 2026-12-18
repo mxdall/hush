@@ -16,7 +16,12 @@ data class Palette(
     val muted2: Color,
     val line: Color,
     val line2: Color,
-    val light: Boolean
+    val light: Boolean,
+    val acc: Color,
+    val accInk: Color,
+    val accLine: Color,
+    val accSoft: Color,
+    val acc2: Color
 )
 
 data class ThemeDef(val key: String, val label: String, val bg: Long, val panel: Long, val owner: Boolean)
@@ -49,17 +54,22 @@ object HushTheme {
             muted2 = colors.tx3,
             line = colors.hair,
             line2 = colors.line2,
-            light = colors.light
+            light = colors.light,
+            acc = colors.acc,
+            accInk = colors.accInk,
+            accLine = colors.accLine,
+            accSoft = colors.accSoft,
+            acc2 = colors.acc2
         )
     }
 
     /** Global palette. Reading it inside a composable recomposes when the theme changes. */
     var current: Palette by mutableStateOf(palette("dark"))
 
-    /** In a monochrome design the "accent" is simply the text colour: emphasis, not a hue. */
-    val accent: Color get() = current.text
+    /** The web's accent (edge.css): cyan in dark, deep cyan in light. Live states only. */
+    val accent: Color get() = current.acc
 
-    /** Destructive rows are emphasised in text, not red: the web has no red in its palette. */
+    /** Destructive rows stay in text colour: the web has no red. */
     val danger: Color get() = current.text
 
     val online: Color get() = current.text

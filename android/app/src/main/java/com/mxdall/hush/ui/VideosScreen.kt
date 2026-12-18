@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mxdall.hush.core.HushDate
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Session
 import com.mxdall.hush.core.VideoItem
@@ -90,34 +91,30 @@ fun VideosScreen(session: Session) {
             .background(palette.bg)
             .statusBarsPadding()
     ) {
+        // the web's header: the word at 22sp medium with its tight tracking, the action a bare glyph.
+        // The web's feed carries no post control at all; this one keeps it because it is the only way
+        // to post from Android.
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = HushDesign.padList, end = 16.dp, top = 8.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Kicker("Feed")
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Videos",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.text,
-                    letterSpacing = (-1.4).sp
-                )
-            }
-            Spacer(Modifier.weight(1f))
             Text(
-                text = if (posting) "Posting…" else "Post",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = HushTheme.accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HushTheme.accent.copy(alpha = 0.14f))
-                    .clickable(enabled = !posting) {
+                "feed",
+                fontSize = HushDesign.tTitle,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = HushDesign.titleTracking,
+                color = palette.text
+            )
+            Spacer(Modifier.weight(1f))
+            IconAction(
+                icon = HushIcons.Outlined.Add,
+                contentDescription = if (posting) "Posting" else "Post a video",
+                tint = if (posting) palette.muted2 else palette.text,
+                onClick = {
+                    if (!posting) {
                         videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     }
-                    .padding(horizontal = 13.dp, vertical = 8.dp)
+                }
             )
         }
 
@@ -126,12 +123,12 @@ fun VideosScreen(session: Session) {
         if (session.videos.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 EmptyNote(
-                    title = if (session.videosLoading) "Loading videos" else "No videos yet",
-                    detail = "Post one with the button above and it shows up here for your friends."
+                    title = if (session.videosLoading) "loading" else "nothing posted yet.",
+                    detail = "Post one and it shows up here for your friends."
                 )
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp)) {
                 items(session.videos, key = { it.id }) { item ->
                     VideoCard(
                         session,
@@ -223,22 +220,20 @@ private fun VideoCard(
     val owner = session.profileFor(item.owner)
     var playing by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(palette.panel)
-            .border(1.dp, palette.line, RoundedCornerShape(16.dp))
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(4f / 5f)
-                .background(Color.Black)
-                .clickable { playing = !playing }
-        ) {
-            if (playing) {
+    // The web's feed has no poster frames, so its "bare" tile is the one to draw: the same avatar
+    // column as a chat row, the name at 15sp medium, and the play disc inline with the caption.
+    // Tapping plays in place with the native player, which the web does in its viewer.
+    Column(Modifier.fillMaxWidth()) {
+        if (playing) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HushDesign.padList)
+                    .height(320.dp)
+                    .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 14.dp, bottomEnd = 2.dp, bottomStart = 14.dp))
+                    .background(Color.Black)
+                    .clickable { playing = false }
+            ) {
                 AndroidView(
                     factory = { ctx ->
                         VideoView(ctx).apply {
@@ -252,145 +247,124 @@ private fun VideoCard(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HushDesign.padList)
+                .clickable { playing = !playing }
+                .padding(top = 11.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Avatar(owner, 44.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    owner.name,
+                    fontSize = HushDesign.tName,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.005f).sp,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(64.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+                        Modifier
+                            .size(15.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, palette.line2, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             HushIcons.Filled.PlayArrow,
-                            contentDescription = "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
+                            contentDescription = null,
+                            tint = palette.muted,
+                            modifier = Modifier.size(9.dp)
                         )
                     }
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        item.caption?.takeIf { it.isNotBlank() } ?: "video",
+                        fontSize = 13.sp,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                HushDate.short(item.created_at, HushDate.twelveHour),
+                fontSize = 10.sp,
+                letterSpacing = HushDesign.timeTracking,
+                color = palette.muted2
+            )
+        }
+
+        // the native extras: like, save, send, and the owner's own menu. Bare glyphs, web greys.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HushDesign.padList)
+                .padding(bottom = 11.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (item.featured || (item.owner == session.me?.id && item.audience != "everyone")) {
+                Text(
+                    if (item.featured) "FEATURED" else if (item.audience == "only_me") "ONLY ME" else "FRIENDS",
+                    fontSize = HushDesign.tCap,
+                    letterSpacing = 0.14f.sp,
+                    color = palette.muted2,
+                    modifier = Modifier.padding(end = 10.dp)
+                )
+            }
+            if (item.owner == session.me?.id) {
+                IconAction(
+                    icon = HushIcons.Outlined.MoreHoriz,
+                    contentDescription = "Your post",
+                    size = 30.dp,
+                    iconSize = 17.dp,
+                    onClick = onManage
+                )
+            }
+            IconAction(
+                icon = if (item.liked) HushIcons.Filled.Favorite else HushIcons.Outlined.FavoriteBorder,
+                contentDescription = "Like",
+                size = 30.dp,
+                iconSize = 17.dp,
+                tint = if (item.liked) palette.text else palette.muted2,
+                onClick = { session.toggleVideoLike(item) }
+            )
+            if (item.likes > 0) {
+                Text("${item.likes}", fontSize = 11.sp, color = palette.muted2, modifier = Modifier.padding(end = 6.dp))
+            }
+            IconAction(
+                icon = HushIcons.Outlined.Send,
+                contentDescription = "Send to a chat",
+                size = 30.dp,
+                iconSize = 17.dp,
+                onClick = onShare
+            )
+            IconAction(
+                icon = HushIcons.Outlined.BookmarkBorder,
+                contentDescription = "Save",
+                size = 30.dp,
+                iconSize = 17.dp,
+                tint = if (item.saved) palette.text else palette.muted2,
+                onClick = { session.toggleVideoSave(item) }
+            )
+            if (item.saves > 0) {
+                Text("${item.saves}", fontSize = 11.sp, color = palette.muted2)
             }
         }
 
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(owner, 30.dp)
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(owner.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
-                    Text(
-                        HushDate.short(item.created_at, HushDate.twelveHour),
-                        fontSize = 11.5.sp,
-                        color = palette.muted2
-                    )
-                }
-                if (item.owner == session.me?.id) {
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable(onClick = onManage)
-                            .padding(horizontal = 7.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = HushIcons.Outlined.MoreHoriz,
-                            contentDescription = "Your post",
-                            tint = palette.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { session.toggleVideoLike(item) }
-                        .padding(horizontal = 7.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (item.liked) HushIcons.Filled.Favorite else HushIcons.Outlined.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (item.liked) HushTheme.danger else palette.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    if (item.likes > 0) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("${item.likes}", fontSize = 12.sp, color = palette.muted)
-                    }
-                }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable(onClick = onShare)
-                        .padding(horizontal = 7.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = HushIcons.Outlined.Send,
-                        contentDescription = "Send to a chat",
-                        tint = palette.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { session.toggleVideoSave(item) }
-                        .padding(horizontal = 7.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = HushIcons.Outlined.BookmarkBorder,
-                        contentDescription = "Save",
-                        tint = if (item.saved) HushTheme.accent else palette.muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    if (item.saves > 0) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("${item.saves}", fontSize = 12.sp, color = palette.muted)
-                    }
-                }
-            }
-            val showAudience = item.owner == session.me?.id && item.audience != "everyone"
-            if (item.featured || showAudience) {
-                Spacer(Modifier.height(9.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.featured) {
-                        Text(
-                            "FEATURED",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = HushTheme.accent,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(HushTheme.accent.copy(alpha = 0.16f))
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    if (showAudience) {
-                        Text(
-                            if (item.audience == "only_me") "Only me" else "Friends",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(palette.panel2)
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-            if (!item.caption.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    item.caption!!,
-                    fontSize = 13.5.sp,
-                    color = palette.text,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = HushDesign.padList).height(1.dp).background(palette.line))
     }
 }
 

@@ -3,7 +3,9 @@
 package com.mxdall.hush.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import coil.compose.AsyncImage
@@ -339,18 +341,22 @@ private fun StoriesRow(session: Session, onOpen: (String) -> Unit, onAdd: () -> 
             ) {
                 Box(
                     Modifier
-                        .size(60.dp)
+                        .size(62.dp)
                         .clip(CircleShape)
-                        .background(if (unseen) HushTheme.accent else Color.White.copy(alpha = 0.12f))
-                        .padding(3.dp)
+                        .background(
+                            if (unseen) Brush.linearGradient(listOf(palette.acc, palette.acc2))
+                            else SolidColor(palette.line2)
+                        )
+                        .padding(2.5.dp)
                 ) {
-                    Avatar(profile, 54.dp)
+                    Avatar(profile, 57.dp)
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    if (owner == session.me?.id) "You" else profile.name,
-                    fontSize = 10.5.sp,
-                    color = if (unseen) palette.text else palette.muted2,
+                    if (owner == session.me?.id) "you" else profile.name,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.02f.sp,
+                    color = palette.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -402,45 +408,74 @@ private fun StoryViewer(session: Session, owner: String, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.indices.forEach { i ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(3.dp)
-                        .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (i <= index) Color.White else Color.White.copy(alpha = 0.28f))
-                )
+        // the web's storyview chrome: 2dp progress bars inset 10dp, then a header row with a close
+        // glyph, the 30dp avatar, the name at 13sp and the time at 10sp in white 55%
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 10.dp, top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items.indices.forEach { i ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (i <= index) Color.White else Color.White.copy(alpha = 0.28f))
+                    )
+                }
             }
-            if (mine) {
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "Delete",
-                    fontSize = 12.5.sp,
-                    color = Color.White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color.Black.copy(alpha = 0.35f))
-                        .clickable { confirmDelete = true }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 14.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconAction(
+                    icon = HushIcons.Outlined.Close,
+                    contentDescription = "Close",
+                    tint = Color.White.copy(alpha = 0.9f),
+                    onClick = onClose
                 )
+                Avatar(session.profileFor(story.owner), 30.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    session.profileFor(story.owner).name,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (mine) {
+                    Text(
+                        "Delete",
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .clickable { confirmDelete = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else {
+                    Text(
+                        HushDate.short(story.created_at, HushDate.twelveHour),
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                }
             }
         }
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
-                .padding(18.dp)
+                .padding(start = 22.dp, end = 22.dp, bottom = 34.dp)
         ) {
             story.caption?.takeIf { it.isNotBlank() }?.let {
-                Text(it, fontSize = 14.5.sp, color = Color.White)
+                Text(it, fontSize = HushDesign.tBody, color = Color.White)
                 Spacer(Modifier.height(6.dp))
             }
             Text(

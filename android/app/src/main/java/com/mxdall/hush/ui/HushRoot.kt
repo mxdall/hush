@@ -355,7 +355,7 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = if (selected) palette.text else palette.muted2,
+                        tint = if (selected) palette.acc else palette.muted2,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.height(6.dp))

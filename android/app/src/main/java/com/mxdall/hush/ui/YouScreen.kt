@@ -1,5 +1,8 @@
 package com.mxdall.hush.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.style.TextAlign
+import com.mxdall.hush.core.HushDesign
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,57 +67,59 @@ fun YouScreen(session: Session) {
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp)) {
-            Kicker("Profile")
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "You",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                letterSpacing = (-1.4).sp
-            )
+        // the web's You tab (edge.css .pme): a 150dp banner, the 92dp avatar on top of its lower
+        // edge, the name at 23sp light, the handle as a 9sp uppercase line, then the ghost button.
+        Box(Modifier.fillMaxWidth().height(150.dp).background(palette.panel2)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(palette.line))
         }
 
         if (me != null) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().padding(horizontal = HushDesign.padList),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Avatar(me, 88.dp)
-                Spacer(Modifier.height(12.dp))
-                Text(me.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
+                Box(Modifier.offset(y = (-46).dp)) {
+                    Avatar(me, 92.dp)
+                }
+                Spacer(Modifier.height((-30).dp))
+                Text(
+                    me.name,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-0.02f).sp,
+                    color = palette.text
+                )
                 if (me.handle.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(me.handle, fontSize = 14.sp, color = palette.muted)
-                }
-                if (!me.bio.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(me.bio!!, fontSize = 14.sp, color = palette.muted)
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(HushTheme.accent)
-                        .clickable { editing = true }
-                        .padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
+                    Spacer(Modifier.height(9.dp))
                     Text(
-                        "Edit profile",
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF111111)
+                        me.handle,
+                        fontSize = HushDesign.tCap,
+                        letterSpacing = 0.22f.sp,
+                        color = palette.muted2
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Photo, emoji, accent, ring, banner, bio",
-                    fontSize = 12.sp,
-                    color = palette.muted2
-                )
+                if (!me.bio.isNullOrBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        me.bio!!,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = palette.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .border(1.dp, palette.line2, RoundedCornerShape(22.dp))
+                        .clickable { editing = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("edit profile", fontSize = 14.sp, color = palette.text)
+                }
             }
         }
 

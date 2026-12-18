@@ -469,7 +469,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(palette.text)
+                            .background(Brush.linearGradient(listOf(palette.acc, palette.acc2)))
                             .clickable { endRecording(true) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -560,14 +560,14 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(palette.text)
+                            .background(Brush.linearGradient(listOf(palette.acc, palette.acc2)))
                             .clickable { micPermission.launch(android.Manifest.permission.RECORD_AUDIO) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             HushIcons.Outlined.Mic,
                             contentDescription = "Record a voice note",
-                            tint = palette.bg,
+                            tint = Color(0xFF0B1020),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -577,7 +577,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(palette.text)
+                                .background(Brush.linearGradient(listOf(palette.acc, palette.acc2)))
                                 .combinedClickable(
                                     onClick = {
                                         session.send(draft, peerId, effect)
@@ -591,7 +591,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             Icon(
                                 HushIcons.Filled.Send,
                                 contentDescription = "Send",
-                                tint = palette.bg,
+                                tint = Color(0xFF0B1020),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -798,10 +798,15 @@ private fun MessageRow(
     }
 
     val palette = HushTheme.current
-    // the web's chosen treatment: outline in, solid out, one radius on all four corners
-    val shape = RoundedCornerShape(HushDesign.bubbleRadius)
+    // the web's treatment from edge.css: outline in, solid out, a 20dp radius with one 4dp
+    // corner as the tail, and a 1px accent hairline around your own bubble
+    val shape = if (mine) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 4.dp, bottomStart = 20.dp)
+    } else {
+        RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+    }
     val bubbleColor = if (mine) palette.text else Color.Transparent
-    val bubbleBorder = if (mine) Color.Transparent else palette.line
+    val bubbleBorder = if (mine) palette.accLine else palette.line
     val chips = androidx.compose.runtime.remember(message.id, session.reactions[message.id], session.me?.id) {
         session.reactionChips(message)
     }

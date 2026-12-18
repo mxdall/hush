@@ -535,10 +535,10 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
             Row(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) HushTheme.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                    .background(if (on) HushTheme.accent.copy(alpha = 0.16f) else palette.line)
                     .border(
                         1.dp,
-                        if (on) HushTheme.accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
+                        if (on) HushTheme.accent.copy(alpha = 0.5f) else palette.line,
                         RoundedCornerShape(10.dp)
                     )
                     .combinedClickable(
@@ -589,8 +589,8 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
             Box(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                    .background(palette.line)
+                    .border(1.dp, palette.line, RoundedCornerShape(10.dp))
                     .clickable {
                         creating = true
                         name = ""
@@ -627,8 +627,8 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .background(palette.line)
+                        .border(1.dp, palette.line, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     androidx.compose.foundation.text.BasicTextField(
@@ -645,7 +645,7 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .background(palette.line)
                             .clickable {
                                 session.loadRoleCatalog()
                                 session.loadChannelPerms(target.id)
@@ -676,7 +676,7 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
                         Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.07f))
+                            .background(palette.line)
                             .clickable {
                                 creating = false
                                 editing = null

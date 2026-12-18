@@ -545,7 +545,7 @@ private fun AudienceSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, palette.line, RoundedCornerShape(22.dp))
                 .padding(14.dp)
         ) {
             Kicker("Who can see this story")
@@ -560,7 +560,7 @@ private fun AudienceSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 58.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.05f))
+                        .background(palette.line)
                         .clickable { onPick(value) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -608,7 +608,7 @@ private fun WatchersSheet(
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, palette.line, RoundedCornerShape(22.dp))
                 .padding(14.dp)
         ) {
             Kicker("Seen by " + watchers.size)
@@ -661,7 +661,7 @@ private fun ConfirmSheet(
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, palette.line, RoundedCornerShape(22.dp))
                 .padding(16.dp)
         ) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
@@ -674,7 +674,7 @@ private fun ConfirmSheet(
                         .weight(1f)
                         .heightIn(min = 50.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
+                        .background(palette.line)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) { Text("Keep", fontSize = 14.5.sp, color = palette.text) }
@@ -686,7 +686,15 @@ private fun ConfirmSheet(
                         .background(HushTheme.danger)
                         .clickable(onClick = onConfirm),
                     contentAlignment = Alignment.Center
-                ) { Text(confirm, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                ) {
+                    // the web's destructive action is text-coloured, not red: ink follows the palette
+                    Text(
+                        confirm,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.bg
+                    )
+                }
             }
         }
     }

@@ -384,7 +384,7 @@ private fun ShareSheet(session: Session, item: VideoItem, onDismiss: () -> Unit)
                 .padding(14.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, palette.line2, RoundedCornerShape(22.dp))
                 .padding(vertical = 14.dp)
         ) {
             Text(
@@ -450,7 +450,7 @@ private fun VideoOwnerSheet(session: Session, item: VideoItem, onDismiss: () -> 
                 .padding(14.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, palette.line2, RoundedCornerShape(22.dp))
                 .padding(vertical = 16.dp)
         ) {
             Text(

@@ -201,7 +201,7 @@ fun ProfileSheet(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(palette.panel2)
-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .border(1.dp, palette.line2, RoundedCornerShape(14.dp))
                                 .clickable { onMessage(profile.id) }
                                 .padding(vertical = 13.dp),
                             contentAlignment = Alignment.Center
@@ -223,7 +223,7 @@ fun ProfileSheet(
                             Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(palette.panel2)
-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .border(1.dp, palette.line2, RoundedCornerShape(14.dp))
                                 .clickable { onCall(profile.id, true) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             contentAlignment = Alignment.Center

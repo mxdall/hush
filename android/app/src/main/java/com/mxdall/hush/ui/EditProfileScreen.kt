@@ -318,7 +318,7 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(11.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
+                        .background(HushTheme.current.panel)
                         .border(1.dp, palette.line2, RoundedCornerShape(11.dp))
                         .clickable {
                             bannerPicker.launch(
@@ -335,7 +335,7 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White.copy(alpha = 0.07f))
+                            .background(HushTheme.current.panel)
                             .border(1.dp, palette.line2, RoundedCornerShape(11.dp))
                             .clickable { bannerUrl = null }
                             .padding(horizontal = 13.dp, vertical = 9.dp)

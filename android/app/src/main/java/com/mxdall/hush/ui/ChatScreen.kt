@@ -273,7 +273,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                                     )
                                     .border(
                                         1.dp,
-                                        if (earned) Color.Transparent else Color.White.copy(alpha = 0.14f),
+                                        if (earned) Color.Transparent else palette.line2,
                                         RoundedCornerShape(8.dp)
                                     )
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -286,7 +286,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                                 color = palette.muted2,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, palette.line2, RoundedCornerShape(8.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -503,12 +503,12 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             .clip(CircleShape)
                             .background(
                                 if (session.disappearSeconds(peerId) > 0) HushColor.accent(null, 0.18f)
-                                else Color.White.copy(alpha = 0.05f)
+                                else palette.line
                             )
                             .border(
                                 1.dp,
                                 if (session.disappearSeconds(peerId) > 0) HushColor.accent(null, 0.45f)
-                                else Color.White.copy(alpha = 0.09f),
+                                else palette.line,
                                 CircleShape
                             )
                             .clickable { showTimer = true },
@@ -912,7 +912,7 @@ private fun MessageRow(
                         modifier = Modifier
                             .padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White.copy(alpha = 0.07f))
+                            .background(palette.line)
                     ) {
                         Box(Modifier.width(3.dp).height(34.dp).background(HushColor.accent(accent, 0.7f)))
                         Text(
@@ -931,7 +931,10 @@ private fun MessageRow(
                         AsyncImage(
                             model = message.attachment_url,
                             contentDescription = null,
-                            modifier = Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(15.dp)),
+                            // .bub.media: the picture is 64% of the thread wide with the web's 1/13 corners
+                            modifier = Modifier
+                                .widthIn(max = 250.dp)
+                                .clip(RoundedCornerShape(topStart = 1.dp, topEnd = 13.dp, bottomEnd = 1.dp, bottomStart = 13.dp)),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop
                         )
                     }
@@ -1101,7 +1104,7 @@ private fun ReactionSheet(session: Session, message: Message, onDismiss: () -> U
                         color = palette.text,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .background(palette.line)
                             .clickable { action() }
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                     )
@@ -1149,7 +1152,7 @@ private fun PinnedSheet(messages: List<Message>, onClose: () -> Unit) {
                                 color = palette.muted2
                             )
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.05f)))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
                     }
                 }
             }
@@ -1182,8 +1185,8 @@ private fun CallEntry(session: Session, message: Message) {
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(15.dp))
-                .background(Color.White.copy(alpha = 0.055f))
-                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(15.dp))
+                .background(palette.line)
+                .border(1.dp, palette.line, RoundedCornerShape(15.dp))
                 .clickable(enabled = peer != null) { peer?.let { session.startCall(it, video) } }
                 .padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1269,7 +1272,7 @@ private fun StickerBubble(message: Message, mine: Boolean, onLongPress: () -> Un
             model = message.attachment_url,
             contentDescription = "Sticker",
             modifier = Modifier
-                .size(146.dp)
+                .size(132.dp)
                 .combinedClickable(onClick = {}, onLongClick = onLongPress)
         )
     }
@@ -1320,7 +1323,7 @@ private fun StickerSheet(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.04f))
+                                .background(palette.line)
                                 .clickable { onSend(url) }
                         )
                     }
@@ -1331,7 +1334,7 @@ private fun StickerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(13.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
+                    .background(palette.line)
                     .clickable(onClick = onMake)
                     .padding(horizontal = 13.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1345,12 +1348,13 @@ private fun StickerSheet(
 /** A video in the thread: a still frame until tapped, then it plays in place. */
 @Composable
 private fun VideoBubble(url: String) {
+    val palette = HushTheme.current
     var playing by remember { mutableStateOf(false) }
     Box(
         Modifier
             .width(220.dp)
             .height(270.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(topStart = 1.dp, topEnd = 13.dp, bottomEnd = 1.dp, bottomStart = 13.dp))
             .background(Color.Black)
             .clickable { playing = !playing },
         contentAlignment = Alignment.Center
@@ -1371,7 +1375,7 @@ private fun VideoBubble(url: String) {
             )
         } else {
             Box(
-                Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+                Modifier.size(56.dp).clip(CircleShape).background(palette.line2),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1444,7 +1448,7 @@ private fun MenuRow(label: String, onClick: () -> Unit) {
     val palette = HushTheme.current
     Text(
         text = label,
-        fontSize = 15.sp,
+        fontSize = 14.5.sp,
         color = palette.text,
         modifier = Modifier
             .fillMaxWidth()

@@ -24,6 +24,7 @@ struct RootView: View {
     private var preferredScheme: ColorScheme {
         #if DEBUG
         if HarnessBadge.showing { return HarnessBadge.light ? .light : .dark }
+        if HarnessCrop.showing { return HarnessCrop.light ? .light : .dark }
         #endif
         return Palette.isLight(session.appTheme) ? .light : .dark
     }
@@ -61,6 +62,8 @@ struct RootView: View {
                condition, so nothing in a shipped IPA can reach it */
             if HarnessBadge.showing {
                 HarnessBadge()
+            } else if HarnessCrop.showing {
+                HarnessCrop()
             } else {
                 phases
             }

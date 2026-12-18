@@ -42,6 +42,7 @@ struct HarnessBadge: View {
                 .font(HushFont.reading(9, .medium))
                 .tracking(2.16)
                 .foregroundColor(HushTheme.muted2)
+                .accessibilityIdentifier("badgeScreen")
 
             /* in a chat row, at the row's name size, last in the line */
             HStack(alignment: .firstTextBaseline, spacing: 8) {

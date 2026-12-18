@@ -194,10 +194,13 @@ final class ShotsSignIn: XCTestCase {
     private func escape() {
         /* every control that leaves a screen has to be here, or the walk stalls
            on it and every frame after it is the same picture */
-        for id in ["threadBack", "groupBack", "peerClose", "Done", "Close"] {
+        for id in ["threadBack", "groupBack", "peerClose", "Done", "Close", "Cancel"] {
             let b = app.buttons[id]
             if b.exists && b.isHittable {
-                b.tap()
+                /* by coordinate, like every other tap here: the element tap asks
+                   the accessibility service to scroll the control into view, and
+                   that call is what throws kAXErrorCannotComplete */
+                b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 Thread.sleep(forTimeInterval: 1.2)
                 if backOnATab() { return }
             }
@@ -217,9 +220,15 @@ final class ShotsSignIn: XCTestCase {
 
     /// True when the tab bar is reachable again, which is the only thing that
     /// means the screen on top actually went away.
+    ///
+    /// Reachable, not present: a sheet covering the app leaves the tab bar in the
+    /// hierarchy, so `exists` alone told the last walk it had left the new group
+    /// sheet while it was still inside it, and every tap after that landed on the
+    /// sheet.
     private func backOnATab() -> Bool {
-        for tab in ["chats", "feed", "friends", "you"] where app.buttons["tab-" + tab].exists {
-            return true
+        for tab in ["chats", "feed", "friends", "you"] {
+            let b = app.buttons["tab-" + tab]
+            if b.exists && b.isHittable { return true }
         }
         return false
     }
@@ -313,13 +322,21 @@ final class ShotsSignIn: XCTestCase {
            so it is walked here rather than through open() */
         let row = app.buttons["chatRow"].firstMatch
         if row.waitForExistence(timeout: 8) {
-            row.tap()
+            if !row.isHittable {
+                /* scrolled into view by a drag inside the list, because the
+                   element tap that used to do it is the call that threw */
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                    .press(forDuration: 0.05,
+                           thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                Thread.sleep(forTimeInterval: 1.0)
+            }
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             Thread.sleep(forTimeInterval: 2.2)
             if app.buttons["threadBack"].waitForExistence(timeout: 8) {
                 shoot("thread-" + mode)
 
                 if app.buttons["chatMenu"].waitForExistence(timeout: 5) {
-                    app.buttons["chatMenu"].tap()
+                    app.buttons["chatMenu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                     Thread.sleep(forTimeInterval: 1.8)
                     shoot("thread-menu-" + mode)
                     escape()
@@ -328,7 +345,7 @@ final class ShotsSignIn: XCTestCase {
                 }
 
                 if app.buttons["peerProfileButton"].waitForExistence(timeout: 5) {
-                    app.buttons["peerProfileButton"].tap()
+                    app.buttons["peerProfileButton"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                     Thread.sleep(forTimeInterval: 1.8)
                     shoot("peer-card-" + mode)
                     escape()
@@ -338,7 +355,7 @@ final class ShotsSignIn: XCTestCase {
 
                 let back = app.buttons["threadBack"]
                 if back.exists && back.isHittable {
-                    back.tap()
+                    back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                     Thread.sleep(forTimeInterval: 1.2)
                 }
             } else {
@@ -358,8 +375,40 @@ final class ShotsSignIn: XCTestCase {
         escape()
         _ = goToTab("chats")
         _ = open("archivedRow", "archived", mode: mode, required: false, timeout: 2)
-        _ = open("newDisc", "new-group", mode: mode, required: false)
         goToTab("chats")
+    }
+
+    /// The new group sheet, shot last in each pass and closed by tapping its own
+    /// Cancel.
+    ///
+    /// It used to be shot in the middle of the dark pass and dismissed with a
+    /// swipe, and the swipe did nothing: the sheet stayed up and swallowed every
+    /// tap after it, so six you-tab taps, six gear waits and finally the chat row
+    /// all landed on the sheet, and a stray tap ticked a member's checkbox. A
+    /// sheet that will not close cannot damage frames that were already taken, so
+    /// it goes last, and the way out is a control rather than a gesture.
+    private func shootNewGroup(_ mode: String) {
+        guard goToTab("chats") else { return }
+        let disc = app.buttons["newDisc"]
+        guard disc.waitForExistence(timeout: 8) else {
+            failures.append("new-group")
+            NSLog("[shots] no new-group disc, on screen: %@", onScreen())
+            return
+        }
+        disc.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 2.0)
+        shoot("new-group-" + mode)
+
+        let cancel = app.buttons["Cancel"]
+        if cancel.waitForExistence(timeout: 6) {
+            cancel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        if !backOnATab() { escape() }
+        if !backOnATab() {
+            failures.append("new-group sheet did not close")
+            NSLog("[shots] the new group sheet would not close, on screen: %@", onScreen())
+        }
     }
 
     private func shootYouRoutes(_ mode: String) {
@@ -439,12 +488,47 @@ final class ShotsSignIn: XCTestCase {
         app.launchArguments = ["-hushBadgeShot"]
         app.launch()
         Thread.sleep(forTimeInterval: 2.5)
+        /* the screen itself has to be on screen: without this check a build where
+           the flag did nothing would photograph the sign-in form and call it the
+           badge */
+        if !app.staticTexts["badgeScreen"].waitForExistence(timeout: 10) {
+            failures.append("owner badge screen")
+            NSLog("[shots] the badge screen did not come up, on screen: %@", onScreen())
+        }
         shoot("owner-badge-dark")
 
         app.launchArguments = ["-hushBadgeShot", "-hushBadgeShotLight"]
         app.launch()
         Thread.sleep(forTimeInterval: 2.5)
+        if !app.staticTexts["badgeScreen"].waitForExistence(timeout: 10) {
+            failures.append("owner badge screen light")
+            NSLog("[shots] the badge screen did not come up for the light theme, on screen: %@", onScreen())
+        }
         shoot("owner-badge-light")
+        app.launchArguments = []
+    }
+
+    /// The avatar crop, on its own, in both themes: the same test photo through
+    /// the old upload path and the new one, in a disc at row size and at profile
+    /// size. Last with the badge, because both relaunch the app.
+    private func shootCrop() {
+        app.launchArguments = ["-hushCropShot"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 2.5)
+        if !app.staticTexts["cropScreen"].waitForExistence(timeout: 10) {
+            failures.append("avatar crop screen")
+            NSLog("[shots] the crop screen did not come up, on screen: %@", onScreen())
+        }
+        shoot("avatar-crop-dark")
+
+        app.launchArguments = ["-hushCropShot", "-hushCropShotLight"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 2.5)
+        if !app.staticTexts["cropScreen"].waitForExistence(timeout: 10) {
+            failures.append("avatar crop screen light")
+            NSLog("[shots] the crop screen did not come up for the light theme, on screen: %@", onScreen())
+        }
+        shoot("avatar-crop-light")
         app.launchArguments = []
     }
 
@@ -458,15 +542,18 @@ final class ShotsSignIn: XCTestCase {
         shootTabs("dark")
         shootChatRoutes("dark")
         shootYouRoutes("dark")
+        shootNewGroup("dark")
 
         switchMode("daylight")
 
         shootTabs("light")
         shootChatRoutes("light")
         shootYouRoutes("light")
+        shootNewGroup("light")
 
-        /* last, because it relaunches the app and there is no session after it */
+        /* last, because they relaunch the app and there is no session after it */
         shootOwnerBadge()
+        shootCrop()
 
         checkDistinct()
         checkThemes()

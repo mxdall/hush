@@ -33,6 +33,12 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+      configs:
+        # stated rather than left to the generator's presets: the shot build is
+        # Debug and the device build is Release, and the harness-only screen in
+        # HarnessBadge.swift is compiled out of the second one by #if DEBUG.
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
     info:
       path: Info.plist
       properties:

@@ -21,33 +21,54 @@ struct RootView: View {
     @EnvironmentObject var session: Session
     @StateObject private var demoCall = CallController()
 
-    var body: some View {
-        ZStack {
-            HushTheme.bg.ignoresSafeArea()
-            switch session.phase {
-            case .booting:
-                SplashView()
-            case .signedOut:
-                SignInView()
-            case .signedIn:
-                NavigationStack {
-                    if Session.demoUpdates {
-                        UpdateSheet()
-                            .environmentObject(UpdateCheck.shared)
-                    } else if Session.demoCall {
-                        CallView(call: demoCall)
-                    } else if Session.demoChat, let first = session.friends.first {
-                        ChatView(peer: first)
-                    } else if !session.firstRunDone {
-                        FirstRunView()
-                            .environmentObject(session)
-                    } else {
-                        ChatListView()
-                    }
+    private var preferredScheme: ColorScheme {
+        #if DEBUG
+        if HarnessBadge.showing { return HarnessBadge.light ? .light : .dark }
+        #endif
+        return Palette.isLight(session.appTheme) ? .light : .dark
+    }
+
+    @ViewBuilder private var phases: some View {
+        switch session.phase {
+        case .booting:
+            SplashView()
+        case .signedOut:
+            SignInView()
+        case .signedIn:
+            NavigationStack {
+                if Session.demoUpdates {
+                    UpdateSheet()
+                        .environmentObject(UpdateCheck.shared)
+                } else if Session.demoCall {
+                    CallView(call: demoCall)
+                } else if Session.demoChat, let first = session.friends.first {
+                    ChatView(peer: first)
+                } else if !session.firstRunDone {
+                    FirstRunView()
+                        .environmentObject(session)
+                } else {
+                    ChatListView()
                 }
             }
         }
-        .preferredColorScheme(Palette.isLight(session.appTheme) ? .light : .dark)
+    }
+
+    var body: some View {
+        ZStack {
+            HushTheme.bg.ignoresSafeArea()
+            #if DEBUG
+            /* the badge photographed on its own: debug builds only, by compile
+               condition, so nothing in a shipped IPA can reach it */
+            if HarnessBadge.showing {
+                HarnessBadge()
+            } else {
+                phases
+            }
+            #else
+            phases
+            #endif
+        }
+        .preferredColorScheme(preferredScheme)
         .overlay {
             if session.waveShowing {
                 WaveBand()

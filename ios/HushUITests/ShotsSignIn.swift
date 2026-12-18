@@ -432,6 +432,22 @@ final class ShotsSignIn: XCTestCase {
         escape()
     }
 
+    /// The owner badge, on its own, in both themes. The screen exists in debug
+    /// builds only and draws the badge with the flag the database would have
+    /// set, so the drawing is proved without going near the owner's account.
+    private func shootOwnerBadge() {
+        app.launchArguments = ["-hushBadgeShot"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 2.5)
+        shoot("owner-badge-dark")
+
+        app.launchArguments = ["-hushBadgeShot", "-hushBadgeShotLight"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 2.5)
+        shoot("owner-badge-light")
+        app.launchArguments = []
+    }
+
     func testShots() {
         guard signIn() else { return }
         clearSystemPrompts()
@@ -448,6 +464,9 @@ final class ShotsSignIn: XCTestCase {
         shootTabs("light")
         shootChatRoutes("light")
         shootYouRoutes("light")
+
+        /* last, because it relaunches the app and there is no session after it */
+        shootOwnerBadge()
 
         checkDistinct()
         checkThemes()

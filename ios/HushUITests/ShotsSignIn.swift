@@ -29,8 +29,16 @@ final class ShotsSignIn: XCTestCase {
 
     // MARK: - signing in
 
+    /// Focuses a field by coordinate and empties it.
+    ///
+    /// The element tap is not used here: on a cold runner it asks the
+    /// accessibility service to scroll the field into view first, and the last
+    /// run's very first tap sat in "Synthesize event" for thirty-three seconds
+    /// and then timed out, while the app's own log shows the keyboard being
+    /// configured two minutes later. The event was late, not wrong.
     private func clear(_ field: XCUIElement) {
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 0.8)
         if let value = field.value as? String, !value.isEmpty {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count + 2))
         }
@@ -50,16 +58,48 @@ final class ShotsSignIn: XCTestCase {
         return false
     }
 
+    /// Signs in, allowing the first attempt to fail without failing the run.
+    ///
+    /// A cold Mac runner has now twice spent the first interaction of the walk
+    /// timing out on event synthesis while the tap itself eventually landed. That
+    /// is the runner, not the app, and a retry is the standard answer. The retry
+    /// is not a free pass: the second attempt's failures are recorded as usual,
+    /// and if the second attempt cannot sign in the run is red and there are no
+    /// frames.
     private func signIn() -> Bool {
+        var signedIn = false
+        XCTExpectFailure("the first sign-in on a cold runner can time out synthesizing events",
+                         strict: false) {
+            signedIn = signInOnce()
+        }
+        if signedIn { return true }
+
+        NSLog("[shots] the first sign-in attempt did not land; relaunching once")
+        app.terminate()
+        Thread.sleep(forTimeInterval: 3.0)
+        if signInOnce() { return true }
+
+        shoot("auth-failure")
+        XCTFail("sign-in did not reach the signed-in state on either attempt. on screen: " + onScreen())
+        return false
+    }
+
+    private func signInOnce() -> Bool {
         let env = ProcessInfo.processInfo.environment
         let user = env["HUSH_SHOT_USER"] ?? "shots1"
         let pass = env["HUSH_SHOT_PASS"] ?? "Shots-2026-hush"
 
         app.launch()
+        /* the app's first seconds are fonts, boot and the session probe; a tap
+           sent into that window is the one that timed out */
+        Thread.sleep(forTimeInterval: 3.0)
 
         if app.textFields["displayField"].waitForExistence(timeout: 3) {
             let back = app.buttons["authSwitch"]
-            if back.exists { back.tap() }
+            if back.exists {
+                back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                Thread.sleep(forTimeInterval: 1.0)
+            }
         }
 
         let username = app.textFields["usernameField"]
@@ -76,13 +116,13 @@ final class ShotsSignIn: XCTestCase {
 
         for attempt in 1...2 {
             let submit = app.buttons["authSubmit"]
-            if submit.exists { submit.tap() }
+            if submit.exists {
+                submit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
             if waitForSignedIn(25) { return true }
             NSLog("[shots] sign-in attempt %d did not reach the signed-in state. on screen: %@", attempt, onScreen())
         }
-
-        shoot("auth-failure")
-        XCTFail("sign-in as " + user + " did not reach the signed-in state. on screen: " + onScreen())
+        NSLog("[shots] sign-in as %@ did not reach the signed-in state. on screen: %@", user, onScreen())
         return false
     }
 

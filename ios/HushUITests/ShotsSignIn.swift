@@ -94,7 +94,9 @@ final class ShotsSignIn: XCTestCase {
         Thread.sleep(forTimeInterval: 3.0)
         if signInOnce() { return true }
 
-        shoot("auth-failure")
+        /* No failure screenshot here. The last run's one attempt at a picture
+           after a wedged runner timed out inside the screenshot request and took
+           the whole test down with it, so the log is the evidence instead. */
         XCTFail("sign-in did not reach the signed-in state on either attempt. on screen: " + onScreen())
         return false
     }
@@ -119,7 +121,6 @@ final class ShotsSignIn: XCTestCase {
 
         let username = app.textFields["usernameField"]
         guard username.waitForExistence(timeout: 25) else {
-            shoot("auth-failure")
             XCTFail("no sign-in form after launch")
             return false
         }
@@ -149,14 +150,28 @@ final class ShotsSignIn: XCTestCase {
             return false
         }
 
-        for attempt in 1...2 {
-            let submit = app.buttons["authSubmit"]
-            if submit.exists {
-                submit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
-            if waitForSignedIn(25) { return true }
-            NSLog("[shots] sign-in attempt %d did not reach the signed-in state. on screen: %@", attempt, onScreen())
+        /* Submitting through the app's own path first. The password field is
+           wired to submit on return (SignInView: .onSubmit { submit() }), so a
+           newline typed into it runs the same code the keyboard's return key
+           runs. That is a different mechanism from pressing a button, which is
+           what four runs in a row failed to do: the press was reported as
+           synthesized, the form never left, and no sign-in request ever reached
+           the app. */
+        password.typeText("\n")
+        if waitForSignedIn(20) {
+            NSLog("[shots] signed in through the password field's return key")
+            return true
         }
+        NSLog("[shots] the return key did not submit; pressing the button. on screen: %@", onScreen())
+
+        /* Second route: the element tap, which is what the last green walk used,
+           rather than a coordinate tap. */
+        let submit = app.buttons["authSubmit"]
+        if submit.exists {
+            submit.tap()
+        }
+        if waitForSignedIn(25) { return true }
+
         NSLog("[shots] sign-in as %@ did not reach the signed-in state. on screen: %@", user, onScreen())
         return false
     }

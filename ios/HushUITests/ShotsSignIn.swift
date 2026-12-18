@@ -44,6 +44,21 @@ final class ShotsSignIn: XCTestCase {
         }
     }
 
+    /// A secure field reports its contents as bullets and an empty one reports
+    /// its placeholder, which is not empty text. So the check is about the shape
+    /// of what came back, not about whether something came back at all: an empty
+    /// password field answers with "at least 8 characters" and looks fine to
+    /// anything that only asks whether the answer was non-empty.
+    private func passwordLanded(_ field: XCUIElement, _ typed: String) -> Bool {
+        guard let value = field.value as? String else { return false }
+        if value.isEmpty || value == "at least 8 characters" { return false }
+        /* Anything else counts as text in the field. A secure field usually
+           answers with bullets, but the point of this check is only to catch a
+           field that answers "yes, typed" and stays empty, so a shape the system
+           does not recognise must not be read as a failure. */
+        return true
+    }
+
     private func onScreen() -> String {
         return app.staticTexts.allElementsBoundByIndex.prefix(10).map { $0.label }.joined(separator: " / ")
     }
@@ -110,9 +125,29 @@ final class ShotsSignIn: XCTestCase {
         }
         clear(username)
         username.typeText(user)
+        /* The password field is the one that lied: typing was reported as
+           synthesized, the field stayed empty, and Sign in was pressed against an
+           empty field, which fails validation and leaves the form exactly as it
+           was. So the field is read back and typed into again until it holds
+           something, and if it never does the walk says so instead of pressing a
+           button that cannot work. */
         let password = app.secureTextFields["passwordField"]
-        clear(password)
-        password.typeText(pass)
+        var landed = false
+        for attempt in 1...3 {
+            clear(password)
+            password.typeText(pass)
+            Thread.sleep(forTimeInterval: 0.8)
+            if passwordLanded(password, pass) {
+                landed = true
+                break
+            }
+            NSLog("[shots] the password field is still empty after typing, attempt %d, value is %@",
+                  attempt, String(describing: password.value))
+        }
+        guard landed else {
+            XCTFail("the password field stayed empty after three attempts at typing into it")
+            return false
+        }
 
         for attempt in 1...2 {
             let submit = app.buttons["authSubmit"]

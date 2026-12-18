@@ -54,6 +54,7 @@ fun YouScreen(session: Session) {
     val clipboard = LocalClipboardManager.current
     val me = session.me
     var editing by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
 
     if (editing) {
         EditProfileScreen(session) { editing = false }
@@ -126,92 +127,64 @@ fun YouScreen(session: Session) {
         Spacer(Modifier.height(24.dp))
         ErrorBanner(session.error) { session.error = null }
 
-        Card {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { editing = true }
-                        .padding(horizontal = 16.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Edit profile",
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text("Open", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = HushTheme.accent)
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            clipboard.setText(AnnotatedString(session.inviteLink()))
-                        }
-                        .padding(horizontal = 16.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Invite a friend", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Tap to copy your invite link",
-                            fontSize = 13.sp,
-                            color = palette.muted
-                        )
-                    }
-                    Text("Copy", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = HushTheme.accent)
-                }
-            }
-        }
+        // the web's settings rows: a 9sp uppercase label, then rows with a 19dp glyph, a 15sp label,
+        // a 12.5sp grey value and a chevron. Everything native-only takes the same shape.
+        MicroLabel("account")
+        SettingsRow("edit profile", icon = HushIcons.Outlined.PersonOutline) { editing = true }
+        SettingsRow(
+            "invite a friend",
+            value = "send your link",
+            icon = HushIcons.Outlined.Send,
+            showChevron = true
+        ) { clipboard.setText(AnnotatedString(session.inviteLink())) }
 
-        Spacer(Modifier.height(14.dp))
-
-        Card {
-            Column(Modifier.padding(16.dp)) {
-                Text("Theme", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HushTheme.defs.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { def ->
-                                val selected = def.key == session.theme
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .width(66.dp)
-                                        .clickable { session.applyTheme(def.key) }
+        MicroLabel("appearance")
+        SettingsRow(
+            "theme",
+            value = HushTheme.label(session.theme),
+            icon = HushIcons.Outlined.Settings
+        ) { showTheme = !showTheme }
+        if (showTheme) {
+            Column(
+                Modifier.padding(horizontal = HushDesign.padList, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HushTheme.defs.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { def ->
+                            val selected = def.key == session.theme
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(66.dp)
+                                    .clickable { session.applyTheme(def.key) }
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(HushTheme.palette(def.key).bg)
+                                        .border(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) palette.acc else palette.line2,
+                                            RoundedCornerShape(12.dp)
+                                        )
                                 ) {
                                     Box(
                                         Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(HushTheme.palette(def.key).bg)
-                                            .border(
-                                                if (selected) 2.dp else 1.dp,
-                                                if (selected) HushTheme.accent else palette.line2,
-                                                RoundedCornerShape(12.dp)
-                                            )
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(7.dp)
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(HushTheme.palette(def.key).panel2)
-                                        )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        def.label,
-                                        fontSize = 10.5.sp,
-                                        color = if (selected) palette.text else palette.muted2
+                                            .align(Alignment.BottomEnd)
+                                            .padding(7.dp)
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(HushTheme.palette(def.key).panel2)
                                     )
                                 }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    def.label,
+                                    fontSize = 10.5.sp,
+                                    color = if (selected) palette.text else palette.muted2
+                                )
                             }
                         }
                     }
@@ -219,30 +192,20 @@ fun YouScreen(session: Session) {
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        MicroLabel("app")
+        SettingsRow("connection", value = if (session.online) "online" else "offline")
+        SettingsRow("version", value = com.mxdall.hush.BuildConfig.VERSION_NAME)
+        SettingsRow(
+            "network",
+            value = com.mxdall.hush.core.Api.requestCount.toString() + " req · " +
+                (com.mxdall.hush.core.Api.bytesIn / 1024).toString() + " KB · " +
+                session.lastTickMs + " ms"
+        )
+        CrashRow()
+        UpdateSection()
 
-        Card {
-            Column {
-                InfoRow("Connection", if (session.online) "Online" else "Offline")
-                InfoRow("Version", com.mxdall.hush.BuildConfig.VERSION_NAME + " (native Android)")
-                InfoRow(
-                    "Network",
-                    com.mxdall.hush.core.Api.requestCount.toString() + " requests · " +
-                        (com.mxdall.hush.core.Api.bytesIn / 1024).toString() + " KB · last poll " +
-                        session.lastTickMs + " ms"
-                )
-                CrashRow()
-                UpdateSection()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { session.signOut() }
-                        .padding(horizontal = 16.dp, vertical = 15.dp)
-                ) {
-                    Text("Sign out", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = HushTheme.danger)
-                }
-            }
-        }
+        MicroLabel("session")
+        SettingsRow("sign out", danger = true) { session.signOut() }
 
         Spacer(Modifier.height(30.dp))
     }

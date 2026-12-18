@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mxdall.hush.R
 import com.mxdall.hush.core.HushColor
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Profile
 
@@ -232,6 +233,76 @@ fun IconAction(
             tint = tint ?: palette.muted2,
             modifier = Modifier.size(iconSize)
         )
+    }
+}
+
+
+/** The web's .micro: a 9sp uppercase section label, 0.22em, in the third grey. */
+@Composable
+fun MicroLabel(text: String) {
+    val palette = HushTheme.current
+    Text(
+        text = text,
+        fontSize = HushDesign.tCap,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.22f.sp,
+        color = palette.muted2,
+        modifier = Modifier.padding(start = HushDesign.padList, end = HushDesign.padList, top = 26.dp, bottom = 6.dp)
+    )
+}
+
+/** The web's .srow: 19dp glyph, 15sp label, 12.5sp grey value on the right, 15dp chevron. */
+@Composable
+fun SettingsRow(
+    label: String,
+    value: String? = null,
+    icon: ImageVector? = null,
+    danger: Boolean = false,
+    showChevron: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val palette = HushTheme.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = HushDesign.padList, vertical = 17.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.muted,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(Modifier.width(16.dp))
+        }
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            letterSpacing = (-0.005f).sp,
+            color = if (danger) palette.text else palette.text,
+            modifier = Modifier.weight(1f)
+        )
+        if (!value.isNullOrBlank()) {
+            Text(
+                text = value,
+                fontSize = HushDesign.tMeta,
+                color = palette.muted2,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 12.dp)
+            )
+        }
+        if (showChevron) {
+            Spacer(Modifier.width(16.dp))
+            Icon(
+                imageVector = HushIcons.Outlined.MoreHoriz,
+                contentDescription = null,
+                tint = palette.muted2,
+                modifier = Modifier.size(15.dp)
+            )
+        }
     }
 }
 

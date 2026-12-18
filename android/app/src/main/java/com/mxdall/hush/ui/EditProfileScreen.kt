@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mxdall.hush.core.HushColor
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Profile
 import kotlinx.coroutines.launch
@@ -104,22 +105,27 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
             .imePadding()
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = HushDesign.padList, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleIconButton(
+            IconAction(
                 icon = HushIcons.Filled.ArrowBack,
                 contentDescription = "Back",
-                iconSize = 20.dp,
                 onClick = onBack
             )
-            Spacer(Modifier.width(12.dp))
-            Text("Edit profile", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "edit profile",
+                fontSize = HushDesign.tTitle,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = HushDesign.titleTracking,
+                color = palette.text
+            )
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(HushTheme.accent)
+                    .clip(RoundedCornerShape(HushDesign.pillRadius))
+                    .background(palette.acc)
                     .clickable {
                         session.saveProfile(
                             mapOf(
@@ -138,7 +144,12 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
                     }
                     .padding(horizontal = 15.dp, vertical = 8.dp)
             ) {
-                Text("Save", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFF111111))
+                Text(
+                    "save",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.accInk
+                )
             }
         }
 

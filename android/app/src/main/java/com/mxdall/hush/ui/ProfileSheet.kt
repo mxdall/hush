@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Profile
 import com.mxdall.hush.core.Session
@@ -61,9 +62,8 @@ fun ProfileSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .height(560.dp)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(palette.panel)
+                .height(600.dp)
+                .background(palette.panel2)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
@@ -101,15 +101,15 @@ fun ProfileSheet(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.padding(top = 0.dp)) {
-                    Avatar(profile, 88.dp)
+                    Avatar(profile, 92.dp)
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         profile.name,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-0.02f).sp,
                         color = palette.text
                     )
                     if (streak != null) {
@@ -123,8 +123,13 @@ fun ProfileSheet(
                     }
                 }
                 if (profile.handle.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(profile.handle, fontSize = 13.5.sp, color = palette.muted)
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        profile.handle,
+                        fontSize = HushDesign.tCap,
+                        letterSpacing = 0.22f.sp,
+                        color = palette.muted2
+                    )
                 }
                 // live roles, highest rank first; nothing at all for a plain member
                 val roles = session.rolesFor(profile.id)

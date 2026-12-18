@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Session
 
@@ -57,39 +58,31 @@ fun SettingsSheet(
             Modifier
                 .fillMaxWidth()
                 .height(560.dp)
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(palette.panel)
+                .background(palette.panel2)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Kicker("Hush")
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "Settings",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp,
-                        color = palette.text
-                    )
-                }
-                Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
+            Row(
+                Modifier.fillMaxWidth().padding(start = HushDesign.padList, end = 16.dp, top = 8.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    "Done",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HushTheme.accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable(onClick = onClose)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                    "settings",
+                    fontSize = HushDesign.tTitle,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = HushDesign.titleTracking,
+                    color = palette.text
+                )
+                Spacer(Modifier.weight(1f))
+                IconAction(
+                    icon = HushIcons.Outlined.Close,
+                    contentDescription = "Done",
+                    onClick = onClose
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
-            Label("Status")
+            MicroLabel("status")
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 statuses.forEach { (key, label) ->
                     val on = session.myStatus() == key
@@ -128,7 +121,7 @@ fun SettingsSheet(
             }
 
             Spacer(Modifier.height(18.dp))
-            Label("Theme")
+            MicroLabel("theme")
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HushTheme.defs.chunked(4).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

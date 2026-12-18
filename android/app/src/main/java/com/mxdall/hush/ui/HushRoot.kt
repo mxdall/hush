@@ -44,10 +44,10 @@ import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Session
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Chats("Chats", HushIcons.Outlined.ChatBubbleOutline),
-    Videos("Videos", HushIcons.Outlined.VideoLibrary),
-    Friends("Friends", HushIcons.Outlined.PeopleOutline),
-    You("You", HushIcons.Outlined.PersonOutline)
+    Chats("Chats", WebIcons.chats),
+    Videos("Videos", WebIcons.videos),
+    Friends("Friends", WebIcons.friends),
+    You("You", WebIcons.you)
 }
 
 @Composable
@@ -410,7 +410,7 @@ private fun NoticeToasts(session: Session) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                if (note.kind == "wave") HushIcons.Outlined.WavingHand else HushIcons.Outlined.Campaign,
+                if (note.kind == "wave") HushIcons.Outlined.WavingHand else WebIcons.bell,
                 contentDescription = null,
                 tint = HushTheme.accent,
                 modifier = Modifier.size(18.dp)
@@ -423,7 +423,7 @@ private fun NoticeToasts(session: Session) {
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(6.dp))
-            Icon(HushIcons.Outlined.Close, "Dismiss", tint = palette.muted, modifier = Modifier.size(16.dp))
+            Icon(WebIcons.close, "Dismiss", tint = palette.muted, modifier = Modifier.size(16.dp))
         }
     }
 }

@@ -109,7 +109,7 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconAction(
-                icon = HushIcons.Filled.ArrowBack,
+                icon = WebIcons.back,
                 contentDescription = "Back",
                 onClick = onBack
             )
@@ -219,11 +219,11 @@ fun EditProfileScreen(session: Session, onBack: () -> Unit) {
                     val on = key == ring
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) HushTheme.accent.copy(alpha = 0.18f) else palette.panel)
-                            .border(1.dp, if (on) HushTheme.accent else palette.line2, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.panel)
+                            .border(1.dp, if (on) palette.acc else Color.Transparent, RoundedCornerShape(12.dp))
                             .clickable { ring = key }
-                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
                             key.replaceFirstChar { it.uppercase() },
@@ -372,14 +372,14 @@ private fun EmojiChip(value: String, selected: Boolean, onClick: () -> Unit) {
     val palette = HushTheme.current
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(if (selected) HushTheme.accent.copy(alpha = 0.22f) else palette.panel)
-            .border(1.dp, if (selected) HushTheme.accent else palette.line2, CircleShape)
+            .size(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.panel)
+            .border(1.dp, if (selected) palette.acc else Color.Transparent, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(value, fontSize = 18.sp)
+        Text(value, fontSize = 19.sp)
     }
 }
 
@@ -388,10 +388,10 @@ private fun AccentChip(hex: String, selected: Boolean, onClick: () -> Unit) {
     val palette = HushTheme.current
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(30.dp)
             .clip(CircleShape)
             .background(HushColor.accent(hex))
-            .border(if (selected) 2.dp else 1.dp, if (selected) palette.text else palette.line2, CircleShape)
+            .border(2.dp, if (selected) palette.text else Color.Transparent, CircleShape)
             .clickable(onClick = onClick)
     )
 }

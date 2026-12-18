@@ -107,7 +107,7 @@ fun VideosScreen(session: Session) {
             )
             Spacer(Modifier.weight(1f))
             IconAction(
-                icon = HushIcons.Outlined.Add,
+                icon = WebIcons.plus,
                 contentDescription = if (posting) "Posting" else "Post a video",
                 tint = if (posting) palette.muted2 else palette.text,
                 onClick = {
@@ -281,7 +281,7 @@ private fun VideoCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            HushIcons.Filled.PlayArrow,
+                            WebIcons.play,
                             contentDescription = null,
                             tint = palette.muted,
                             modifier = Modifier.size(9.dp)
@@ -326,7 +326,7 @@ private fun VideoCard(
             }
             if (item.owner == session.me?.id) {
                 IconAction(
-                    icon = HushIcons.Outlined.MoreHoriz,
+                    icon = WebIcons.dots,
                     contentDescription = "Your post",
                     size = 30.dp,
                     iconSize = 17.dp,
@@ -334,7 +334,7 @@ private fun VideoCard(
                 )
             }
             IconAction(
-                icon = if (item.liked) HushIcons.Filled.Favorite else HushIcons.Outlined.FavoriteBorder,
+                icon = if (item.liked) WebIcons.heart else WebIcons.heart,
                 contentDescription = "Like",
                 size = 30.dp,
                 iconSize = 17.dp,
@@ -345,14 +345,14 @@ private fun VideoCard(
                 Text("${item.likes}", fontSize = 11.sp, color = palette.muted2, modifier = Modifier.padding(end = 6.dp))
             }
             IconAction(
-                icon = HushIcons.Outlined.Send,
+                icon = WebIcons.send,
                 contentDescription = "Send to a chat",
                 size = 30.dp,
                 iconSize = 17.dp,
                 onClick = onShare
             )
             IconAction(
-                icon = HushIcons.Outlined.BookmarkBorder,
+                icon = WebIcons.check,
                 contentDescription = "Save",
                 size = 30.dp,
                 iconSize = 17.dp,

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mxdall.hush.core.Friend
 import com.mxdall.hush.core.Friendship
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Profile
 import com.mxdall.hush.core.Session
@@ -53,17 +54,15 @@ fun FriendsScreen(
             .background(palette.bg)
             .statusBarsPadding()
     ) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp)) {
-            Kicker("People")
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "Friends",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                letterSpacing = (-1.4).sp
-            )
-        }
+        // the web's header: one word at 22sp medium with its tight tracking
+        Text(
+            "friends",
+            fontSize = HushDesign.tTitle,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = HushDesign.titleTracking,
+            color = palette.text,
+            modifier = Modifier.padding(start = HushDesign.padList, end = HushDesign.padList, top = 8.dp, bottom = 14.dp)
+        )
 
         Box(Modifier.padding(horizontal = 16.dp)) {
             HushField(

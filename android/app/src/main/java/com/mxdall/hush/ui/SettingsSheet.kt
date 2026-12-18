@@ -76,7 +76,7 @@ fun SettingsSheet(
                 )
                 Spacer(Modifier.weight(1f))
                 IconAction(
-                    icon = HushIcons.Outlined.Close,
+                    icon = WebIcons.close,
                     contentDescription = "Done",
                     onClick = onClose
                 )

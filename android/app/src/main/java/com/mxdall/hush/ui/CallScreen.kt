@@ -216,20 +216,20 @@ fun CallScreen(session: Session, onMinimize: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CallControl(
-                    icon = if (controller.muted) HushIcons.Filled.MicOff else HushIcons.Filled.Mic,
+                    icon = if (controller.muted) WebIcons.mute else WebIcons.mic,
                     label = if (controller.muted) "Unmute" else "Mute",
                     active = controller.muted,
                     onClick = { controller.toggleMute() }
                 )
                 CallControl(
-                    icon = if (controller.speaker) HushIcons.Filled.VolumeUp else HushIcons.Filled.VolumeOff,
+                    icon = if (controller.speaker) HushIcons.Filled.VolumeUp else WebIcons.mute,
                     label = "Route",
                     active = controller.speaker,
                     onClick = { showRoutes = true }
                 )
                 if (controller.kind != "video") {
                     CallControl(
-                        icon = HushIcons.Filled.Videocam,
+                        icon = WebIcons.video,
                         label = "Camera",
                         active = false,
                         onClick = { controller.upgradeToVideo() }
@@ -237,7 +237,7 @@ fun CallScreen(session: Session, onMinimize: () -> Unit) {
                 }
                 if (controller.kind == "video") {
                     CallControl(
-                        icon = if (controller.videoOn) HushIcons.Filled.Videocam else HushIcons.Filled.VideocamOff,
+                        icon = if (controller.videoOn) WebIcons.video else HushIcons.Filled.VideocamOff,
                         label = "Camera",
                         active = !controller.videoOn,
                         onClick = { controller.toggleVideo() }

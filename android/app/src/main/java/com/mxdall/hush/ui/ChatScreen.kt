@@ -227,7 +227,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconAction(
-                    icon = HushIcons.Filled.ArrowBack,
+                    icon = WebIcons.back,
                     contentDescription = "Back",
                     onClick = onBack
                 )
@@ -304,25 +304,25 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     )
                 }
                 IconAction(
-                    icon = HushIcons.Filled.Call,
+                    icon = WebIcons.call,
                     contentDescription = "Voice call",
                     onClick = { beginCall(false) }
                 )
                 Spacer(Modifier.width(4.dp))
                 IconAction(
-                    icon = HushIcons.Filled.Videocam,
+                    icon = WebIcons.video,
                     contentDescription = "Video call",
                     onClick = { beginCall(true) }
                 )
                 Spacer(Modifier.width(4.dp))
                 IconAction(
-                    icon = HushIcons.Outlined.Wallpaper,
+                    icon = WebIcons.theme,
                     contentDescription = "Chat background",
                     onClick = { showBackgrounds = true }
                 )
                 Spacer(Modifier.width(4.dp))
                 IconAction(
-                    icon = HushIcons.Outlined.MoreHoriz,
+                    icon = WebIcons.dots,
                     contentDescription = "Chat menu",
                     onClick = { showMenu = true }
                 )
@@ -342,7 +342,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        HushIcons.Outlined.BookmarkBorder,
+                        WebIcons.check,
                         contentDescription = null,
                         tint = palette.text,
                         modifier = Modifier.size(12.dp)
@@ -491,7 +491,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     verticalAlignment = Alignment.Bottom
                 ) {
                     IconAction(
-                        icon = HushIcons.Outlined.AttachFile,
+                        icon = WebIcons.plus,
                         contentDescription = "Attach",
                         iconSize = 21.dp
                     ) { showAttach = true }
@@ -565,7 +565,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            HushIcons.Outlined.Mic,
+                            WebIcons.mic,
                             contentDescription = "Record a voice note",
                             tint = Color(0xFF0B1020),
                             modifier = Modifier.size(16.dp)
@@ -589,7 +589,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                HushIcons.Filled.Send,
+                                WebIcons.send,
                                 contentDescription = "Send",
                                 tint = Color(0xFF0B1020),
                                 modifier = Modifier.size(16.dp)
@@ -741,9 +741,9 @@ private fun AttachSheet(onPhoto: () -> Unit, onSticker: () -> Unit, onFile: () -
                 .background(palette.panel2)
                 .padding(vertical = 8.dp)
         ) {
-            AttachRow(HushIcons.Outlined.Image, "Photo", onPhoto)
+            AttachRow(WebIcons.camera, "Photo", onPhoto)
             AttachRow(HushIcons.Outlined.EmojiEmotions, "Sticker", onSticker)
-            AttachRow(HushIcons.Outlined.Description, "File", onFile)
+            AttachRow(WebIcons.storage, "File", onFile)
         }
     }
 }
@@ -947,7 +947,7 @@ private fun MessageRow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            HushIcons.Outlined.Description,
+                            WebIcons.storage,
                             contentDescription = null,
                             tint = palette.text,
                             modifier = Modifier.size(22.dp)
@@ -1375,7 +1375,7 @@ private fun VideoBubble(url: String) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    HushIcons.Filled.PlayArrow,
+                    WebIcons.play,
                     contentDescription = "Play video",
                     tint = Color.White,
                     modifier = Modifier.size(30.dp)

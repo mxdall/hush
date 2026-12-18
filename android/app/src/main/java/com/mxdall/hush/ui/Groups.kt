@@ -134,7 +134,7 @@ fun CreateGroupSheet(session: Session, onDismiss: () -> Unit, onCreated: (String
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
-                                imageVector = if (on) HushIcons.Filled.CheckCircle else HushIcons.Outlined.Circle,
+                                imageVector = if (on) WebIcons.check else HushIcons.Outlined.Circle,
                                 contentDescription = null,
                                 tint = if (on) HushTheme.accent else palette.muted2,
                                 modifier = Modifier.size(19.dp)
@@ -168,7 +168,7 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircleIconButton(
-                icon = HushIcons.Filled.ArrowBack,
+                icon = WebIcons.back,
                 contentDescription = "Back",
                 iconSize = 20.dp,
                 onClick = onBack
@@ -194,13 +194,13 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
                 Text("$count members", fontSize = 12.5.sp, color = palette.muted)
             }
             CircleIconButton(
-                icon = HushIcons.Filled.Call,
+                icon = WebIcons.call,
                 contentDescription = "Group voice call",
                 onClick = { session.startGroupCall(groupId, false) }
             )
             Spacer(Modifier.width(6.dp))
             CircleIconButton(
-                icon = HushIcons.Filled.Videocam,
+                icon = WebIcons.video,
                 contentDescription = "Group video call",
                 onClick = { session.startGroupCall(groupId, true) }
             )
@@ -359,7 +359,7 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    HushIcons.Filled.Send,
+                    WebIcons.send,
                     contentDescription = "Send",
                     tint = if (canSend) Color(0xFF111111) else palette.muted2,
                     modifier = Modifier.size(20.dp)

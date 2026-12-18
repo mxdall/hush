@@ -160,7 +160,7 @@ fun VoiceBubble(url: String?, seconds: Int?, tint: String?, mine: Boolean = fals
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (playing) HushIcons.Filled.Pause else HushIcons.Filled.PlayArrow,
+                imageVector = if (playing) HushIcons.Filled.Pause else WebIcons.play,
                 contentDescription = if (playing) "Pause" else "Play",
                 tint = ink,
                 modifier = Modifier.size(18.dp)

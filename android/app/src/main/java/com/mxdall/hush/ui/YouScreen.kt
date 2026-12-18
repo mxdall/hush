@@ -130,11 +130,11 @@ fun YouScreen(session: Session) {
         // the web's settings rows: a 9sp uppercase label, then rows with a 19dp glyph, a 15sp label,
         // a 12.5sp grey value and a chevron. Everything native-only takes the same shape.
         MicroLabel("account")
-        SettingsRow("edit profile", icon = HushIcons.Outlined.PersonOutline) { editing = true }
+        SettingsRow("edit profile", icon = WebIcons.you) { editing = true }
         SettingsRow(
             "invite a friend",
             value = "send your link",
-            icon = HushIcons.Outlined.Send,
+            icon = WebIcons.send,
             showChevron = true
         ) { clipboard.setText(AnnotatedString(session.inviteLink())) }
 
@@ -142,7 +142,7 @@ fun YouScreen(session: Session) {
         SettingsRow(
             "theme",
             value = HushTheme.label(session.theme),
-            icon = HushIcons.Outlined.Settings
+            icon = WebIcons.gear
         ) { showTheme = !showTheme }
         if (showTheme) {
             Column(

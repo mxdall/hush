@@ -114,11 +114,11 @@ fun ChatListScreen(
                 letterSpacing = HushDesign.titleTracking
             )
             Spacer(Modifier.weight(1f))
-            HeaderDisc(HushIcons.Outlined.Add, "New chat", onOpenFriends)
+            HeaderDisc(WebIcons.plus, "New chat", onOpenFriends)
             Spacer(Modifier.width(10.dp))
-            HeaderDisc(HushIcons.Outlined.Search, "Search", onOpenSearch)
+            HeaderDisc(WebIcons.search, "Search", onOpenSearch)
             Spacer(Modifier.width(10.dp))
-            HeaderDisc(HushIcons.Outlined.Settings, "Settings", onOpenSettings)
+            HeaderDisc(WebIcons.gear, "Settings", onOpenSettings)
             Spacer(Modifier.width(12.dp))
             session.me?.let { me ->
                 Box(Modifier.clickable { onOpenYou() }) {
@@ -278,7 +278,7 @@ fun AnnouncementBanner(note: com.mxdall.hush.core.Notice, onDismiss: () -> Unit)
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            if (wave) HushIcons.Outlined.WavingHand else HushIcons.Outlined.Campaign,
+            if (wave) HushIcons.Outlined.WavingHand else WebIcons.bell,
             contentDescription = null,
             tint = HushTheme.accent,
             modifier = Modifier.size(18.dp)
@@ -297,7 +297,7 @@ fun AnnouncementBanner(note: com.mxdall.hush.core.Notice, onDismiss: () -> Unit)
                 .clickable(onClick = onDismiss)
                 .padding(6.dp)
         ) {
-            Icon(HushIcons.Outlined.Close, "Dismiss", tint = palette.muted, modifier = Modifier.size(16.dp))
+            Icon(WebIcons.close, "Dismiss", tint = palette.muted, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -434,7 +434,7 @@ private fun StoryViewer(session: Session, owner: String, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconAction(
-                    icon = HushIcons.Outlined.Close,
+                    icon = WebIcons.close,
                     contentDescription = "Close",
                     tint = Color.White.copy(alpha = 0.9f),
                     onClick = onClose

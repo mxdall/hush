@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mxdall.hush.core.HushDate
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Session
 
@@ -41,17 +42,22 @@ fun CallHistoryScreen(session: Session, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(palette.bg).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = HushDesign.padList, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleIconButton(
-                icon = HushIcons.Filled.ArrowBack,
+            IconAction(
+                icon = WebIcons.back,
                 contentDescription = "Back",
-                iconSize = 20.dp,
                 onClick = onBack
             )
-            Spacer(Modifier.width(12.dp))
-            Text("Recent calls", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "calls",
+                fontSize = HushDesign.tTitle,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = HushDesign.titleTracking,
+                color = palette.text
+            )
         }
 
         if (session.callHistory.isEmpty()) {
@@ -112,8 +118,8 @@ fun CallHistoryScreen(session: Session, onBack: () -> Unit) {
                         Icon(
                             imageVector = when {
                                 missed -> HushIcons.Filled.CallMissed
-                                row.kind == "video" -> HushIcons.Filled.Videocam
-                                else -> HushIcons.Filled.Call
+                                row.kind == "video" -> WebIcons.video
+                                else -> WebIcons.call
                             },
                             contentDescription = null,
                             tint = if (missed) HushTheme.danger else palette.text,

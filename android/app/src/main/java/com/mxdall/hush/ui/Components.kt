@@ -297,7 +297,7 @@ fun SettingsRow(
         if (showChevron) {
             Spacer(Modifier.width(16.dp))
             Icon(
-                imageVector = HushIcons.Outlined.MoreHoriz,
+                imageVector = WebIcons.dots,
                 contentDescription = null,
                 tint = palette.muted2,
                 modifier = Modifier.size(15.dp)
@@ -308,12 +308,14 @@ fun SettingsRow(
 
 @Composable
 fun FieldLabel(text: String) {
+    // the web's .elab: 11sp, 0.14em, uppercase, in the second grey
     Text(
-        text = text,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.SemiBold,
+        text = text.uppercase(),
+        fontSize = 11.sp,
+        letterSpacing = 0.14f.sp,
+        fontWeight = FontWeight.Normal,
         color = HushTheme.current.muted,
-        modifier = Modifier.padding(bottom = 7.dp, start = 2.dp)
+        modifier = Modifier.padding(bottom = 8.dp, start = 2.dp)
     )
 }
 

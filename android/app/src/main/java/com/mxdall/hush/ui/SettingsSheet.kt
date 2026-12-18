@@ -113,7 +113,7 @@ fun SettingsSheet(
                     checked = session.showLastSeen,
                     onCheckedChange = { session.applyShowLastSeen(it) },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF111111),
+                        checkedThumbColor = HushTheme.current.accInk,
                         checkedTrackColor = HushTheme.accent,
                         uncheckedTrackColor = palette.panel2
                     )

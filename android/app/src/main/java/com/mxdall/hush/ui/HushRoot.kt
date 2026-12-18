@@ -68,7 +68,7 @@ fun HushRoot(onGoogle: () -> Unit) {
             primary = HushTheme.accent,
             background = palette.bg,
             surface = palette.panel,
-            onPrimary = androidx.compose.ui.graphics.Color(0xFF111111),
+            onPrimary = HushTheme.current.accInk,
             onBackground = palette.text,
             onSurface = palette.text
         )
@@ -410,7 +410,7 @@ private fun NoticeToasts(session: Session) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                if (note.kind == "wave") HushIcons.Outlined.WavingHand else WebIcons.bell,
+                if (note.kind == "wave") WebIcons.wavingHand else WebIcons.bell,
                 contentDescription = null,
                 tint = HushTheme.accent,
                 modifier = Modifier.size(18.dp)

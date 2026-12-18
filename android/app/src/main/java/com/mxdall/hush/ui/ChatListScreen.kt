@@ -278,7 +278,7 @@ fun AnnouncementBanner(note: com.mxdall.hush.core.Notice, onDismiss: () -> Unit)
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            if (wave) HushIcons.Outlined.WavingHand else WebIcons.bell,
+            if (wave) WebIcons.wavingHand else WebIcons.bell,
             contentDescription = null,
             tint = HushTheme.accent,
             modifier = Modifier.size(18.dp)
@@ -327,7 +327,7 @@ private fun StoriesRow(session: Session, onOpen: (String) -> Unit, onAdd: () -> 
                         .clip(CircleShape)
                         .background(HushTheme.accent),
                     contentAlignment = Alignment.Center
-                ) { Text("+", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF111111)) }
+                ) { Text("+", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = HushTheme.current.accInk) }
             }
             Spacer(Modifier.height(5.dp))
             Text("Your story", fontSize = 10.5.sp, color = palette.muted2, maxLines = 1)

@@ -117,7 +117,7 @@ fun CallHistoryScreen(session: Session, onBack: () -> Unit) {
                     ) {
                         Icon(
                             imageVector = when {
-                                missed -> HushIcons.Filled.CallMissed
+                                missed -> WebIcons.callMissed
                                 row.kind == "video" -> WebIcons.video
                                 else -> WebIcons.call
                             },

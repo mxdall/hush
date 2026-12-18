@@ -248,4 +248,84 @@ object WebIcons {
             "M4 16.5c1-2.8 3.2-4 6-4s5 1.2 6 4"
     )
 
+    // ---- the shapes the web's set does not carry -------------------------------------------
+    // Drawn here in the same hand: 20x20 grid, 1.25 stroke, butt caps, mitre joins, so the call
+    // screens and the rest are one family rather than a mix of two.
+
+    /** stop: a plain square */
+    val stop: ImageVector = icon(
+        "stop",
+        "M6.5 6.5h7v7h-7z"
+    )
+
+    /** pause: two uprights */
+    val pause: ImageVector = icon(
+        "pause",
+        "M8 5.5v9",
+        "M12 5.5v9"
+    )
+
+    /** call end: the handset laid down, the way a hang-up reads */
+    val callEnd: ImageVector = icon(
+        "call_end",
+        "M4 12.6c3.6-2.4 8.4-2.4 12 0",
+        "M4.2 12.4v2.1",
+        "M15.8 12.4v2.1"
+    )
+
+    /** call missed: the handset with the arrow that says it went the other way */
+    val callMissed: ImageVector = icon(
+        "call_missed",
+        "M4 13.2c3.4-2.1 8.6-2.1 12 0",
+        "M12.4 5.2l3.4 3.4",
+        "M15.8 5.2v3.4h-3.4"
+    )
+
+    /** video off: the camera with its slash */
+    val videoOff: ImageVector = icon(
+        "video_off",
+        "M3.6 7.6h7.8v5.2H3.6z",
+        "M11.4 10.2l4.6-2.4v5.2l-4.6-2.4",
+        "M3.2 4.4l13.6 11.2"
+    )
+
+    /** screen share: a display with the arrow going up out of it */
+    val screenShare: ImageVector = icon(
+        "screen_share",
+        "M3.5 5.5h13v8h-13z",
+        "M10 11.2V7.8",
+        "M7.9 9.7L10 7.6l2.1 2.1"
+    )
+
+    /** waving hand: the palm and four fingers, drawn loose so it reads at 19dp */
+    val wavingHand: ImageVector = icon(
+        "waving_hand",
+        "M6.2 12.4c-1-1-1.4-2.4-.9-3.4.4-.8 1.2-1 1.8-.6",
+        "M7.1 8.4l2.2-3.1c.4-.6 1.2-.7 1.7-.3.4.4.5 1 .1 1.5l-1.4 2",
+        "M9.7 8.5l1.1-2.4c.3-.6 1-.9 1.6-.6.6.3.8 1 .5 1.6l-1 2.2",
+        "M11.9 9.3l.8-1.5c.3-.6 1-.8 1.6-.5.6.3.8 1 .5 1.6l-1.6 3.1c-.9 1.7-3 2.3-4.7 1.4",
+        "M6.4 12.6c.6 1.6 2.2 2.6 3.9 2.4"
+    )
+
+    /** cached: a circular arrow */
+    val cached: ImageVector = icon(
+        "cached",
+        "M15.4 10a5.4 5.4 0 1 1-1.6-3.8",
+        "M14.1 3.6v3h-3"
+    )
+
+    /** emoji: a face with two eyes and a smile */
+    val emoji: ImageVector = icon(
+        "emoji",
+        "M16.25 10a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 0 1 12.5 0Z",
+        "M7.6 8.5h.01",
+        "M12.4 8.5h.01",
+        "M7.4 11.5c1.5 1.6 3.7 1.6 5.2 0"
+    )
+
+    /** circle: the plain ring */
+    val circle: ImageVector = icon(
+        "circle",
+        "M16.25 10a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 0 1 12.5 0Z"
+    )
 }

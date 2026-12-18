@@ -286,7 +286,7 @@ fun IncomingGroupCallSheet(session: Session, call: GroupCall) {
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Join", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111111))
+                    Text("Join", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = HushTheme.current.accInk)
                 }
             }
         }

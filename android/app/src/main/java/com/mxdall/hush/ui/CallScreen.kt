@@ -222,7 +222,7 @@ fun CallScreen(session: Session, onMinimize: () -> Unit) {
                     onClick = { controller.toggleMute() }
                 )
                 CallControl(
-                    icon = if (controller.speaker) HushIcons.Filled.VolumeUp else WebIcons.mute,
+                    icon = if (controller.speaker) WebIcons.sound else WebIcons.mute,
                     label = "Route",
                     active = controller.speaker,
                     onClick = { showRoutes = true }
@@ -237,19 +237,19 @@ fun CallScreen(session: Session, onMinimize: () -> Unit) {
                 }
                 if (controller.kind == "video") {
                     CallControl(
-                        icon = if (controller.videoOn) WebIcons.video else HushIcons.Filled.VideocamOff,
+                        icon = if (controller.videoOn) WebIcons.video else WebIcons.videoOff,
                         label = "Camera",
                         active = !controller.videoOn,
                         onClick = { controller.toggleVideo() }
                     )
                     CallControl(
-                        icon = HushIcons.Filled.Cached,
+                        icon = WebIcons.cached,
                         label = "Flip",
                         active = false,
                         onClick = { controller.flipCamera() }
                     )
                     CallControl(
-                        icon = HushIcons.Outlined.ScreenShare,
+                        icon = WebIcons.screenShare,
                         label = "Share",
                         active = controller.sharingScreen,
                         onClick = {
@@ -266,7 +266,7 @@ fun CallScreen(session: Session, onMinimize: () -> Unit) {
                     )
                 }
                 CallControl(
-                    icon = HushIcons.Filled.CallEnd,
+                    icon = WebIcons.callEnd,
                     label = "End",
                     danger = true,
                     onClick = { session.endCall() }
@@ -356,7 +356,7 @@ private fun CallControl(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (active && !danger) Color(0xFF111111) else Color.White,
+                tint = if (active && !danger) HushTheme.current.accInk else Color.White,
                 modifier = Modifier.size(23.dp)
             )
         }
@@ -392,7 +392,7 @@ fun FloatingCallBar(session: Session, onOpen: () -> Unit) {
                 controller.peerName,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF111111)
+                color = HushTheme.current.accInk
             )
             Text(
                 if (controller.state == CallController.State.Live) {
@@ -401,7 +401,7 @@ fun FloatingCallBar(session: Session, onOpen: () -> Unit) {
                     controller.state.name.lowercase().replaceFirstChar { it.uppercase() }
                 },
                 fontSize = 11.5.sp,
-                color = Color(0xFF111111).copy(alpha = 0.7f)
+                color = HushTheme.current.accInk.copy(alpha = 0.7f)
             )
         }
         Box(
@@ -413,7 +413,7 @@ fun FloatingCallBar(session: Session, onOpen: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                HushIcons.Filled.CallEnd,
+                WebIcons.callEnd,
                 contentDescription = "End call",
                 tint = Color.White,
                 modifier = Modifier.size(18.dp)

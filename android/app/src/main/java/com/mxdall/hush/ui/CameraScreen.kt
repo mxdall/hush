@@ -281,7 +281,7 @@ fun CameraScreen(session: Session, onClose: () -> Unit, onOpenChat: (String) -> 
                         label,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (on) Color(0xFF111111) else Color.White,
+                        color = if (on) HushTheme.current.accInk else Color.White,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (on) Color.White else Color.Black.copy(alpha = 0.4f))
@@ -454,7 +454,7 @@ private fun Action(label: String, muted: Boolean = false, onClick: () -> Unit) {
             label,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (muted) Color.White else Color(0xFF111111)
+            color = if (muted) Color.White else HushTheme.current.accInk
         )
     }
 }

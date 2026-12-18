@@ -200,7 +200,7 @@ fun VideosScreen(session: Session) {
                             "Post",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF111111)
+                            color = HushTheme.current.accInk
                         )
                     }
                 }

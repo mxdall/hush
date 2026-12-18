@@ -1,5 +1,9 @@
 package com.mxdall.hush.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,21 +89,28 @@ fun SignInScreen(session: Session, onGoogle: () -> Unit) {
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                HushMark(72.dp)
-                Spacer(Modifier.height(22.dp))
-                Kicker("Private messenger")
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "hush",
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.text,
-                    letterSpacing = (-2.4).sp
-                )
+                // the web's .ttl: a small glyph and the word at 22sp light, then a 13sp grey line
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = WebIcons.plane,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        text = "hush",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Light,
+                        color = palette.text,
+                        letterSpacing = (-0.015f).sp
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Quiet messages, kept for good.",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     color = palette.muted
                 )
                 Spacer(Modifier.height(30.dp))
@@ -176,7 +187,7 @@ fun SignInScreen(session: Session, onGoogle: () -> Unit) {
                     } else {
                         "Already have an account? Sign in"
                     },
-                    fontSize = 14.sp,
+                    fontSize = 12.sp,
                     color = palette.muted,
                     modifier = Modifier
                         .clickable {

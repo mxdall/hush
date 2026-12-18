@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -181,26 +182,18 @@ fun CircleIconButton(
     onClick: () -> Unit
 ) {
     val palette = HushTheme.current
+    // the web has no glass discs: header actions are bare glyphs (header .icon)
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (palette.light) 0.5f else 0.07f),
-                        Color.White.copy(alpha = if (palette.light) 0.2f else 0.02f)
-                    )
-                )
-            )
-            .border(1.dp, if (palette.light) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint ?: palette.text,
+            tint = tint ?: palette.muted,
             modifier = Modifier.size(iconSize)
         )
     }
@@ -334,7 +327,7 @@ fun HushField(
     val palette = HushTheme.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
+    // the web's .afld: a transparent field on a hairline underline, 16sp text
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -352,26 +345,20 @@ fun HushField(
         modifier = modifier
             .fillMaxWidth()
             .height(if (singleLine) 52.dp else 124.dp)
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (palette.light) 0.6f else 0.055f),
-                        Color.White.copy(alpha = if (palette.light) 0.3f else 0.015f)
-                    )
+            .drawBehind {
+                val y = if (singleLine) size.height - 1f else size.height - 1f
+                drawLine(
+                    color = if (focused) palette.text else palette.line,
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                    strokeWidth = 1f
                 )
-            )
-            .border(
-                1.dp,
-                if (focused) HushTheme.accent.copy(alpha = 0.55f)
-                else if (palette.light) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.09f),
-                shape
-            )
-            .padding(horizontal = 15.dp),
+            }
+            .padding(horizontal = 0.dp),
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {
-                    Text(placeholder, color = palette.muted2, fontSize = 16.sp)
+                    Text(placeholder, color = palette.muted2, fontSize = 16.sp, letterSpacing = 0.02f.sp)
                 }
                 inner()
             }
@@ -381,24 +368,23 @@ fun HushField(
 
 @Composable
 fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val palette = HushTheme.current
     val shape = CircleShape
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
             .clip(shape)
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFFFBFBFC), Color(0xFFE8E8EC)))
-            )
+            .background(palette.text.copy(alpha = if (enabled) 1f else 0.4f))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.1).sp,
-            color = Color(0xFF0A0A0B).copy(alpha = if (enabled) 1f else 0.45f)
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.01f.sp,
+            color = palette.bg.copy(alpha = if (enabled) 1f else 0.7f)
         )
     }
 }
@@ -439,7 +425,7 @@ fun GoogleButton(enabled: Boolean = true, onClick: () -> Unit) {
             text = "Continue with Google",
             fontSize = 15.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF111111)
+            color = HushTheme.current.accInk
         )
     }
 }

@@ -54,16 +54,13 @@ fun GlassCard(
     radius: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // the web has no glass: a card is the surface colour with one hairline (edge.css .ecard)
     val shape = RoundedCornerShape(radius)
     Column(
         modifier
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(inkAlpha(0.062f), inkAlpha(0.018f))
-                )
-            )
-            .border(1.dp, inkAlpha(0.085f), shape)
+            .background(HushTheme.current.panel)
+            .border(1.dp, HushTheme.current.line, shape)
     ) {
         content()
     }
@@ -126,9 +123,9 @@ fun Spotlight(
 fun Kicker(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     Text(
         text = text.uppercase(),
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.4.sp,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.22f.sp,
         color = color ?: HushTheme.current.muted2,
         modifier = modifier
     )

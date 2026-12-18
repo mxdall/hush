@@ -268,7 +268,7 @@ private fun SmallButton(text: String, filled: Boolean, onClick: () -> Unit) {
             text = text,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (filled) androidx.compose.ui.graphics.Color(0xFF111111) else palette.text
+            color = if (filled) HushTheme.current.accInk else palette.text
         )
     }
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.mxdall.hush.core.Group
 import com.mxdall.hush.core.HushColor
 import com.mxdall.hush.core.HushDate
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Message
 import com.mxdall.hush.core.Session
@@ -134,7 +135,7 @@ fun CreateGroupSheet(session: Session, onDismiss: () -> Unit, onCreated: (String
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
-                                imageVector = if (on) WebIcons.check else HushIcons.Outlined.Circle,
+                                imageVector = if (on) WebIcons.check else WebIcons.circle,
                                 contentDescription = null,
                                 tint = if (on) HushTheme.accent else palette.muted2,
                                 modifier = Modifier.size(19.dp)
@@ -164,16 +165,15 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(palette.bg).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = HushDesign.padList, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleIconButton(
+            IconAction(
                 icon = WebIcons.back,
                 contentDescription = "Back",
-                iconSize = 20.dp,
                 onClick = onBack
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(palette.panel),
                 contentAlignment = Alignment.Center
@@ -184,27 +184,33 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     group.name,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = HushDesign.tName,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = HushDesign.titleTracking,
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 val count = session.groupMembers[groupId]?.size ?: 0
-                Text("$count members", fontSize = 12.5.sp, color = palette.muted)
+                Text(
+                    "$count members",
+                    fontSize = 11.sp,
+                    letterSpacing = 0.02f.sp,
+                    color = palette.muted2
+                )
             }
-            CircleIconButton(
+            IconAction(
                 icon = WebIcons.call,
                 contentDescription = "Group voice call",
                 onClick = { session.startGroupCall(groupId, false) }
             )
-            Spacer(Modifier.width(6.dp))
-            CircleIconButton(
+            Spacer(Modifier.width(4.dp))
+            IconAction(
                 icon = WebIcons.video,
                 contentDescription = "Group video call",
                 onClick = { session.startGroupCall(groupId, true) }
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 "Leave",
                 fontSize = 13.sp,
@@ -361,7 +367,7 @@ fun GroupChatScreen(session: Session, groupId: String, onBack: () -> Unit) {
                 Icon(
                     WebIcons.send,
                     contentDescription = "Send",
-                    tint = if (canSend) Color(0xFF111111) else palette.muted2,
+                    tint = if (canSend) HushTheme.current.accInk else palette.muted2,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -573,7 +579,7 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
                             if (unread > 9) "9+" else "$unread",
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF111111)
+                            color = HushTheme.current.accInk
                         )
                     }
                 }
@@ -702,7 +708,7 @@ private fun ChannelStrip(session: Session, groupId: String, channels: List<Chann
                             if (target == null) "Create" else "Save",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF111111)
+                            color = HushTheme.current.accInk
                         )
                     }
                 }

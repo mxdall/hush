@@ -217,7 +217,7 @@ fun ProfileSheet(
                                 .padding(vertical = 13.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Call", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111111))
+                            Text("Call", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HushTheme.current.accInk)
                         }
                         Box(
                             Modifier

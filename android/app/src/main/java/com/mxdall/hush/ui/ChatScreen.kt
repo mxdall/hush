@@ -474,7 +474,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            HushIcons.Filled.Stop,
+                            WebIcons.stop,
                             contentDescription = "Stop and send",
                             tint = palette.bg,
                             modifier = Modifier.size(16.dp)
@@ -742,7 +742,7 @@ private fun AttachSheet(onPhoto: () -> Unit, onSticker: () -> Unit, onFile: () -
                 .padding(vertical = 8.dp)
         ) {
             AttachRow(WebIcons.camera, "Photo", onPhoto)
-            AttachRow(HushIcons.Outlined.EmojiEmotions, "Sticker", onSticker)
+            AttachRow(WebIcons.emoji, "Sticker", onSticker)
             AttachRow(WebIcons.storage, "File", onFile)
         }
     }

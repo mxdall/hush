@@ -1491,7 +1491,7 @@ final class Session: ObservableObject {
         if Session.demoMode { return nil }
         do {
             let t = try await token()
-            let (out, type) = MediaPrep.compress(data, maxSide: 512)
+            let (out, type) = MediaPrep.avatarSquare(data)
             let path = "\(uid)/avatar-\(Int(Date().timeIntervalSince1970)).jpg"
             return try await API.shared.uploadMedia(path: path, data: out, contentType: type, token: t)
         } catch {

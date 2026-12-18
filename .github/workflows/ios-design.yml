@@ -73,13 +73,19 @@ jobs:
           cd ios
           xcodegen generate
 
+      # pipefail matters here: without it the pipeline's status is tail's, which
+      # is always 0, so a build that FAILED went on to install the half-written
+      # .app from the previous step's directory and the job only noticed three
+      # minutes later as "Missing bundle ID". The error lines are printed rather
+      # than the last thirty lines of a log that had already scrolled past them.
       - name: Build for the simulator
         run: |
           cd ios
+          set -o pipefail
           xcodebuild -project Hush.xcodeproj -target Hush -configuration Debug -sdk iphonesimulator \
             SYMROOT="$PWD/build-sim" OBJROOT="$PWD/obj-sim" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -30
+            build 2>&1 | tee sim-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" | head -40
 
       - name: Boot a phone and install
         id: sim

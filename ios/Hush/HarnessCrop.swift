@@ -88,7 +88,9 @@ struct HarnessCrop: View {
     private func sizeCaption(_ image: UIImage?) -> String {
         guard let image else { return "no image" }
         let px = image.scale
-        return String(format: "%.0f × %.0f", image.size.width * px, image.size.height * px)
+        let w = Int((image.size.width * px).rounded())
+        let h = Int((image.size.height * px).rounded())
+        return "\(w) × \(h)"
     }
 
     /// The picture as the disc draws it: scaled to fill, clipped to a circle.
@@ -108,18 +110,17 @@ struct HarnessCrop: View {
     }
 
     /// The stored bytes, unclipped, so the shape of what went up is visible.
+    @ViewBuilder
     private func stored(_ image: UIImage?) -> some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 84)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(HushTheme.line, lineWidth: 1))
-            } else {
-                RoundedRectangle(cornerRadius: 6).stroke(HushTheme.line, lineWidth: 1)
-                    .frame(width: 42, height: 84)
-            }
+        if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(height: 84)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(HushTheme.line, lineWidth: 1))
+        } else {
+            RoundedRectangle(cornerRadius: 6).stroke(HushTheme.line, lineWidth: 1)
+                .frame(width: 42, height: 84)
         }
     }
 

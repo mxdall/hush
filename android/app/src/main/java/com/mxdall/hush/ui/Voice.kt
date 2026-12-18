@@ -108,8 +108,11 @@ class VoiceRecorder(private val context: Context) {
 
 /** A voice note bubble: play/pause, the web's 14 bar waveform, and the duration. */
 @Composable
-fun VoiceBubble(url: String?, seconds: Int?, tint: String?) {
+fun VoiceBubble(url: String?, seconds: Int?, tint: String?, mine: Boolean = false) {
     val palette = HushTheme.current
+    // the web draws the voice note in currentColor: solid white bubble, black ink
+    val ink = if (mine) palette.bg else palette.text
+    val inkSoft = if (mine) palette.bg.copy(alpha = 0.32f) else palette.muted2
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf(false) }
 
@@ -129,10 +132,9 @@ fun VoiceBubble(url: String?, seconds: Int?, tint: String?) {
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(30.dp)
                 .clip(CircleShape)
-                .background(HushColor.mix(tint, HushTheme.base17, 0.35f))
-                .border(1.dp, HushColor.accent(tint, 0.5f), CircleShape)
+                .border(1.dp, inkSoft, CircleShape)
                 .clickable {
                     if (url.isNullOrBlank()) return@clickable
                     if (playing) {
@@ -160,7 +162,7 @@ fun VoiceBubble(url: String?, seconds: Int?, tint: String?) {
             Icon(
                 imageVector = if (playing) HushIcons.Filled.Pause else HushIcons.Filled.PlayArrow,
                 contentDescription = if (playing) "Pause" else "Play",
-                tint = palette.text,
+                tint = ink,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -174,16 +176,16 @@ fun VoiceBubble(url: String?, seconds: Int?, tint: String?) {
                             .width(2.5.dp)
                             .height(h.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(HushColor.accent(tint, if (playing) 0.95f else 0.55f))
+                            .background(if (playing) ink else inkSoft)
                     )
                 }
             }
             Spacer(Modifier.height(3.dp))
             Text(
                 text = if (playing) "Playing… ${seconds ?: 0}s" else "Voice note · ${seconds ?: 0}s",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.muted
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Normal,
+                color = ink.copy(alpha = 0.7f)
             )
         }
     }

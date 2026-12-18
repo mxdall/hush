@@ -1,14 +1,10 @@
-# Build output
-build/
-app/build/
-.gradle/
-.kotlin/
-local.properties
-mapping-release.txt
-
-# Signing material: the keystore is the key that signs every update, so it lives outside
-# version control and must be backed up somewhere safe.
-hush-debug.keystore
-*.jks
-*.keystore
 keystore.properties
+local.properties
+build/
+.gradle/
+*.iml
+.idea/
+*.keystore
+*.jks
+mapping*.txt
+*.idsig

@@ -205,6 +205,36 @@ fun CircleIconButton(
     }
 }
 
+/**
+ * The web's header action: a bare glyph in a 34dp touch target, no circle, no fill.
+ * `header .icon` in its system.css.
+ */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    contentDescription: String?,
+    size: Dp = 34.dp,
+    iconSize: Dp = 19.dp,
+    tint: Color? = null,
+    onClick: () -> Unit
+) {
+    val palette = HushTheme.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint ?: palette.muted2,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
 @Composable
 fun FieldLabel(text: String) {
     Text(

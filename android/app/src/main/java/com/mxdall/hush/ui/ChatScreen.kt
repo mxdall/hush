@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mxdall.hush.core.HushColor
 import com.mxdall.hush.core.HushDate
+import com.mxdall.hush.core.HushDesign
 import com.mxdall.hush.core.HushTheme
 import com.mxdall.hush.core.Message
 import com.mxdall.hush.core.Session
@@ -216,17 +217,21 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // -------------------------------------------------- header
+            // -------------------------------------------------- header
+            // the web's chat header: 6px top, 14px bottom, 24px sides, hairline underneath,
+            // a 44px avatar, a 15px medium name with a 11px grey line under it, and bare glyphs
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = HushDesign.padList, top = 6.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircleIconButton(
+                IconAction(
                     icon = HushIcons.Filled.ArrowBack,
                     contentDescription = "Back",
-                    iconSize = 20.dp,
                     onClick = onBack
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.clickable { onOpenProfile(peerId) }) { Avatar(peer, 44.dp) }
                 Spacer(Modifier.width(11.dp))
                 Column(
@@ -237,8 +242,9 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = peer.name,
-                            fontSize = 16.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = HushDesign.tName,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = HushDesign.titleTracking,
                             color = palette.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -291,27 +297,34 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             if (session.peerTyping) "typing…" else session.statusLabel(peerId),
                             disappearingLabel(session.disappearSeconds(peerId))
                         ).joinToString(" · "),
-                        fontSize = 12.5.sp,
-                        color = if (session.peerTyping) HushTheme.accent else palette.muted,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.02f.sp,
+                        color = if (session.peerTyping) palette.text else palette.muted2,
                         maxLines = 1
                     )
                 }
-                CircleIconButton(
+                IconAction(
                     icon = HushIcons.Filled.Call,
                     contentDescription = "Voice call",
                     onClick = { beginCall(false) }
                 )
-                Spacer(Modifier.width(8.dp))
-                CircleIconButton(
+                Spacer(Modifier.width(4.dp))
+                IconAction(
                     icon = HushIcons.Filled.Videocam,
                     contentDescription = "Video call",
                     onClick = { beginCall(true) }
                 )
-                Spacer(Modifier.width(8.dp))
-                CircleIconButton(
+                Spacer(Modifier.width(4.dp))
+                IconAction(
                     icon = HushIcons.Outlined.Wallpaper,
                     contentDescription = "Chat background",
                     onClick = { showBackgrounds = true }
+                )
+                Spacer(Modifier.width(4.dp))
+                IconAction(
+                    icon = HushIcons.Outlined.MoreHoriz,
+                    contentDescription = "Chat menu",
+                    onClick = { showMenu = true }
                 )
             }
 
@@ -325,18 +338,22 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     Modifier
                         .fillMaxWidth()
                         .clickable { showPinned = true }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("\uD83D\uDCCC", fontSize = 12.sp)
+                    Icon(
+                        HushIcons.Outlined.BookmarkBorder,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(12.dp)
+                    )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        text = "${pinned.size} pinned · ${pinned.last().text}",
-                        fontSize = 12.5.sp,
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        text = "${pinned.size} pinned",
+                        fontSize = HushDesign.tCap,
+                        letterSpacing = 0.14f.sp,
+                        color = palette.muted2,
+                        maxLines = 1
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
@@ -433,34 +450,34 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(HushTheme.danger))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(palette.text))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "Recording… ${elapsed / 5}s",
-                        fontSize = 15.sp,
+                        fontSize = 13.sp,
                         color = palette.text,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         "Cancel",
-                        fontSize = 13.5.sp,
-                        color = palette.muted,
+                        fontSize = 12.sp,
+                        color = palette.muted2,
                         modifier = Modifier.clickable { endRecording(false) }.padding(8.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(HushTheme.accent)
+                            .background(palette.text)
                             .clickable { endRecording(true) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             HushIcons.Filled.Stop,
                             contentDescription = "Stop and send",
-                            tint = Color(0xFF111111),
-                            modifier = Modifier.size(20.dp)
+                            tint = palette.bg,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -470,16 +487,15 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = HushDesign.padList, end = HushDesign.padList, top = 10.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    CircleIconButton(
+                    IconAction(
                         icon = HushIcons.Outlined.AttachFile,
                         contentDescription = "Attach",
-                        size = 44.dp,
                         iconSize = 21.dp
                     ) { showAttach = true }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     // the disappearing-message timer, right where the message is written
                     Box(
                         Modifier
@@ -516,19 +532,14 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 46.dp, max = 132.dp)
-                            .clip(RoundedCornerShape(23.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.015f))
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(23.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .heightIn(min = 38.dp, max = 132.dp)
+                            .clip(RoundedCornerShape(HushDesign.pillRadius))
+                            .border(1.dp, palette.line, RoundedCornerShape(HushDesign.pillRadius))
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (draft.isEmpty()) {
-                            Text("Message", color = palette.muted2, fontSize = 15.5.sp)
+                            Text("message", color = palette.muted2, fontSize = 13.5.sp)
                         }
                         BasicTextField(
                             value = draft,
@@ -536,7 +547,7 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                                 draft = it
                                 if (it.isNotEmpty()) session.pingTyping()
                             },
-                            textStyle = TextStyle(color = palette.text, fontSize = 15.5.sp),
+                            textStyle = TextStyle(color = palette.text, fontSize = 13.5.sp),
                             cursorBrush = SolidColor(HushTheme.accent),
                             maxLines = 5,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -547,27 +558,26 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier
-                            .size(46.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                            .background(palette.text)
                             .clickable { micPermission.launch(android.Manifest.permission.RECORD_AUDIO) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             HushIcons.Outlined.Mic,
                             contentDescription = "Record a voice note",
-                            tint = palette.text,
-                            modifier = Modifier.size(21.dp)
+                            tint = palette.bg,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     if (draft.isNotBlank()) {
                         Spacer(Modifier.width(8.dp))
                         Box(
                             Modifier
-                                .size(44.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(HushTheme.accent)
+                                .background(palette.text)
                                 .combinedClickable(
                                     onClick = {
                                         session.send(draft, peerId, effect)
@@ -581,8 +591,8 @@ fun ChatScreen(session: Session, peerId: String, onBack: () -> Unit, onOpenProfi
                             Icon(
                                 HushIcons.Filled.Send,
                                 contentDescription = "Send",
-                                tint = Color(0xFF111111),
-                                modifier = Modifier.size(20.dp)
+                                tint = palette.bg,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -720,7 +730,7 @@ private fun AttachSheet(onPhoto: () -> Unit, onSticker: () -> Unit, onFile: () -
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.62f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -728,10 +738,7 @@ private fun AttachSheet(onPhoto: () -> Unit, onSticker: () -> Unit, onFile: () -
             Modifier.sheetEntrance()
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(palette.panel)
-                .border(1.dp, palette.line2, RoundedCornerShape(18.dp))
+                .background(palette.panel2)
                 .padding(vertical = 8.dp)
         ) {
             AttachRow(HushIcons.Outlined.Image, "Photo", onPhoto)
@@ -745,25 +752,25 @@ private fun AttachSheet(onPhoto: () -> Unit, onSticker: () -> Unit, onFile: () -
 private fun AttachRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val palette = HushTheme.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = HushDesign.padList, vertical = 17.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(13.dp))
-        Text(label, fontSize = 15.5.sp, color = palette.text)
+        Icon(icon, contentDescription = null, tint = palette.muted, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, fontSize = 15.sp, letterSpacing = (-0.005f).sp, color = palette.text)
     }
 }
 
 @Composable
 private fun DaySeparator(raw: String?) {
     val palette = HushTheme.current
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
         Text(
             text = HushDate.dayLabel(raw),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = HushDesign.tCap,
+            fontWeight = FontWeight.Normal,
             color = palette.muted2,
-            letterSpacing = 0.6.sp
+            letterSpacing = 0.14f.sp
         )
     }
 }
@@ -791,14 +798,10 @@ private fun MessageRow(
     }
 
     val palette = HushTheme.current
-    val shape = RoundedCornerShape(
-        topStart = 19.dp,
-        topEnd = 19.dp,
-        bottomEnd = if (mine) 7.dp else 19.dp,
-        bottomStart = if (mine) 19.dp else 7.dp
-    )
-    val bubbleColor = if (mine) HushColor.mix(accent, Color(0xFF0B0B0E), 0.22f) else Color(0xFF111114)
-    val bubbleBorder = if (mine) HushColor.accent(accent, 0.30f) else Color.White.copy(alpha = 0.075f)
+    // the web's chosen treatment: outline in, solid out, one radius on all four corners
+    val shape = RoundedCornerShape(HushDesign.bubbleRadius)
+    val bubbleColor = if (mine) palette.text else Color.Transparent
+    val bubbleBorder = if (mine) Color.Transparent else palette.line
     val chips = androidx.compose.runtime.remember(message.id, session.reactions[message.id], session.me?.id) {
         session.reactionChips(message)
     }
@@ -894,8 +897,8 @@ private fun MessageRow(
                     )
                 }
                 .padding(
-                    horizontal = if (message.hasAttachment) 5.dp else 14.dp,
-                    vertical = if (message.hasAttachment) 5.dp else 9.dp
+                    horizontal = if (message.hasAttachment) 5.dp else 15.dp,
+                    vertical = if (message.hasAttachment) 5.dp else 11.dp
                 )
         ) {
             Column {
@@ -932,7 +935,7 @@ private fun MessageRow(
                         VideoBubble(message.attachment_url)
                     }
 
-                    "audio" -> VoiceBubble(message.attachment_url, message.attachment_duration, accent)
+                    "audio" -> VoiceBubble(message.attachment_url, message.attachment_duration, accent, mine)
 
                     "file" -> Row(
                         Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -965,9 +968,9 @@ private fun MessageRow(
                 if (!message.body.isNullOrEmpty()) {
                     Text(
                         text = message.body!!,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                        color = palette.text,
+                        fontSize = HushDesign.tBody,
+                        lineHeight = 20.5.sp,
+                        color = if (mine) palette.bg else palette.text,
                         modifier = Modifier.padding(
                             horizontal = if (message.hasAttachment) 9.dp else 0.dp,
                             vertical = if (message.hasAttachment) 6.dp else 0.dp
@@ -978,27 +981,26 @@ private fun MessageRow(
         }
 
         if (chips.isNotEmpty()) {
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 chips.forEach { chip ->
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (chip.mine) HushColor.accent(accent, 0.26f) else Color.White.copy(alpha = 0.07f)
-                            )
-                            .border(
-                                1.dp,
-                                if (chip.mine) HushColor.accent(accent, 0.58f) else palette.line2,
-                                RoundedCornerShape(11.dp)
-                            )
+                            .clip(RoundedCornerShape(HushDesign.pillRadius))
+                            .background(palette.panel2)
+                            .border(1.dp, palette.line2, RoundedCornerShape(HushDesign.pillRadius))
                             .clickable { session.toggleReaction(message.id, chip.emoji) }
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(chip.emoji, fontSize = 12.sp)
                         if (chip.count > 1) {
                             Spacer(Modifier.width(3.dp))
-                            Text("${chip.count}", fontSize = 11.sp, color = palette.muted)
+                            Text(
+                                "${chip.count}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.muted
+                            )
                         }
                     }
                 }
@@ -1024,7 +1026,8 @@ private fun MessageRow(
         }
         Text(
             text = stamp,
-            fontSize = 11.5.sp,
+            fontSize = 10.sp,
+            letterSpacing = HushDesign.timeTracking,
             color = if (message.failed) HushTheme.danger else palette.muted2,
             modifier = Modifier
                 .padding(top = 4.dp, start = 4.dp, end = 4.dp)
@@ -1041,7 +1044,7 @@ private fun ReactionSheet(session: Session, message: Message, onDismiss: () -> U
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.62f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -1049,10 +1052,7 @@ private fun ReactionSheet(session: Session, message: Message, onDismiss: () -> U
             modifier = Modifier.sheetEntrance()
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(palette.panel)
-                .border(1.dp, palette.line2, RoundedCornerShape(18.dp))
+                .background(palette.panel2)
                 .padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -1111,17 +1111,16 @@ private fun ReactionSheet(session: Session, message: Message, onDismiss: () -> U
 private fun PinnedSheet(messages: List<Message>, onClose: () -> Unit) {
     val palette = HushTheme.current
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(onClick = onClose),
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable(onClick = onClose),
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
             Modifier.sheetEntrance()
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                .background(palette.panel)
+                .background(palette.panel2)
                 .navigationBarsPadding()
-                .padding(18.dp)
+                .padding(horizontal = HushDesign.padList, vertical = 18.dp)
         ) {
             Text("Pinned messages", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
             Spacer(Modifier.height(12.dp))
@@ -1219,10 +1218,7 @@ private fun EffectSheet(current: String?, onPick: (String?) -> Unit, onDismiss: 
                 .sheetEntrance()
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .background(palette.panel2)
                 .padding(16.dp)
         ) {
             Kicker("Send with an effect")
@@ -1292,10 +1288,7 @@ private fun StickerSheet(
                 .sheetEntrance()
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .background(palette.panel2)
                 .padding(16.dp)
         ) {
             Kicker("Stickers")
@@ -1405,10 +1398,7 @@ private fun ChatMenuSheet(session: Session, peerId: String, onDismiss: () -> Uni
                 .sheetEntrance()
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .background(palette.panel2)
                 .padding(vertical = 8.dp)
         ) {
             if (!showDisappear) {
@@ -1488,16 +1478,14 @@ private fun TimerSheet(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Uni
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(palette.panel)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                .background(palette.panel2)
                 .padding(vertical = 10.dp)
         ) {
             Text(
                 "Disappearing messages",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = HushDesign.tCap,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.22f.sp,
                 color = palette.muted2,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
             )

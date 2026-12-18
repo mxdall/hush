@@ -517,15 +517,24 @@ final class ShotsSignIn: XCTestCase {
                it until a tile is actually there rather than assuming one swipe
                reaches the end. The last run named a frame settings-themes and
                showed the middle of the sheet. */
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
-            for _ in 1...4 {
-                if themeTile() != nil { break }
-                from.press(forDuration: 0.05, thenDragTo: to)
-                Thread.sleep(forTimeInterval: 0.9)
+            /* The sheet usually opens with the whole grid already on screen. In
+               that case the second frame is the same picture, which fails the
+               set's own distinctness check while proving nothing the settings
+               frame did not: a complete set that cannot go green is a harness
+               fault, not a design one. So the second frame is only taken when
+               the drag actually had to reveal something. */
+            let gridWasOnScreen = themeTile() != nil
+            if !gridWasOnScreen {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+                for _ in 1...4 {
+                    if themeTile() != nil { break }
+                    from.press(forDuration: 0.05, thenDragTo: to)
+                    Thread.sleep(forTimeInterval: 0.9)
+                }
             }
             if themeTile() == nil { failures.append("theme grid") }
-            shoot("settings-themes-" + mode)
+            if !gridWasOnScreen { shoot("settings-themes-" + mode) }
             escape()
         } else {
             failures.append("settings")

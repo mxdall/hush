@@ -951,8 +951,12 @@ document.addEventListener('click', async (e) => {
     if (act === 'revoke') {
       const user = hit.dataset.user;
       await call('owner_revoke_role', { p_session: S.session, p_user: user, p_role: hit.dataset.role });
-      if ($('#op-role-pick')) { await openPerson(user); say('#op-person-msg', 'Removed: ' + hit.dataset.role, 'good'); }
-      else { await render(); }
+      /* the x is drawn inside the person's sheet, so the sheet is what has to
+         come back with the confirmation on it - the old check looked for an
+         element that does not exist, so it always fell through to a full
+         re-render and the sheet vanished with nothing said */
+      await openPerson(user);
+      say('#op-person-msg', 'Removed: ' + hit.dataset.role, 'good');
       return;
     }
     if (act === 'saveprofile') {

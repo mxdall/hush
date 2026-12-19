@@ -426,7 +426,7 @@ async function openHolders(role) {
   const r = (S.roles || []).find((x) => x.key === role) || { label: role, emoji: '•', note: '' };
   $('#op-sheet').innerHTML = `
     <div class="op-sheet-bg" data-act="closesheet">
-      <div class="op-sheet">
+      <div class="op-sheet" id="op-holders">
         <div class="op-sheet-h">
           <div class="op-grow"><h3>${esc(r.emoji || '')} ${esc(r.label)}</h3><div class="op-s">${esc(r.note || '')}</div></div>
           <button class="op-btn" data-act="closebtn">Close</button>
@@ -950,13 +950,21 @@ document.addEventListener('click', async (e) => {
     }
     if (act === 'revoke') {
       const user = hit.dataset.user;
-      await call('owner_revoke_role', { p_session: S.session, p_user: user, p_role: hit.dataset.role });
-      /* the x is drawn inside the person's sheet, so the sheet is what has to
-         come back with the confirmation on it - the old check looked for an
-         element that does not exist, so it always fell through to a full
-         re-render and the sheet vanished with nothing said */
-      await openPerson(user);
-      say('#op-person-msg', 'Removed: ' + hit.dataset.role, 'good');
+      const role = hit.dataset.role;
+      /* the old check here looked for an element that does not exist, so it
+         always fell through to a full re-render: the sheet vanished and
+         nothing was said. Two places draw this button, and each one comes back
+         to itself: the chips in a person's sheet, and Remove in the list of who
+         holds a role, where switching sheets would be a surprise. */
+      const fromHolders = !!$('#op-holders');
+      await call('owner_revoke_role', { p_session: S.session, p_user: user, p_role: role });
+      if (fromHolders) {
+        await openHolders(role);
+        flash('Removed: ' + role);
+      } else {
+        await openPerson(user);
+        say('#op-person-msg', 'Removed: ' + role, 'good');
+      }
       return;
     }
     if (act === 'saveprofile') {

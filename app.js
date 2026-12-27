@@ -2676,17 +2676,43 @@ function autosize(el) {
 }
 
 /* ---------------- calling (WebRTC over Supabase broadcast) ---------------- */
-const TURN_USER = 'a02be1ae-3aac-4d64-9c26-3853178196aa';
-const TURN_PASS = '39bb63a8d144cf2f2da59f611dcc35d2';
-const ICE_SERVERS = [
-  /* Turnix (free 10 GB/month). TLS on 443 first: Egyptian networks commonly
-     allow only outbound 443 and drop UDP. Credential is valid until 2027-01-13. */
-  { urls: ['turns:eu-central.turnix.io:443?transport=tcp'], username: TURN_USER, credential: TURN_PASS },
-  { urls: ['turn:eu-central.turnix.io:3478?transport=tcp'], username: TURN_USER, credential: TURN_PASS },
-  { urls: ['turn:eu-central.turnix.io:3478?transport=udp'], username: TURN_USER, credential: TURN_PASS },
+/* Relay credentials are issued by the backend now: the turn-credentials
+   function checks the signed-in account and hands back a credential of its own
+   that expires an hour later, so no relay password lives in this file. TLS on
+   443 stays first in the list: Egyptian networks commonly allow only outbound
+   443 and drop UDP. */
+const OLD_ICE_SERVERS = [
+  /* The single shared credential every install used until Dec 2026. Kept as a
+     fallback only while it is still valid (it expires 2027-01-13); delete this
+     block and the fallback in iceServers() when it is revoked. */
+  { urls: ['turns:eu-central.turnix.io:443?transport=tcp'], username: 'a02be1ae-3aac-4d64-9c26-3853178196aa', credential: '39bb63a8d144cf2f2da59f611dcc35d2' },
+  { urls: ['turn:eu-central.turnix.io:3478?transport=tcp'], username: 'a02be1ae-3aac-4d64-9c26-3853178196aa', credential: '39bb63a8d144cf2f2da59f611dcc35d2' },
+  { urls: ['turn:eu-central.turnix.io:3478?transport=udp'], username: 'a02be1ae-3aac-4d64-9c26-3853178196aa', credential: '39bb63a8d144cf2f2da59f611dcc35d2' },
   { urls: ['stun:stun.turnix.io:3478'] },
   { urls: 'stun:stun.l.google.com:19302' },
 ];
+let iceCache = { servers: null, at: 0 };
+/* One fetch per call, reused for the peer connections inside it. */
+async function iceServers() {
+  if (iceCache.servers && Date.now() - iceCache.at < 15 * 60 * 1000) return iceCache.servers;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session || !session.access_token) throw new Error('no session');
+    const res = await fetch(SUPABASE_URL + '/functions/v1/turn-credentials', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY, authorization: 'Bearer ' + session.access_token },
+      body: '{}',
+    });
+    if (!res.ok) throw new Error('turn credentials ' + res.status);
+    const body = await res.json();
+    if (!Array.isArray(body.iceServers) || !body.iceServers.length) throw new Error('turn credentials empty');
+    iceCache = { servers: body.iceServers, at: Date.now() };
+    return body.iceServers;
+  } catch (err) {
+    console.log('hush turn: backend unavailable, using the old relay credential', err && err.message);
+    return OLD_ICE_SERVERS;
+  }
+}
 let ringCtx = null, ringTimer = null;
 function ensureAudio() {
   if (ringCtx) { if (ringCtx.state === 'suspended') ringCtx.resume().catch(() => {}); return ringCtx; }
@@ -3011,7 +3037,7 @@ async function retryCall() {
   Call.remoteDesc = false;
   Call.iceQ = [];
   if (old) { try { old.close(); } catch (e) {} }
-  Call.pc = makePC();
+  Call.pc = await makePC();
   stream.getTracks().forEach((t) => { try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {} Call.pc.addTrack(t, stream); });
   capSenders(Call.pc);
   Call.makingOffer = true;
@@ -3079,12 +3105,12 @@ function joinCallChannel(id) {
   });
 }
 
-function makePC() {
+async function makePC() {
   Call.cands = { host: 0, srflx: 0, relay: 0 };
   Call.remoteCands = 0;
   Call.path = null;
   const pc = new RTCPeerConnection({
-    iceServers: ICE_SERVERS,
+    iceServers: await iceServers(),
     iceTransportPolicy: Call.relayOnly ? 'relay' : 'all',
     iceCandidatePoolSize: 10,
   });
@@ -3261,7 +3287,7 @@ async function startCall(kind) {
 async function sendOffer() {
   const stream = await openLocal();
   if (!stream) { endCall(true, 'failed'); return; }
-  Call.pc = makePC();
+  Call.pc = await makePC();
   stream.getTracks().forEach((t) => {
     try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {}
     Call.pc.addTrack(t, stream);
@@ -3308,7 +3334,7 @@ async function handleOffer(payload) {
   }
   const stream = await openLocal();
   if (!stream) { endCall(true, 'failed'); return; }
-  Call.pc = makePC();
+  Call.pc = await makePC();
   stream.getTracks().forEach((t) => {
     try { t.contentHint = t.kind === 'video' ? 'motion' : 'speech'; } catch (e) {}
     Call.pc.addTrack(t, stream);
@@ -3738,9 +3764,9 @@ function gcJoinChannel(callId) {
   });
 }
 
-function gcPeer(peer) {
+async function gcPeer(peer) {
   if (GCall.pcs.has(peer)) return GCall.pcs.get(peer);
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const pc = new RTCPeerConnection({ iceServers: await iceServers() });
   GCall.pcs.set(peer, pc);
   if (GCall.local) GCall.local.getTracks().forEach((t) => pc.addTrack(t, GCall.local));
   pc.onicecandidate = (e) => {
@@ -3779,7 +3805,7 @@ function gcFlush(peer) {
 async function gcOffer(peer) {
   if (GCall.offerSent.has(peer)) return;
   GCall.offerSent.add(peer);
-  const pc = gcPeer(peer);
+  const pc = await gcPeer(peer);
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -3788,7 +3814,7 @@ async function gcOffer(peer) {
 }
 
 async function gcAnswer(peer, sdp) {
-  const pc = gcPeer(peer);
+  const pc = await gcPeer(peer);
   try {
     await pc.setRemoteDescription({ type: 'offer', sdp: sdp });
     gcFlush(peer);
